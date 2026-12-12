@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from pdf_podcast.extract import extract_pdf
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, complete, list_models
 from pdf_podcast.script import (
+    JOBS,
     SECTION_SCHEMA,
     SECTION_SYSTEM,
     canonical_section,
@@ -32,6 +33,7 @@ from pdf_podcast.store import (
     ensure_sources,
     episode_dir,
     backfill_duration,
+    backfill_is_script,
     interrupt_stuck,
     episode_shape,
     list_episodes,
@@ -341,6 +343,40 @@ def _run_section(episode_id: str, section: str) -> None:
         _clear_cancel(episode_id)
 
 
+def _import_script(episode_id: str, source: dict) -> None:
+    """Make this source the script, word for word. The script it replaces is kept."""
+    from pdf_podcast.import_script import read_aloud, read_script
+
+    fallback = str(source.get("title") or "")
+    if ":" in fallback[:30]:
+        fallback = ""  # a pasted script is titled by its first line, which is somebody talking
+    text = str(source.get("text") or "")
+    labelled = read_script(text, fallback)
+    script = labelled or read_aloud(text, fallback)
+    if script is None:
+        raise ValueError("There are no words to read in that source.")
+    extra = script.pop("extra_speakers")
+    script["minutes"] = max(1, round(script["words"] / 150))
+    script["job"] = "discussion" if script["mode"] == "duo" else "deep"
+    archive_script(episode_id)
+    save_script(episode_id, script)
+    names = " and ".join(script["names"][role] for role in ("host", "guest") if role in script["names"])
+    message = f"Read as a finished script: {names}, {len(script['turns'])} lines."
+    if labelled is None:
+        message = f"Set to be read word for word, {len(script['turns'])} lines."
+    if extra:
+        message += f" Only two voices are available, so {', '.join(extra)} will share the second one."
+    _update(
+        episode_id,
+        title=script["title"],
+        mode=script["mode"],
+        job=script["job"],
+        status="done" if _audio_exists(episode_id) else "script_ready",
+        message=message,
+        error="",
+    )
+
+
 def _complete_json_retry(
     model_id: str,
     system: str,
@@ -467,6 +503,9 @@ class Handler(BaseHTTPRequestHandler):
             if episode_id and rest == "/script":
                 self._start_script(episode_id)
                 return
+            if episode_id and rest == "/script/import":
+                self._start_import(episode_id)
+                return
             if episode_id and rest == "/script/section":
                 self._start_section(episode_id)
                 return
@@ -517,6 +556,9 @@ class Handler(BaseHTTPRequestHandler):
             script["mode"] = meta.get("mode") or previous.get("mode")
             script["minutes"] = meta.get("minutes") or previous.get("minutes")
             script["job"] = previous.get("job") or meta.get("job") or "deep"
+            for key in ("names", "imported"):
+                if previous.get(key):
+                    script[key] = previous[key]
             save_script(episode_id, script)
             has_audio = _audio_exists(episode_id)
             _update(
@@ -578,7 +620,14 @@ class Handler(BaseHTTPRequestHandler):
                 "music": False,
             },
         )
+        self._adopt(episode_id)
         self._json(201, public_view(episode_id))
+
+    def _adopt(self, episode_id: str) -> None:
+        """A new episode that arrives as a finished script skips the writing."""
+        source = load_sources(episode_id)[0]
+        if source.get("is_script"):
+            _import_script(episode_id, source)
 
     def _create(self) -> None:
         from pdf_podcast.ingest import ingest_upload, text_document
@@ -627,6 +676,7 @@ class Handler(BaseHTTPRequestHandler):
                 "music": False,
             },
         )
+        self._adopt(episode_id)
         self._json(201, public_view(episode_id))
 
     def _create_link(self) -> None:
@@ -713,8 +763,8 @@ class Handler(BaseHTTPRequestHandler):
         body = self._read_json()
         model = str(body.get("model") or DEFAULT_MODEL)
         job = str(body.get("job") or "deep")
-        if job not in ("brief", "deep", "debate"):
-            raise ValueError("Job must be brief, deep, or debate.")
+        if job not in JOBS:
+            raise ValueError("Choose brief, deep dive, discussion, or debate.")
         minutes = int(body.get("minutes") or (3 if job == "brief" else 14))
         focus = str(body.get("focus") or "")[:500]
         record = body.get("record")
@@ -788,6 +838,21 @@ class Handler(BaseHTTPRequestHandler):
             _release(episode_id)
             raise
         self._json(202, public_view(episode_id))
+
+    def _start_import(self, episode_id: str) -> None:
+        source_id = str(self._read_json().get("source_id") or "")
+        load_meta(episode_id)
+        source = next((item for item in ensure_sources(episode_id) if item.get("id") == source_id), None)
+        if source is None:
+            raise ValueError("Unknown source.")
+        if not _claim(episode_id):
+            self._error(409, "This episode is already working.")
+            return
+        try:
+            _import_script(episode_id, source)
+        finally:
+            _release(episode_id)
+        self._json(200, public_view(episode_id))
 
     def _start_section(self, episode_id: str) -> None:
         section = str(self._read_json().get("section") or "").strip()[:80]
@@ -1038,6 +1103,7 @@ def serve(host: str, port: int) -> None:
     stuck = interrupt_stuck()
     if stuck:
         print(f"Recovered {len(stuck)} episode(s) interrupted by an earlier restart.", flush=True)
+    backfill_is_script()
     filled = backfill_duration()
     if filled:
         print(f"Filled duration for {len(filled)} episode(s).", flush=True)

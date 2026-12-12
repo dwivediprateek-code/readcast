@@ -109,6 +109,8 @@ function grow(area) {
 
 const busy = (e) => !!e && (e.status === "scripting" || e.status === "rendering");
 const voiceOf = (id) => options.voices.find((v) => v.id === id) || { name: id, region: "", gender: "" };
+/* An imported script brings its own names. Otherwise people go by their voice. */
+const nameOf = (script, guest, host, second) => (script.names && script.names[guest ? "guest" : "host"]) || voiceOf(guest ? second : host).name;
 const coverOf = (e) => "/api/episodes/" + e.id + "/cover?v=" + (e.audio_version || 0) + "-" + encodeURIComponent((e.title || "").slice(0, 40));
 
 /* ---------- timing ---------- */
@@ -507,11 +509,17 @@ async function addAll(jobs, into) {
   if (trouble) fail(trouble);
   if (!added) return;
   if (mine !== visit) { if (!trouble) toast("Added to " + target.title + "."); return; }
-  if (!into) { await go(urlOf(target.id, "sources")); return; }
+  if (!into) {
+    await go(urlOf(target.id, target.script ? "script" : "sources"));
+    if (target.script) toast(target.message, "Write a new one instead", () => pickTab("sources"));
+    return;
+  }
   ep = target;
   if (wasTab === tab && tab === "sources") drawEpisode();
   else pickTab("sources");
-  if (!trouble) toast(count(added, "source") + " added.");
+  const ready = target.sources.slice(-added).find((s) => s.is_script);
+  if (ready) toast("“" + ready.title + "” is already a script.", "Use it as the script", () => useScript(ready));
+  else if (!trouble) toast(count(added, "source") + " added.");
 }
 
 function composer(into) {
@@ -576,7 +584,7 @@ function drawShelf() {
     h("section", { class: "make" },
       h("h1", {}, "What do you want to listen to?"),
       composer(null),
-      h("p", { class: "small soft" }, "Web pages, YouTube videos, PDFs, EPUBs, text and Markdown files.")),
+      h("p", { class: "small soft" }, "Web pages, YouTube videos, PDFs, Word documents, EPUBs and text files. A finished podcast script is recognised and kept word for word.")),
     h("section", {}, h("div", { class: "shelf-head" }, h("h2", {}, "Episodes")), h("div", { id: "rows" })));
   drawRows();
   showBar();
@@ -712,7 +720,7 @@ function keep() {
 const voiceSettings = () => ({ host_voice: form.host, guest_voice: form.guest, speed: form.speed, music: form.music });
 
 /* Mirrors cast_for() on the server: several sources in a deep dive make it a conversation. */
-const planDuo = () => form.job === "debate" || (form.job === "deep" && ep.sources.filter((s) => s.included).length > 1);
+const planDuo = () => form.job === "debate" || form.job === "discussion" || (form.job === "deep" && ep.sources.filter((s) => s.included).length > 1);
 const scriptDuo = () => !!draft && (ep.mode === "duo" || draft.turns.some((t) => t.speaker === "guest"));
 
 let sample = null;
@@ -750,10 +758,14 @@ function voicePicker(role, done) {
 $("voices").addEventListener("click", (event) => { if (event.target === $("voices")) $("voices").close(); });
 $("voices").addEventListener("close", () => { if (sample) sample.pause(); });
 
-function voiceFields(duo, redraw) {
-  const one = (role, label) => h("div", { class: "voice" }, hearButton(form[role], role === "guest" ? "g" : ""),
-    h("span", {}, h("b", {}, voiceOf(form[role]).name), h("span", { class: "small soft" }, label + ", " + voiceOf(form[role]).region + " " + voiceOf(form[role]).gender)),
-    h("button", { class: "quiet", type: "button", "aria-label": "Change " + label.toLowerCase(), onclick: () => voicePicker(role, redraw) }, "Change"));
+function voiceFields(duo, redraw, names) {
+  const one = (role, part) => {
+    const voice = voiceOf(form[role]);
+    const who = (names && names[role]) || part;
+    return h("div", { class: "voice" }, hearButton(form[role], role === "guest" ? "g" : ""),
+      h("span", {}, h("b", {}, voice.name), h("span", { class: "small soft" }, who + ", " + voice.region + " " + voice.gender)),
+      h("button", { class: "quiet", type: "button", "aria-label": "Change the voice for " + who, onclick: () => voicePicker(role, redraw) }, "Change"));
+  };
   return h("div", {}, h("p", { class: "lab" }, duo ? "Voices" : "Voice"), one("host", "Host"), duo ? one("guest", "Second host") : null);
 }
 
@@ -782,6 +794,7 @@ function drawSources(root) {
   const formats = [
     ["brief", "Brief", "One voice, only the essentials.", [["h", 3]]],
     ["deep", "Deep dive", several ? "Two hosts connect your sources." : "One host goes through it properly. Add a second source for two hosts.", several ? [["h", 5], ["g", 3], ["h", 4], ["g", 5], ["h", 3]] : [["h", 6], ["h", 4], ["h", 7]]],
+    ["discussion", "Discussion", "Two people talk it through together. No sides, no arguing.", [["h", 4], ["g", 4], ["h", 1], ["g", 5], ["h", 4], ["g", 1]]],
     ["debate", "Debate", unavailable ? "These sources do not disagree on anything." : "Two hosts argue a disagreement in your sources.", [["h", 3], ["g", 3], ["h", 2], ["g", 2], ["h", 3], ["g", 3]]],
   ];
   const length = h("output", {}, form.minutes + " min");
@@ -799,7 +812,8 @@ function drawSources(root) {
         ep.sources.map((s) => h("label", { class: "src" + (s.included ? "" : " out") },
           h("input", { type: "checkbox", checked: s.included, disabled: locked, "aria-label": "Use " + s.title, onchange: (event) => includeSource(s, event.target) }),
           h("span", {}, h("strong", {}, s.title), h("small", {}, (KINDS[s.kind] || "Source") + ", " + count(s.word_count, "word") + (s.source && s.source !== s.title ? ", " + s.source : "")),
-            s.warnings.map((w) => h("small", { class: "warn" }, w))))),
+            s.warnings.map((w) => h("small", { class: "warn" }, w))),
+          locked ? null : h("button", { class: "quiet", type: "button", title: "Use these exact words, without writing a new script", onclick: () => useScript(s) }, s.is_script ? "Use as the script" : "Read word for word"))),
         locked ? null : composer(ep)),
       ep.cards.length ? h("section", { class: "block" }, h("h2", {}, "Notes"),
         h("p", { class: "soft", style: "margin-bottom:22px" }, "The script can only say what is in these notes."),
@@ -829,6 +843,19 @@ function drawSources(root) {
         ep.script ? h("p", { class: "small soft" }, "Your current script is kept under Earlier scripts.") : null))));
 
   function setLength(n) { form.minutes = n; length.textContent = n + " min"; $("minutes").value = n; keep(); }
+}
+
+/* Read a source as it stands: no notes, no model. */
+async function useScript(source) {
+  try {
+    if (!await flush()) return;
+    const had = !!ep.script;
+    const data = await api("/api/episodes/" + ep.id + "/script/import", "POST", { source_id: source.id });
+    adopt(data, "script");
+    history.replaceState({}, "", urlOf(ep.id, tab));
+    scrollTo(0, 0);
+    toast(data.message + (had ? " The script it replaced is under Earlier scripts." : ""));
+  } catch (err) { fail(err); }
 }
 
 async function includeSource(source, box) {
@@ -876,7 +903,7 @@ function drawScript(root) {
   const fit = h("div", { class: "fit" });
   const saved = h("p", { class: "saved", id: "saved", role: "status" });
   const voices = h("div", {});
-  const putVoices = () => voices.replaceChildren(voiceFields(duo, putVoices));
+  const putVoices = () => voices.replaceChildren(voiceFields(duo, () => { putVoices(); put(); }, draft.names));
   putVoices();
   const versions = h("div", { class: "in" });
   const title = h("textarea", { class: "title-edit", rows: 1, "aria-label": "Episode title", value: draft.title, readOnly: locked, oninput: () => { draft.title = title.value.replace(/\n/g, " "); touched(); } });
@@ -899,9 +926,10 @@ function drawScript(root) {
   const measure = () => {
     const n = draft.turns.reduce((sum, t) => sum + words(t.text), 0);
     const aim = ep.minutes || 14;
-    const floor = ep.job === "brief" ? Math.max(60, aim * 30) : Math.max(200, aim * 50);
+    const own = draft.imported;
+    const floor = own ? 0 : ep.job === "brief" ? Math.max(60, aim * 30) : Math.max(200, aim * 50);
     fit.replaceChildren(h("b", { class: "num" }, "About " + minutesText(n / WPM / form.speed * 60)),
-      h("span", { class: "small " + (n < floor ? "short" : "soft") }, count(n, "word") + ", you asked for " + aim + " min" + (n < floor ? ". This is very short." : "")),
+      h("span", { class: "small " + (n < floor ? "short" : "soft") }, count(n, "word") + (own ? ", your own script" : ", you asked for " + aim + " min") + (n < floor ? ". This is very short." : "")),
       ep.stale ? h("span", { class: "small" }, "Changed since the last recording.") : "");
   };
 
@@ -985,7 +1013,7 @@ function drawScript(root) {
         change();
         toast("Line deleted.", "Undo", () => { if (ep && ep.id === owner && draft && tab === "script") { draft.turns = before; touched(); put(i); } });
       }, "danger"));
-    return h("div", { class: "line" + (guest ? " g" : "") }, h("div", { class: "meta" }, h("span", { class: "who" }, voiceOf(guest ? form.guest : form.host).name), len, tools), area);
+    return h("div", { class: "line" + (guest ? " g" : "") }, h("div", { class: "meta" }, h("span", { class: "who" }, nameOf(draft, guest, form.host, form.guest)), len, tools), area);
   };
   put();
 }
@@ -1083,7 +1111,7 @@ function drawListen(root) {
   let section = -1;
   for (const turn of turns) {
     if (turn.section !== section) { section = turn.section; text.append(h("h2", {}, named(turn.name))); }
-    const box = h("div", { class: "said" + (turn.speaker === "guest" ? " g" : "") }, duo ? h("div", { class: "who" }, voiceOf(turn.speaker === "guest" ? e.guest_voice : e.host_voice).name) : null);
+    const box = h("div", { class: "said" + (turn.speaker === "guest" ? " g" : "") }, duo ? h("div", { class: "who" }, nameOf(script, turn.speaker === "guest", e.host_voice, e.guest_voice)) : null);
     // Sentences share out the turn by length. Close enough to follow along and to jump.
     const parts = turn.text.replace(/\s*\[[^\]]*\]/g, "").split(/(?<=[.!?]["'”’)]*)\s+/);
     const size = parts.reduce((n, p) => n + p.length, 0) || 1;

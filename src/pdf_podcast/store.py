@@ -87,6 +87,13 @@ def load_cards(episode_id: str) -> list:
     return data if isinstance(data, list) else []
 
 
+def _is_script(text: str, kind: str) -> bool:
+    """A finished podcast script, as opposed to something to write one from."""
+    from pdf_podcast.import_script import read_script
+
+    return kind != "transcript" and read_script(text) is not None
+
+
 def source_from_extract(extract: dict, filename: str = "", source_id: str = "") -> dict:
     """One stored source. A PDF, a page, and a caption each keep their own text."""
     url = str(extract.get("source") or "")
@@ -111,6 +118,7 @@ def source_from_extract(extract: dict, filename: str = "", source_id: str = "") 
         "labels": list(extract.get("labels") or []),
         "warnings": warnings,
         "included": True,
+        "is_script": _is_script(extract.get("text") or "", kind),
         "pages": extract.get("pages") or "",
     }
 
@@ -319,6 +327,17 @@ def backfill_duration() -> list[str]:
     return filled
 
 
+def backfill_is_script() -> None:
+    """Check sources saved before scripts were recognised."""
+    for path in episodes_dir().glob("*/sources.json"):
+        sources = _read(path, [])
+        if not isinstance(sources, list) or all("is_script" in source for source in sources):
+            continue
+        for source in sources:
+            source.setdefault("is_script", _is_script(source.get("text") or "", source.get("kind") or ""))
+        _write(path, sources)
+
+
 def interrupt_stuck() -> list[str]:
     """Mark episodes that a restart left mid-flight as stopped, so the page is not stuck."""
     touched: list[str] = []
@@ -350,6 +369,7 @@ def _public_source(source: dict) -> dict:
         "labels": source.get("labels") or [],
         "warnings": source.get("warnings") or [],
         "included": bool(source.get("included", True)),
+        "is_script": bool(source.get("is_script")),
         "pages": source.get("pages") or "",
         "preview": (source.get("text") or "")[:400],
     }

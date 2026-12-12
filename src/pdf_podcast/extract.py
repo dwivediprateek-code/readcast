@@ -108,6 +108,11 @@ def _repeated_furniture(pages: list[list[str]]) -> set[str]:
                 continue
             seen.add(key)
             counts[key] = counts.get(key, 0) + 1
+    # A header appears once a page. A line that repeats within a page is content, such as a speaker's name.
+    for page in pages:
+        lines = [re.sub(r"\s+", " ", line).strip().lower() for line in page]
+        for key in {line for line in lines if line and lines.count(line) > 1}:
+            counts.pop(key, None)
     threshold = max(2, len(pages) // 2)
     return {key for key, count in counts.items() if count >= threshold}
 

@@ -90,7 +90,16 @@ CARD_SCHEMA = {
     },
 }
 
-JOBS = ("brief", "deep", "debate")
+JOBS = ("brief", "deep", "discussion", "debate")
+DISCUSSION = (
+    "Job: discussion. Two voices, host and guest, talking the material through together. The host speaks first. "
+    "They are two well-read friends who both know the notes: each explains parts of it, reacts to what the other just said, "
+    "asks the question a listener would ask, and builds on the answer. They share the talking about equally. "
+    "This is not a debate. Nobody takes a side, plays sceptic, or argues for the sake of it. "
+    "If the notes record a disagreement, they look at it together. "
+    "Vary the turns: some are a single short sentence, some run longer. Let each turn pick up from the one before. "
+    "Reactions and questions are welcome, but any fact in them still has to come from the notes."
+)
 _STATUSES = {"CONFIRMED", "ANNOUNCED", "CLAIM", "FORECAST", "UNCONFIRMED"}
 _SOURCE_CHARS = 12_000
 _MAX_SOURCES = 8
@@ -202,7 +211,7 @@ def require_shape(script: dict, job: str, minutes: int) -> None:
             sections.append(turn["section"])
     if job != "brief" and len(sections) < 3:
         raise ProviderError("A deep episode needs at least three themes.")
-    if job in ("deep", "debate"):
+    if job in ("deep", "discussion", "debate"):
         guest = " ".join(turn["text"] for turn in script["turns"] if turn["speaker"] == "guest")
         guest_words = len(re.findall(r"\S+", guest))
         if guest_words and guest_words < 40:
@@ -211,12 +220,14 @@ def require_shape(script: dict, job: str, minutes: int) -> None:
             )
         if job == "debate" and guest_words < 40:
             raise ProviderError("A debate needs the second voice to carry one of the recorded sides.")
+        if job == "discussion" and guest_words < words * 0.25:
+            raise ProviderError("In a discussion both people talk about equally. Give the guest more to explain.")
 
 
 def cast_for(job: str, sources: list[dict]) -> str:
     if job == "brief":
         return "solo"
-    if job == "debate":
+    if job in ("discussion", "debate"):
         return "duo"
     included = [source for source in sources if source.get("included", True)]
     return "duo" if len(included) > 1 else "solo"
@@ -256,7 +267,7 @@ def section_prompt(
     words = max(1, int(minutes)) * 150
     voices = "Two voices, host and guest." if mode == "duo" else "One voice. Every speaker is host."
     lines = [
-        f"Job: {job}. {voices}",
+        DISCUSSION if job == "discussion" else f"Job: {job}. {voices}",
         f'Rewrite the section named {section!r}. Reply with one JSON object: {{"turns": [...]}}. '
         "The turns array holds only this section's turns, in order.",
         "Rewrite means new sentences, and a fresh order where it helps. Keep every claim and its status. "
@@ -470,6 +481,11 @@ def _script_prompt(job: str, mode: str, minutes: int, focus: str, cards: list[di
             "Job: brief. One voice. Every speaker is host. "
             "A few short turns: the question, the answer, and the claims that carry it."
         )
+    elif job == "discussion":
+        shape = DISCUSSION + (
+            " Open on what makes this worth talking about, move through the themes as a conversation would, "
+            "and close on what they each take from it."
+        )
     elif job == "debate":
         shape = (
             "Job: debate. Two voices. The host speaks first. "
@@ -581,7 +597,7 @@ def write_script(
 ) -> tuple[dict, list[dict]]:
     """Notes first, then a script that may use only those notes."""
     if job not in JOBS:
-        raise ProviderError("Job must be brief, deep, or debate.")
+        raise ProviderError("Choose brief, deep dive, discussion, or debate.")
     minutes = int(minutes)
     if minutes < 2 or minutes > 30:
         raise ProviderError("Length must be between 2 and 30 minutes.")

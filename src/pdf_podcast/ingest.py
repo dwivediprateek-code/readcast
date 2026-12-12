@@ -277,6 +277,26 @@ def read_epub(data: bytes) -> tuple[str, str]:
     return title, "\n\n".join(parts)
 
 
+def read_docx(data: bytes) -> str:
+    """The paragraphs of a Word document, one per line, with headings marked."""
+    from html import unescape
+
+    try:
+        with zipfile.ZipFile(BytesIO(data)) as archive:
+            xml = archive.read("word/document.xml").decode("utf-8", "replace")
+    except (zipfile.BadZipFile, KeyError) as exc:
+        raise ValueError("That Word document could not be opened.") from exc
+    lines = []
+    for paragraph in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S):
+        parts = re.findall(r"<w:t(?: [^>]*)?>(.*?)</w:t>|(<w:(?:br|cr)\b[^>]*>)|(<w:tab/>)", paragraph, re.S)
+        text = "".join(unescape(words) if words else "\n" if br else " " for words, br, _ in parts).strip()
+        heading = re.search(r'<w:pStyle w:val="(?:Heading(\d)|(Title))"', paragraph)
+        if text and heading:
+            text = "#" * (1 if heading[2] else int(heading[1]) + 1) + " " + text
+        lines.append(text)
+    return "\n".join(lines)
+
+
 def text_document(title: str, text: str, filename: str = "") -> dict:
     bundle = _bundle(title or filename or "Pasted text", "", text, "", [])
     bundle["kind"] = "text"
@@ -300,9 +320,11 @@ def ingest_upload(filename: str, data: bytes, pdf_path: Path | None = None) -> d
     if lower.endswith(".epub"):
         title, text = read_epub(data)
         return text_document(title or Path(name).stem, text, name)
-    if lower.endswith((".txt", ".md", ".markdown")):
+    if lower.endswith(".docx"):
+        return text_document(Path(name).stem, read_docx(data), name)
+    if lower.endswith((".txt", ".md", ".markdown", ".json")):
         return text_document(Path(name).stem, data.decode("utf-8", "replace"), name)
-    raise ValueError("Upload a PDF, a text file, a Markdown file, or an EPUB.")
+    raise ValueError("Upload a PDF, a Word document, a text or Markdown file, a JSON script, or an EPUB.")
 
 
 def extract_pdf_file(path: Path) -> dict:
