@@ -1,0 +1,35 @@
+[project]
+name = "pdf-podcast"
+version = "0.1.0"
+description = "Turn a PDF into a solo or two-person podcast, spoken locally with Kokoro."
+readme = "README.md"
+authors = [
+    { name = "Prateek Dwivedi", email = "dwivedi.prateek@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "curl-cffi>=0.17.0",
+    "faster-whisper>=1.2.1",
+    "kokoro>=0.9.4",
+    "mutagen>=1.48.1",
+    "numpy>=2.4.6",
+    "pillow>=13.0.0",
+    "soundfile>=0.14.0",
+    "trafilatura>=2.0.0",
+    "yt-dlp>=2025.1.15",
+]
+
+[project.scripts]
+pdf-podcast = "pdf_podcast.server:main"
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"

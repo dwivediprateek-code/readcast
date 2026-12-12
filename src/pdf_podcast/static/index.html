@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Readout</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/app.css">
+  <script>
+    try {
+      const mode = localStorage.getItem("readout-theme");
+      if (mode === "dark" || mode === "light") document.documentElement.dataset.theme = mode;
+    } catch (err) {}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <a class="mark" href="/" id="home"><svg viewBox="0 0 28 20" aria-hidden="true"><rect x="0" y="0" width="17" height="8" rx="1.5"/><rect class="g" x="11" y="12" width="17" height="8" rx="1.5"/></svg>Readout</a>
+    <div class="top-end">
+      <a class="quiet" href="/podcast.xml">RSS feed</a>
+      <button class="quiet" id="theme" type="button"></button>
+    </div>
+  </header>
+  <main id="view"><p class="loading">Loading your episodes…</p></main>
+  <div id="bar" class="bar" hidden role="region" aria-label="Player"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="voices" class="voices" aria-labelledby="voices-title"></dialog>
+  <input id="file" type="file" multiple hidden accept="application/pdf,.pdf,.txt,.md,.markdown,.epub,text/plain">
+  <audio id="player" preload="metadata"></audio>
+  <div id="dropzone" hidden><p></p></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
