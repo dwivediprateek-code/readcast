@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,7 +12,7 @@ import numpy as np
 import soundfile as sf
 
 from pdf_podcast.music import arrange
-from pdf_podcast.speak import SAMPLE_RATE, silence, synthesize
+from pdf_podcast.speak import SAMPLE_RATE, measure, silence, synthesize_timed
 
 
 def gap_seconds(previous: str | None, current: str) -> float:
@@ -39,35 +40,45 @@ def render_episode(
     mp3_path: Path,
     on_turn=None,
     music: bool = False,
+    on_words=None,
 ) -> list[dict]:
     """Speak each turn and join them dry. A turn already spoken with the same text,
     voice, and pace is reused from the episode's turns/ cache, so a small edit
-    re-records in seconds. Returns chapter marks."""
+    re-records in seconds. Returns chapter marks. on_words receives [start, end] for
+    every word of every turn, counted from the start of its turn."""
     cache_dir = wav_path.parent / "turns"
     cache_dir.mkdir(parents=True, exist_ok=True)
     segments: list[tuple[str, np.ndarray]] = []
     used: set[str] = set()
+    words: list[list] = []
     turns = script["turns"]
     for index, turn in enumerate(turns):
         if on_turn is not None:
             on_turn(index + 1, len(turns))
         voice = host_voice if turn["speaker"] == "host" else guest_voice
-        key = _turn_key(turn["text"], voice, speed) + ".npy"
+        key = _turn_key(turn["text"], voice, speed)
         used.add(key)
-        cached = cache_dir / key
+        cached = cache_dir / (key + ".npy")
+        timed = cache_dir / (key + ".json")
         if cached.exists():
             audio = np.load(cached)
         else:
-            audio = synthesize(turn["text"], voice, speed)
+            audio, times = synthesize_timed(turn["text"], voice, speed)
             np.save(cached, audio)
+            timed.write_text(json.dumps(times), encoding="utf-8")
+        if not timed.exists():
+            timed.write_text(json.dumps(measure(turn["text"], voice, speed)[1]), encoding="utf-8")
+        words.append(json.loads(timed.read_text(encoding="utf-8")))
         segments.append((turn.get("section") or "", audio))
     audio, chapters = arrange(segments, music=music) if segments else (silence(0.2), [])
     wav_path.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(wav_path), audio, SAMPLE_RATE)
     _to_mp3(wav_path, mp3_path, script.get("title") or "Podcast", script.get("author") or "")
-    for path in cache_dir.glob("*.npy"):
-        if path.name not in used:
+    for path in cache_dir.iterdir():
+        if path.stem not in used:
             path.unlink()
+    if on_words is not None:
+        on_words([cue for chapter in chapters for cue in chapter["turns"]], words)
     return chapters
 
 

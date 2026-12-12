@@ -42,7 +42,8 @@ class RenderCacheTests(unittest.TestCase):
             mp3_path.write_bytes(b"mp3")
 
         self.patches = [
-            mock.patch.object(mix, "synthesize", fake_synth),
+            mock.patch.object(mix, "synthesize_timed", lambda *args: (fake_synth(*args), [[0.0, 0.1]])),
+            mock.patch.object(mix, "measure", lambda *args: (0.1, [[0.0, 0.1]])),
             mock.patch.object(mix, "_to_mp3", fake_mp3),
         ]
         for patch in self.patches:

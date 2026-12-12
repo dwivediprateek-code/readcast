@@ -163,11 +163,26 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter) 80px; }
 .said { margin-bottom: 28px; }
 .said .who { font-weight: 700; font-size: 15px; margin-bottom: 4px; color: var(--host); }
 .said.g .who { color: var(--guest-text); }
-.said p { font: 400 18px/1.7 var(--spoken); margin-bottom: .8em; }
-.said span { cursor: pointer; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 2px 0; }
-.said span:hover { text-decoration: underline; text-decoration-color: var(--edge); text-decoration-thickness: 1px; text-underline-offset: 5px; }
-.said span.now { background: var(--tint); box-shadow: 3px 0 0 var(--tint), -3px 0 0 var(--tint); }
-.said.g span.now { background: light-dark(#fbdfe8, #5a2740); box-shadow: 3px 0 0 light-dark(#fbdfe8, #5a2740), -3px 0 0 light-dark(#fbdfe8, #5a2740); }
+.said p { font: 400 19px/1.75 var(--spoken); margin-bottom: .8em; }
+/* Reading along. The sentence is what you read, so it carries the highlight. The word is a thin
+   line gliding beneath it: there when you look for your place, easy to ignore when you do not. */
+.marking { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 20px; color: var(--soft); font-size: 15px; }
+.marking select { width: auto; background: none; border-color: var(--rule); color: var(--ink); padding: 6px 10px; }
+.words { --sentence: light-dark(#d5e9e1, #184439); --word: var(--host); position: relative; isolation: isolate; }
+.words .g { --sentence: light-dark(#fadfe8, #4e2438); --word: light-dark(#c8447a, #f7a8c2); }
+.said .s { padding: 3px 0; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: color .3s, background-color .3s; }
+.said .s.now { background: var(--sentence); box-shadow: 4px 0 0 var(--sentence), -4px 0 0 var(--sentence); }
+.words.live:not([data-mark=word]) .said .s:not(.now) { color: var(--soft); }
+.said .w { cursor: pointer; padding: 3px 0; -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { .said .w:hover { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 5px; } }
+.mark-word { position: absolute; left: 0; top: 0; pointer-events: none; transition: transform .16s ease-out, width .16s ease-out; }
+.mark-word::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 1px; height: 3px; border-radius: 2px; background: var(--word); }
+.words[data-mark=sentence] .mark-word { visibility: hidden; }
+/* On its own the word needs the stronger block, and the rest of the text stays readable around it. */
+.words[data-mark=word] .said .s { color: inherit; background: none; box-shadow: none; }
+.words[data-mark=word] .mark-word { z-index: -1; border-radius: 6px; background: light-dark(#a9dccb, #23705c); }
+.words[data-mark=word] .mark-word.g { background: light-dark(#fbc3d5, #8a3a5c); }
+.words[data-mark=word] .mark-word::after { content: none; }
 .back-to { position: fixed; left: 50%; transform: translateX(-50%); bottom: 112px; z-index: 4; background: var(--ink); color: var(--ground); border: 0; }
 .back-to:hover:not(:disabled) { background: var(--host); color: var(--on-host); }
 .notes-out { margin-top: 64px; padding-top: 28px; border-top: 1px solid var(--rule); }
@@ -304,6 +319,7 @@ dialog::backdrop { background: rgb(5 25 20 / .55); }
   .hero .text { display: contents; }
   .strip.grand { height: 84px; }
   .marks { display: none; }
+  .marking { justify-content: space-between; }
   .hero-strip { margin-bottom: 32px; }
   .line .tools { position: static; opacity: 1; margin-left: -8px; }
   .line .tools .rare { display: none; }

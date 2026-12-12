@@ -224,6 +224,7 @@ def _run_render(episode_id: str, host_voice: str, guest_voice: str, speed: float
             )
 
         from pdf_podcast.mix import render_episode
+        from pdf_podcast.timing import save_words
 
         chapters = render_episode(
             script,
@@ -234,6 +235,7 @@ def _run_render(episode_id: str, host_voice: str, guest_voice: str, speed: float
             folder / "episode.mp3",
             on_turn,
             music=music,
+            on_words=lambda cues, words: save_words(folder, cues, words),
         )
         save_recorded(episode_id, script)
         try:
@@ -457,6 +459,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if episode_id and rest == "/audio":
                 self._audio(episode_id)
+                return
+            if episode_id and rest == "/words":
+                from pdf_podcast.timing import load_words
+
+                load_meta(episode_id)
+                self._json(200, load_words(episode_id))
                 return
             if episode_id and rest == "/cover":
                 self._cover(episode_id)
@@ -1107,6 +1115,9 @@ def serve(host: str, port: int) -> None:
     filled = backfill_duration()
     if filled:
         print(f"Filled duration for {len(filled)} episode(s).", flush=True)
+    from pdf_podcast.timing import time_everything
+
+    threading.Thread(target=time_everything, daemon=True).start()
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"Readout is at http://{host}:{port}", flush=True)
     try:
