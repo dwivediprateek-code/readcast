@@ -181,7 +181,7 @@ def _finish_audio(episode_id: str, script: dict, chapters: list[dict]):
         if kind and kind not in kinds:
             kinds.append(kind)
     cover = folder / COVER
-    title = script.get("title") or "Readout"
+    title = script.get("title") or "Readcast"
     write_cover(cover, title, kinds, episode_shape(script), episode_id)
     cues = []
     clean = []
@@ -404,7 +404,7 @@ def _complete_json_retry(
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Readout/0.1"
+    server_version = "Readcast/0.1"
 
     def log_message(self, fmt: str, *args) -> None:
         sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
@@ -1001,7 +1001,7 @@ class Handler(BaseHTTPRequestHandler):
                 kind = str(source.get("kind") or "")
                 if kind and kind not in kinds:
                     kinds.append(kind)
-            title = script.get("title") or meta.get("title") or "Readout"
+            title = script.get("title") or meta.get("title") or "Readcast"
             write_cover(path, title, kinds, episode_shape(load_recorded(episode_id)), episode_id)
         self._file(path, "image/png")
 
@@ -1119,7 +1119,7 @@ def serve(host: str, port: int) -> None:
 
     threading.Thread(target=time_everything, daemon=True).start()
     httpd = ThreadingHTTPServer((host, port), Handler)
-    print(f"Readout is at http://{host}:{port}", flush=True)
+    print(f"Readcast is at http://{host}:{port}", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

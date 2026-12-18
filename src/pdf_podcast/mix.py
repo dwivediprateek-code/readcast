@@ -104,9 +104,9 @@ def _to_mp3(wav_path: Path, mp3_path: Path, title: str, artist: str) -> None:
         "-metadata",
         f"title={_tag(title)}",
         "-metadata",
-        f"artist={_tag(artist) or 'Readout'}",
+        f"artist={_tag(artist) or 'Readcast'}",
         "-metadata",
-        "album=Readout",
+        "album=Readcast",
         str(mp3_path),
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)

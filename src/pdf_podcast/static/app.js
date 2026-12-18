@@ -1,5 +1,5 @@
 "use strict";
-/* Readout. One page, two places: the shelf (/) and an episode (/?episode=id&tab=sources|script|listen).
+/* Readcast. One page, two places: the shelf (/) and an episode (/?episode=id&tab=sources|script|listen).
    The <audio> element lives outside both, so moving around never stops playback. */
 
 const $ = (id) => document.getElementById(id);
@@ -47,8 +47,8 @@ function h(tag, props, ...kids) {
 }
 
 const store = {
-  get(key) { try { return localStorage.getItem("readout-" + key); } catch (err) { return null; } },
-  set(key, value) { try { localStorage.setItem("readout-" + key, value); } catch (err) { /* private window */ } },
+  get(key) { try { return localStorage.getItem("readcast-" + key) ?? localStorage.getItem("readout-" + key); } catch (err) { return null; } },
+  set(key, value) { try { localStorage.setItem("readcast-" + key, value); } catch (err) { /* private window */ } },
 };
 
 async function api(path, method, body, type) {
@@ -61,7 +61,7 @@ async function api(path, method, body, type) {
   try {
     response = await fetch(path, init);
   } catch (err) {
-    throw new Error("Readout is not answering. Check that it is still running.");
+    throw new Error("Readcast is not answering. Check that it is still running.");
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "That did not work (" + response.status + ").");
@@ -248,7 +248,7 @@ function load(e, at) {
   }, { once: true });
   if ("mediaSession" in navigator && window.MediaMetadata) {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: e.title, artist: "Readout", artwork: [{ src: coverOf(e), sizes: "1400x1400", type: "image/png" }],
+      title: e.title, artist: "Readcast", artwork: [{ src: coverOf(e), sizes: "1400x1400", type: "image/png" }],
     });
   }
   drawBar();
@@ -489,7 +489,7 @@ async function route() {
   const id = query.get("episode");
   if (!id) {
     ep = null; draft = null; form = null; dirty = false;
-    document.title = "Readout";
+    document.title = "Readcast";
     try { rows = (await api("/api/episodes")).episodes; } catch (err) { if (mine === visit) broken(err); return; }
     if (mine !== visit) return;
     drawShelf();
@@ -722,7 +722,7 @@ function drawRows() {
 /* ---------- episode frame ---------- */
 
 function drawEpisode() {
-  document.title = ep.title + " | Readout";
+  document.title = ep.title + " | Readcast";
   reader = null;
   view.backTo = null;
   heroSeen = false;

@@ -1,6 +1,6 @@
 <div align="center">
 
-# Readout
+# Readcast
 
 **Turn PDFs, articles, YouTube videos, books, and scripts into local solo or two-host podcasts — with synchronized read-along transcripts.**
 
@@ -11,13 +11,13 @@
 
 <br />
 
-<img src="docs/images/listen-desktop.png" alt="Readout Listen view showing auto-generated cover art, two-lane turn scrubber, chapters, and live sentence and word read-along highlighting" width="100%" />
+<img src="docs/images/listen-desktop.png" alt="Readcast Listen view showing auto-generated cover art, two-lane turn scrubber, chapters, and live sentence and word read-along highlighting" width="100%" />
 
 </div>
 
 ---
 
-Readout is a local-first web application that turns your reading list into spoken episodes. Scripts are drafted by a model you already have (**OpenCode Go** or **Grok CLI**) — or imported word for word from your own script with no LLM call at all — and spoken entirely on your machine with **Kokoro-82M**. There is no per-episode speech fee, no cloud audio upload, and no frontend build step.
+Readcast is a local-first web application that turns your reading list into spoken episodes. Scripts are drafted by a model you already have (**OpenCode Go** or **Grok CLI**) — or imported word for word from your own script with no LLM call at all — and spoken entirely on your machine with **Kokoro-82M**. There is no per-episode speech fee, no cloud audio upload, and no frontend build step.
 
 ## Contents
 
@@ -34,11 +34,11 @@ Readout is a local-first web application that turns your reading list into spoke
 
 ## Highlights
 
-| Area | What Readout Does |
+| Area | What Readcast Does |
 | :--- | :--- |
 | **Multi-Source Ingestion** | Accepts **PDF** (with automatic Tesseract OCR for scanned pages), **Word (`.docx`)**, **EPUB**, **Markdown**, **plain text**, **pasted text**, **public web pages** (`trafilatura`), and **YouTube links** (English/translated captions via `yt-dlp`, or local `faster-whisper` transcription up to 1 hour). Drag and drop multiple files anywhere. |
 | **Four Episode Formats** | **Brief** (one voice, essentials only), **Deep dive** (connects sources, two voices for multi-source), **Discussion** (two hosts talking through the material together without taking sides), and **Debate** (two hosts arguing a disagreement recorded in the sources). |
-| **Bring Your Own Script** | Paste or drop a finished script (`Name: text`, standalone names, timestamps, `<Person1>` tags, or JSON) in text, Markdown, Word, or PDF — Readout recognizes it automatically, skips the LLM, and opens straight at **Script**, ready to record. Any source also offers **Read word for word**. |
+| **Bring Your Own Script** | Paste or drop a finished script (`Name: text`, standalone names, timestamps, `<Person1>` tags, or JSON) in text, Markdown, Word, or PDF — Readcast recognizes it automatically, skips the LLM, and opens straight at **Script**, ready to record. Any source also offers **Read word for word**. |
 | **Grounded Generation** | Two-stage pipeline: extracts structured **note cards** (`claims`, `does_not_say`, `disagreement`) first, preserving source status labels (`CONFIRMED`, `ANNOUNCED`, `CLAIM`, `FORECAST`, `UNCONFIRMED`). Scripts may only draw from those notes. |
 | **In-Place Script Studio** | Edit lines live with auto-save, switch speakers, split at the cursor, reorder, start new sections, delete with undo, rewrite a single section from notes, and restore any **Earlier script** version. Turn-level audio caching makes re-recording after edits take seconds. |
 | **Synchronized Read-Along** | Highlights the spoken sentence while dimming surrounding text, with a subtle sliding underline beneath the active word. Switch between **Sentence and word**, **Sentence only**, and **Word only** (remembered per device). Tap any word to seek; auto-scroll pauses when you scroll away. |
@@ -52,26 +52,26 @@ Readout is a local-first web application that turns your reading list into spoke
 
 One unified input box accepts links, pasted text, and multi-file drag-and-drop. Each episode shows its auto-generated cover art and a proportional **turn strip** — the host in green on the upper lane and the second host in pink below — serving as listening progress, scrubber, and visual signature.
 
-<img src="docs/images/shelf-desktop.png" alt="Readout Shelf view with unified input box and episode list" width="100%" />
+<img src="docs/images/shelf-desktop.png" alt="Readcast Shelf view with unified input box and episode list" width="100%" />
 
 ### 2. Sources — Combine Inputs & Choose a Format
 
 Add or untick sources without deleting them, pick a format (`Brief`, `Deep dive`, `Discussion`, `Debate`), set target length and optional focus instructions, or click **Record it straight away** to go from sources to finished MP3 in one press.
 
-<img src="docs/images/sources-desktop.png" alt="Readout Sources view with multiple sources, format selector, length slider, and focus notes" width="100%" />
+<img src="docs/images/sources-desktop.png" alt="Readcast Sources view with multiple sources, format selector, length slider, and focus notes" width="100%" />
 
 ### 3. Script — Edit Live, Preview Voices, Re-Record Fast
 
 Every spoken turn is editable in place with auto-save. Preview any of the 28 Kokoro voices before recording, rewrite a single section without touching the rest, or roll back to an earlier draft. Because each spoken turn is cached by its text, voice, and pace, small edits re-render in seconds.
 
-<img src="docs/images/script-desktop.png" alt="Readout Script editor with section navigation, live editable turns, voice previews, and version history" width="100%" />
+<img src="docs/images/script-desktop.png" alt="Readcast Script editor with section navigation, live editable turns, voice previews, and version history" width="100%" />
 
 ### 4. Listen on Desktop & Mobile — Read Along at Your Pace
 
 Exact word timings come directly from Kokoro's internal phoneme durations (`words.json`), with a local Whisper fallback for older recordings. Playback continues in the persistent bottom bar as you browse, supports `1×–2×` playback speed, remembers your last position per browser, and includes keyboard shortcuts (`Space` to play/pause, `←` / `→` to skip 15 seconds).
 
 <p align="center">
-  <img src="docs/images/listen-mobile.png" alt="Readout mobile Listen view with live sentence highlight, sliding word underline, and persistent bottom player" width="320" />
+  <img src="docs/images/listen-mobile.png" alt="Readcast mobile Listen view with live sentence highlight, sliding word underline, and persistent bottom player" width="320" />
 </p>
 
 ---
@@ -83,7 +83,7 @@ Exact word timings come directly from Kokoro's internal phoneme durations (`word
 - **Python 3.11+** and [**`uv`**](https://docs.astral.sh/uv/)
 - **`ffmpeg`** — encodes the final MP3
 - **`pdftotext`** (`poppler-utils`) — extracts text from PDFs
-- **`espeak-ng`** — fallback phonemizer for words outside Kokoro's lexicon (Readout also checks `~/.local/bin/espeak-ng` if not installed system-wide)
+- **`espeak-ng`** — fallback phonemizer for words outside Kokoro's lexicon (Readcast also checks `~/.local/bin/espeak-ng` if not installed system-wide)
 
 **Optional (for extra source types & LLM drafting):**
 
@@ -99,10 +99,10 @@ sudo apt install ffmpeg poppler-utils espeak-ng tesseract-ocr
 ### Install & Run
 
 ```bash
-git clone <repo-url> pdf-podcast
-cd pdf-podcast
+git clone https://github.com/dwivediprateek-code/readcast.git
+cd readcast
 uv sync
-uv run pdf-podcast
+uv run readcast
 ```
 
 Open **http://127.0.0.1:8020**.
@@ -114,23 +114,23 @@ Open **http://127.0.0.1:8020**.
 To listen from your phone or another device on your tailnet, bind to your Tailscale IP:
 
 ```bash
-uv run pdf-podcast serve --host <your-tailscale-ip> --port 8020
+uv run readcast serve --host <your-tailscale-ip> --port 8020
 ```
 
 ### Running as a `systemd` User Service (Linux)
 
-To keep Readout running in the background across reboots, create `~/.config/systemd/user/readout.service`:
+To keep Readcast running in the background across reboots, create `~/.config/systemd/user/readcast.service`:
 
 ```ini
 [Unit]
-Description=Readout, the local podcast maker
+Description=Readcast, the local podcast maker
 StartLimitIntervalSec=0
 
 [Service]
-WorkingDirectory=%h/Code/pdf-podcast
-Environment=PATH=%h/Code/pdf-podcast/.venv/bin:%h/.local/bin:%h/.grok/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/Code/readcast
+Environment=PATH=%h/Code/readcast/.venv/bin:%h/.local/bin:%h/.grok/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin
 Environment=PYTHONUNBUFFERED=1
-ExecStart=%h/Code/pdf-podcast/.venv/bin/pdf-podcast serve --host <your-tailscale-ip> --port 8020
+ExecStart=%h/Code/readcast/.venv/bin/readcast serve --host <your-tailscale-ip> --port 8020
 Restart=always
 RestartSec=5
 
@@ -142,9 +142,9 @@ Then enable and manage it with:
 
 ```bash
 systemctl --user daemon-reload
-systemctl --user enable --now readout
-systemctl --user restart readout   # after updating code
-journalctl --user -u readout -f    # stream logs
+systemctl --user enable --now readcast
+systemctl --user restart readcast   # after updating code
+journalctl --user -u readcast -f    # stream logs
 ```
 
 ---
@@ -164,7 +164,7 @@ flowchart LR
 
 ### Script Models
 
-Readout uses models you already have access to (Ollama is not used):
+Readcast uses models you already have access to (Ollama is not used):
 
 - **OpenCode Go** (`https://opencode.ai/inference/go`) — uses your existing `opencode auth login` credentials and discovers available `opencode-go/*` models automatically. Defaults to `opencode-go/glm-5.3-flash`, which drafts a full episode in well under a minute.
 - **Grok CLI** (`grok -p`) — supports `grok-4.7`, `grok-4.6`, and `grok-4.5` in headless JSON-schema mode with tools, memory, and web search disabled.
@@ -185,9 +185,9 @@ Readout uses models you already have access to (Ollama is not used):
 
 | Command | Description |
 | :--- | :--- |
-| `uv run pdf-podcast` | Start the web server on `127.0.0.1:8020`. |
-| `uv run pdf-podcast serve --host <HOST> --port <PORT>` | Start the web server on a custom host and port. |
-| `uv run pdf-podcast extract <file.pdf>` | Print cleaned text stats, warnings, and extracted text for a PDF. |
+| `uv run readcast` | Start the web server on `127.0.0.1:8020`. |
+| `uv run readcast serve --host <HOST> --port <PORT>` | Start the web server on a custom host and port. |
+| `uv run readcast extract <file.pdf>` | Print cleaned text stats, warnings, and extracted text for a PDF. |
 
 ### Key HTTP Endpoints
 
@@ -216,7 +216,7 @@ Readout uses models you already have access to (Ollama is not used):
 ## Project Structure
 
 ```text
-pdf-podcast/
+readcast/
 ├── pyproject.toml                 # Package metadata, dependencies, PyTorch CPU index
 ├── docs/images/                   # Product screenshots used in documentation
 ├── episodes/                      # Generated episodes, audio, covers, caches (gitignored)

@@ -22,7 +22,7 @@ COVER_INKS = [
 
 def _wrap_to(draw, text: str, font, width: int) -> list[str]:
     lines: list[str] = []
-    for word in (text or "Readout").split() or ["Readout"]:
+    for word in (text or "Readcast").split() or ["Readcast"]:
         trial = (lines[-1] + " " + word) if lines else word
         if lines and draw.textlength(trial, font=font) <= width:
             lines[-1] = trial
@@ -46,7 +46,7 @@ def write_cover(
 
     from PIL import Image, ImageDraw, ImageFont
 
-    sheet, ink, second = COVER_INKS[zlib.crc32((seed or title or "Readout").encode()) % len(COVER_INKS)]
+    sheet, ink, second = COVER_INKS[zlib.crc32((seed or title or "Readcast").encode()) % len(COVER_INKS)]
     image = Image.new("RGB", (1400, 1400), sheet)
     draw = ImageDraw.Draw(image)
     font_path = Path(__file__).resolve().parent / "static" / "fonts" / "cover-bold.ttf"
@@ -94,9 +94,9 @@ def tag_episode(path: Path, title: str, artist: str, chapters: list[dict], cover
     tags.delall("APIC")
     tags.delall("CHAP")
     tags.delall("CTOC")
-    tags.add(TIT2(encoding=Encoding.UTF8, text=title or "Readout"))
-    tags.add(TPE1(encoding=Encoding.UTF8, text=artist or "Readout"))
-    tags.add(TALB(encoding=Encoding.UTF8, text="Readout"))
+    tags.add(TIT2(encoding=Encoding.UTF8, text=title or "Readcast"))
+    tags.add(TPE1(encoding=Encoding.UTF8, text=artist or "Readcast"))
+    tags.add(TALB(encoding=Encoding.UTF8, text="Readcast"))
     if cover is not None and cover.exists():
         tags.add(APIC(encoding=Encoding.UTF8, mime="image/png", type=3, desc="Cover", data=cover.read_bytes()))
     element_ids = []
@@ -172,7 +172,7 @@ def rss_xml(base: str, episodes: list[dict]) -> str:
         '<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" '
         'xmlns:podcast="https://podcastindex.org/namespace/1.0">\n'
         "<channel>\n"
-        "<title>Readout</title>\n"
+        "<title>Readcast</title>\n"
         f"<link>{xml.escape(base)}/</link>\n"
         "<description>Episodes recorded on this machine.</description>\n"
         "<language>en</language>\n"

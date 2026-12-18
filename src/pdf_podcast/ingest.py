@@ -335,7 +335,7 @@ def extract_pdf_file(path: Path) -> dict:
 
 def whisper_model() -> str:
     """A local faster-whisper snapshot when one is already on disk, otherwise the small model name."""
-    chosen = os.environ.get("READOUT_WHISPER_MODEL", "")
+    chosen = os.environ.get("READCAST_WHISPER_MODEL") or os.environ.get("READOUT_WHISPER_MODEL", "")
     if chosen and Path(chosen).is_dir():
         return chosen
     root = Path.home() / "huddle/models/whisper/models--Systran--faster-whisper-small/snapshots"

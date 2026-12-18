@@ -20,6 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
+readcast = "pdf_podcast.server:main"
 pdf-podcast = "pdf_podcast.server:main"
 
 [tool.uv.sources]
