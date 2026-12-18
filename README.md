@@ -1,62 +1,261 @@
+<div align="center">
+
 # Readout
 
-A local page that turns a PDF into a spoken episode. One host, or two people talking.
+**Turn PDFs, articles, YouTube videos, books, and scripts into local solo or two-host podcasts — with synchronized read-along transcripts.**
 
-The script is written by a model you already have: an OpenCode Go model, or a Grok model through the Grok CLI. Kokoro speaks it on this machine. There is no per-episode speech charge.
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-0b5d4b?style=flat-square)
+![TTS Kokoro-82M](https://img.shields.io/badge/TTS-Kokoro--82M%20(Local)-0b5d4b?style=flat-square)
+![Frontend Zero-Build](https://img.shields.io/badge/frontend-HTML%20%2F%20CSS%20%2F%20JS-4a5568?style=flat-square)
+![Podcast RSS](https://img.shields.io/badge/output-MP3%20%2B%20ID3%20Chapters%20%2B%20RSS-4a5568?style=flat-square)
 
-## Run
+<br />
+
+<img src="docs/images/listen-desktop.png" alt="Readout Listen view showing auto-generated cover art, two-lane turn scrubber, chapters, and live sentence and word read-along highlighting" width="100%" />
+
+</div>
+
+---
+
+Readout is a local-first web application that turns your reading list into spoken episodes. Scripts are drafted by a model you already have (**OpenCode Go** or **Grok CLI**) — or imported word for word from your own script with no LLM call at all — and spoken entirely on your machine with **Kokoro-82M**. There is no per-episode speech fee, no cloud audio upload, and no frontend build step.
+
+## Contents
+
+- [Highlights](#highlights)
+- [Product Tour](#product-tour)
+- [Quick Start](#quick-start)
+- [How It Works](#how-it-works)
+- [CLI & API Reference](#cli--api-reference)
+- [Project Structure](#project-structure)
+- [Development & Tests](#development--tests)
+- [Credits](#credits)
+
+---
+
+## Highlights
+
+| Area | What Readout Does |
+| :--- | :--- |
+| **Multi-Source Ingestion** | Accepts **PDF** (with automatic Tesseract OCR for scanned pages), **Word (`.docx`)**, **EPUB**, **Markdown**, **plain text**, **pasted text**, **public web pages** (`trafilatura`), and **YouTube links** (English/translated captions via `yt-dlp`, or local `faster-whisper` transcription up to 1 hour). Drag and drop multiple files anywhere. |
+| **Four Episode Formats** | **Brief** (one voice, essentials only), **Deep dive** (connects sources, two voices for multi-source), **Discussion** (two hosts talking through the material together without taking sides), and **Debate** (two hosts arguing a disagreement recorded in the sources). |
+| **Bring Your Own Script** | Paste or drop a finished script (`Name: text`, standalone names, timestamps, `<Person1>` tags, or JSON) in text, Markdown, Word, or PDF — Readout recognizes it automatically, skips the LLM, and opens straight at **Script**, ready to record. Any source also offers **Read word for word**. |
+| **Grounded Generation** | Two-stage pipeline: extracts structured **note cards** (`claims`, `does_not_say`, `disagreement`) first, preserving source status labels (`CONFIRMED`, `ANNOUNCED`, `CLAIM`, `FORECAST`, `UNCONFIRMED`). Scripts may only draw from those notes. |
+| **In-Place Script Studio** | Edit lines live with auto-save, switch speakers, split at the cursor, reorder, start new sections, delete with undo, rewrite a single section from notes, and restore any **Earlier script** version. Turn-level audio caching makes re-recording after edits take seconds. |
+| **Synchronized Read-Along** | Highlights the spoken sentence while dimming surrounding text, with a subtle sliding underline beneath the active word. Switch between **Sentence and word**, **Sentence only**, and **Word only** (remembered per device). Tap any word to seek; auto-scroll pauses when you scroll away. |
+| **Local Voices & Publishing** | **28 Kokoro-82M English voices** (American & British) with instant voice preview, adjustable speaking pace (`0.8×–1.3×`), optional music cues, deterministic `1400×1400` cover art, embedded ID3 chapter marks, and a local **`/podcast.xml`** RSS feed. |
+
+---
+
+## Product Tour
+
+### 1. The Shelf — Drop Anything, Listen Anywhere
+
+One unified input box accepts links, pasted text, and multi-file drag-and-drop. Each episode shows its auto-generated cover art and a proportional **turn strip** — the host in green on the upper lane and the second host in pink below — serving as listening progress, scrubber, and visual signature.
+
+<img src="docs/images/shelf-desktop.png" alt="Readout Shelf view with unified input box and episode list" width="100%" />
+
+### 2. Sources — Combine Inputs & Choose a Format
+
+Add or untick sources without deleting them, pick a format (`Brief`, `Deep dive`, `Discussion`, `Debate`), set target length and optional focus instructions, or click **Record it straight away** to go from sources to finished MP3 in one press.
+
+<img src="docs/images/sources-desktop.png" alt="Readout Sources view with multiple sources, format selector, length slider, and focus notes" width="100%" />
+
+### 3. Script — Edit Live, Preview Voices, Re-Record Fast
+
+Every spoken turn is editable in place with auto-save. Preview any of the 28 Kokoro voices before recording, rewrite a single section without touching the rest, or roll back to an earlier draft. Because each spoken turn is cached by its text, voice, and pace, small edits re-render in seconds.
+
+<img src="docs/images/script-desktop.png" alt="Readout Script editor with section navigation, live editable turns, voice previews, and version history" width="100%" />
+
+### 4. Listen on Desktop & Mobile — Read Along at Your Pace
+
+Exact word timings come directly from Kokoro's internal phoneme durations (`words.json`), with a local Whisper fallback for older recordings. Playback continues in the persistent bottom bar as you browse, supports `1×–2×` playback speed, remembers your last position per browser, and includes keyboard shortcuts (`Space` to play/pause, `←` / `→` to skip 15 seconds).
+
+<p align="center">
+  <img src="docs/images/listen-mobile.png" alt="Readout mobile Listen view with live sentence highlight, sliding word underline, and persistent bottom player" width="320" />
+</p>
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **Python 3.11+** and [**`uv`**](https://docs.astral.sh/uv/)
+- **`ffmpeg`** — encodes the final MP3
+- **`pdftotext`** (`poppler-utils`) — extracts text from PDFs
+- **`espeak-ng`** — fallback phonemizer for words outside Kokoro's lexicon (Readout also checks `~/.local/bin/espeak-ng` if not installed system-wide)
+
+**Optional (for extra source types & LLM drafting):**
+
+- **`tesseract`** + **`pdftoppm`** — OCR fallback for scanned PDFs with little or no text layer
+- **OpenCode CLI** (`opencode auth login`) or **Grok CLI** (`grok`) — used to draft scripts from sources *(not required if you only import finished scripts)*
+
+On Debian/Ubuntu:
 
 ```bash
-cd ~/Code/pdf-podcast
+sudo apt install ffmpeg poppler-utils espeak-ng tesseract-ocr
+```
+
+### Install & Run
+
+```bash
+git clone <repo-url> pdf-podcast
+cd pdf-podcast
+uv sync
 uv run pdf-podcast
 ```
 
-Open http://127.0.0.1:8020. The page stays on this computer. From another machine on the tailnet, serve it on the Tailscale address:
+Open **http://127.0.0.1:8020**.
+
+> **First recording note:** On your first audio render, Kokoro automatically downloads its model weights (~300 MB) into your local Hugging Face cache. Subsequent recordings run completely offline.
+
+### Serving on Tailscale / LAN
+
+To listen from your phone or another device on your tailnet, bind to your Tailscale IP:
 
 ```bash
-uv run pdf-podcast serve --host 100.86.131.2 --port 8020
+uv run pdf-podcast serve --host <your-tailscale-ip> --port 8020
 ```
 
-On this machine it runs as a user service, `~/.config/systemd/user/readout.service`, which starts at boot on the Tailscale address:
+### Running as a `systemd` User Service (Linux)
+
+To keep Readout running in the background across reboots, create `~/.config/systemd/user/readout.service`:
+
+```ini
+[Unit]
+Description=Readout, the local podcast maker
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/Code/pdf-podcast
+Environment=PATH=%h/Code/pdf-podcast/.venv/bin:%h/.local/bin:%h/.grok/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/Code/pdf-podcast/.venv/bin/pdf-podcast serve --host <your-tailscale-ip> --port 8020
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+```
+
+Then enable and manage it with:
 
 ```bash
-systemctl --user restart readout     # after changing the Python code
-journalctl --user -u readout -f      # logs
+systemctl --user daemon-reload
+systemctl --user enable --now readout
+systemctl --user restart readout   # after updating code
+journalctl --user -u readout -f    # stream logs
 ```
 
-The page has two places: the shelf, with one box for links, text, and files above every episode; and the episode itself, which moves through **Sources**, **Script**, and **Listen**. An episode opens at the furthest stage it has reached, and each stage has its own URL. Playback carries on in the bar at the bottom wherever you go.
+---
 
-The strip is the episode drawn to scale: one block for each spoken turn, the host in green on the upper lane and the second host in pink below. It is the scrubber, the recording progress, the listening progress on the shelf, and the bars on the cover.
+## How It Works
 
-**Sources.** Add a PDF, a Word, text or Markdown file, an EPUB, pasted text, a public page, or a YouTube link; dropping files anywhere works too, several at once. Files dropped on the shelf start a new episode, and files dropped on an episode are added to it. Untick a source to leave it out without deleting it. Brief is one short voice. Deep dive connects the sources, and uses two voices when more than one source is included. Discussion is always two people talking the material through together, from one source or several, without taking sides. Debate needs sources that record a disagreement. "Record it straight away" goes from sources to audio in one press. The app writes notes first, as claims, and the script may only use those notes.
+```mermaid
+flowchart LR
+    A["Sources<br/>PDF / DOCX / EPUB / Web / YouTube / Text"] --> B["Ingest & Extract<br/>pdftotext · OCR · trafilatura · yt-dlp · Whisper"]
+    B --> C{"Finished<br/>Script?"}
+    C -- Yes --> E["Editable Script<br/>script.json + version history"]
+    C -- No --> D["Grounded Note Cards<br/>cards.json (claims & status)"]
+    D --> E
+    E --> F["Kokoro-82M TTS<br/>Per-turn cache + exact word timings"]
+    F --> G["Mix & Publish<br/>MP3 · ID3 Chapters · Cover Art · /podcast.xml"]
+```
 
-**Bringing your own script.** Paste or drop a podcast script written anywhere else and it is recognised, kept word for word, and opened at Script, ready to record. No model is called. It reads `Name: words` in plain text, Markdown, Word, or PDF, names on their own line, timestamps, `<Person1>` tags, and JSON with speaker and text. Headings become chapters; music cues and stage directions are dropped. The first two people get the two voices and keep their names; anyone else shares the second voice. Any other source has **Read word for word** beside it.
+### Script Models
 
-**Script.** Edit the words in place; changes save as you type. The tools on each line switch the speaker, move, split at the cursor, start a section, add, or delete (with undo). Rewrite section regenerates one section from the notes. Earlier scripts keeps every replaced version. The recording keeps its own copy of the words, so Listen always matches the audio and says when the script has moved on. Each spoken turn is cached by its text, voice, and pace, so recording again after a small edit takes seconds. The first recording downloads the Kokoro weights (about 300 MB) into the Hugging Face cache.
+Readout uses models you already have access to (Ollama is not used):
 
-**Listen.** Read along: the sentence being spoken is highlighted while the rest steps back, a thin line glides beneath the word being said, and the page scrolls itself. Scroll away and it leaves you alone; scroll back, or press "Back to what is playing", and it picks up again. Highlight, above the transcript, chooses sentence and word, sentence only, or word only. Tap any word to hear from there. Word times are Kokoro's own durations, saved with each recording in `words.json`. A recording made before that is measured once in the background, and one made with older voice settings is timed by listening to it with the local Whisper model. Space plays and pauses, the arrow keys skip 15 seconds, and the place you stopped is remembered in that browser. Playback speed (1× to 2×) only changes playback. Speaking pace, from 0.8 to 1.3, is Kokoro's rate and needs a new recording, as do Music cues: a marimba flourish before the first word, a soft whoosh between sections, and a descending marimba at the close.
+- **OpenCode Go** (`https://opencode.ai/inference/go`) — uses your existing `opencode auth login` credentials and discovers available `opencode-go/*` models automatically. Defaults to `opencode-go/glm-5.3-flash`, which drafts a full episode in well under a minute.
+- **Grok CLI** (`grok -p`) — supports `grok-4.7`, `grok-4.6`, and `grok-4.5` in headless JSON-schema mode with tools, memory, and web search disabled.
 
-Stop ends a job at the current step without overwriting what is there. An episode left mid-flight by an app restart shows as stopped on the next boot. Finished episodes are also at `/podcast.xml`, with cover art and chapter marks.
+### Audio, Pacing & Timing
 
-The page is plain HTML, CSS, and JavaScript in `src/pdf_podcast/static/`, with no build step. Its two typefaces, Schibsted Grotesk and Literata (both OFL), are served from the same folder.
+- **Voices:** 28 Kokoro-82M English presets (American & British, graded `A`–`F+`). Defaults to **Heart** (`af_heart`) for the host and **Fenrir** (`am_fenrir`) for the second host. Specific technical tokens (`ML-KEM`, `ML-DSA`, and `X.0` decimals) are normalized at speech time without altering the readable script; square-bracket stage directions are stripped before synthesis.
+- **Mix:** Dry mono voice at 24 kHz with a `0.45 s` breath between turns and `0.70 s` between sections. Optional **Music cues** (off by default) add a marimba opening flourish, soft whoosh between sections, and descending marimba close — nothing plays under spoken words.
+- **Word Timings:** New recordings save exact per-word timestamps from Kokoro's duration predictor in `words.json`. Recordings made before timing support are measured once in the background, falling back to local `faster-whisper` alignment if voice settings have changed.
+- **Resilience:** Clicking **Stop** cancels a running job cleanly at the current step without overwriting existing scripts or audio. Jobs interrupted by a server restart recover cleanly as stopped on next boot.
+- **Source Limits & Safety:** Individual sources are stored up to 72,000 characters (long sources are noted in chunks rather than silently truncated); YouTube local transcription refuses videos longer than 1 hour; public URL fetching blocks loopback, private, and `.local`/`.internal` addresses.
 
-Episodes are saved in `episodes/`. That folder is not part of the git history.
+---
 
-## What it uses
+## CLI & API Reference
 
-- Poppler `pdftotext` to read a PDF. A PDF with almost no text layer is read with Tesseract when `tesseract` and `pdftoppm` are installed; otherwise the page says to install Tesseract. A public page is read with trafilatura. A text file, Markdown file, EPUB, or pasted text is a source as well. A YouTube link is read from its English captions, including a translated English track, with yt-dlp. If there is no caption track, the audio is transcribed on this machine with the faster-whisper small model already under `~/huddle/models` when that snapshot is present. Videos longer than an hour are refused. A stored source is kept up to 72,000 characters, and a long source is noted in pieces rather than cut off in silence.
-- The episode is a dry mono voice. A section change gets a 0.7 second breath. Turns inside a section get 0.45 seconds. Music cues, off by default, uses three short recordings from the Sonniss GDC 2019 bundle: a marimba flourish, a cloth whoosh, and a descending marimba. Nothing plays under the words.
-- OpenCode Go at `https://opencode.ai/inference/go`, using the OpenCode login already on this machine. The client sends its own user agent, `pdf-podcast/0.1`, and a session id. The default model is `glm-5.3-flash`, which writes a full script in well under a minute. `grok-4.7` is in the list and can take several minutes.
-- Or `grok -p` with `grok-4.7`, `grok-4.6`, or `grok-4.5`. Tools and web search are off.
-- Kokoro-82M (Apache 2.0) for the voice. English presets only. The default host is Heart (`af_heart`). A two-person episode uses Fenrir (`am_fenrir`) as the second voice. ML-KEM and ML-DSA are rewritten at speech time, because the voice model mashes those names.
-- A script is written from the notes, not from the raw documents. Status words that a source already uses are spoken inside a sentence. Square-bracket stage directions are removed before speech.
-- `espeak-ng` for the occasional English word Kokoro cannot pronounce from its own dictionary. A copy lives in `~/.local/bin` when the system package is absent.
-- ffmpeg to make the MP3.
+### CLI Commands
 
-Ollama is not used.
+| Command | Description |
+| :--- | :--- |
+| `uv run pdf-podcast` | Start the web server on `127.0.0.1:8020`. |
+| `uv run pdf-podcast serve --host <HOST> --port <PORT>` | Start the web server on a custom host and port. |
+| `uv run pdf-podcast extract <file.pdf>` | Print cleaned text stats, warnings, and extracted text for a PDF. |
 
-## Checks
+### Key HTTP Endpoints
+
+| Method & Path | Purpose |
+| :--- | :--- |
+| `GET /` | Web UI (Shelf & Episode views with deep links `?episode=<id>&tab=sources\|script\|listen`). |
+| `GET /podcast.xml` | Local Podcast RSS 2.0 feed with cover art and chapter links. |
+| `GET /api/options` | Available LLM models, 28 Kokoro voices, and defaults. |
+| `GET /api/episodes` | List all episodes on the shelf. |
+| `POST /api/episodes` / `POST /api/episodes/link` | Create an episode from uploaded files, pasted text, or a URL. |
+| `GET /api/episodes/<id>` | Full episode state (meta, sources, cards, script, recorded snapshot). |
+| `POST /api/episodes/<id>/script` | Generate a script from included sources (optionally render audio immediately). |
+| `POST /api/episodes/<id>/script/import` | Import a source verbatim as a finished script. |
+| `PUT /api/episodes/<id>/script` | Save inline script edits. |
+| `POST /api/episodes/<id>/script/section` | Rewrite a single section from notes. |
+| `GET /api/episodes/<id>/scripts` | List archived script versions (`script.v1.json`, ...). |
+| `POST /api/episodes/<id>/render` | Synthesize audio, tag MP3, generate cover art, and write `words.json`. |
+| `GET /api/episodes/<id>/audio` | Stream `episode.mp3` (supports HTTP `Range` requests). |
+| `GET /api/episodes/<id>/words` | Per-turn, per-word timestamps for synchronized read-along. |
+| `GET /api/episodes/<id>/cover` | Auto-generated `1400×1400` PNG episode cover. |
+| `GET /api/episodes/<id>/chapters.json` | JSON chapter markers for podcast players. |
+| `POST /api/preview-voice` | Synthesize a short WAV sample for a given voice and pace. |
+
+---
+
+## Project Structure
+
+```text
+pdf-podcast/
+├── pyproject.toml                 # Package metadata, dependencies, PyTorch CPU index
+├── docs/images/                   # Product screenshots used in documentation
+├── episodes/                      # Generated episodes, audio, covers, caches (gitignored)
+├── src/pdf_podcast/
+│   ├── server.py                  # ThreadingHTTPServer, REST API, RSS feed, CLI entrypoint
+│   ├── ingest.py                  # Web articles, YouTube captions, Whisper, DOCX/EPUB/text
+│   ├── extract.py                 # PDF extraction via pdftotext + Tesseract OCR fallback
+│   ├── import_script.py           # Auto-detection & parsing for pre-written podcast scripts
+│   ├── providers.py               # OpenCode Go HTTP client & Grok CLI wrapper
+│   ├── script.py                  # Note-card extraction, grounded scriptwriting, validation
+│   ├── voices.py                  # 28 Kokoro English voice definitions & grades
+│   ├── speak.py                   # Kokoro-82M synthesis, pronunciation fixes, duration predictor
+│   ├── mix.py                     # Turn caching, pacing gaps, music cues, ffmpeg MP3 export
+│   ├── timing.py                  # Exact word-level timing (Kokoro + Whisper fallback)
+│   ├── publish.py                 # Deterministic cover art, ID3/chapter tagging, RSS XML
+│   ├── store.py                   # Atomic JSON persistence & script version archiving
+│   ├── cues/                      # Optional marimba/whoosh audio cues + CREDITS.txt
+│   └── static/                    # Zero-build HTML, CSS, JS, SVG icon, and OFL fonts
+└── tests/                         # Unit tests covering ingestion, scripts, audio, timing, API
+```
+
+---
+
+## Development & Tests
+
+Run the full test suite with:
 
 ```bash
 uv run python -m unittest discover -s tests
 ```
+
+Frontend assets live in `src/pdf_podcast/static/` (`index.html`, `app.css`, `app.js`) and are served directly with `Cache-Control: no-cache` — refresh the browser to see UI changes immediately.
+
+Episode data is stored under `episodes/` (excluded from git via `.gitignore`).
+
+---
+
+## Credits
+
+- **Voice synthesis:** [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0)
+- **Typography:** Schibsted Grotesk & Literata (SIL Open Font License, served locally from `src/pdf_podcast/static/fonts/`)
+- **Optional music cues:** Three short edits from the Sonniss GDC 2019 Game Audio Bundle (see `src/pdf_podcast/cues/CREDITS.txt` — royalty-free for this app, not for redistribution as a sound library)
