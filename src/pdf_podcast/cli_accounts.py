@@ -53,7 +53,7 @@ def run(args: argparse.Namespace, directory: Path | None = None, n: int | None =
     directory = Path(directory) if directory else auth_dir()
     if args.cmd == "migrate":
         return _migrate(directory, args)
-    if ((directory / "password.json").exists() and not (directory / "accounts.json").exists()) or (directory / "migration.json").exists():
+    if (directory / "password.json").exists() or (directory / "migration.json").exists():  # a finished upgrade leaves no password.json here
         return _refuse(UPGRADE_FIRST)
     accounts = Accounts(directory, n=n)
     try:
@@ -86,9 +86,9 @@ def _refuse(message: str) -> int:
     return 1
 
 
-def _need_terminal(command: str) -> None:
+def _need_terminal(command: str, what: str = "the password") -> None:
     if not sys.stdin.isatty():
-        raise AccountError(f"{command} needs a terminal, so the password can be typed without showing.")
+        raise AccountError(f"{command} needs a terminal, so {what} can be typed without showing.")
 
 
 def _ask_password() -> str:
@@ -159,7 +159,7 @@ def _enable_user(accounts: Accounts, args) -> int:
 
 
 def _remove_user(accounts: Accounts, args) -> int:
-    _need_terminal("remove-user")
+    _need_terminal("remove-user", "the name")
     name = normalize_username(args.username)
     account = accounts.by_username(name)
     if account is None:

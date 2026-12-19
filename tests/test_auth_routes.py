@@ -124,7 +124,7 @@ class ServerTests(ServerCase, unittest.TestCase):
     def test_every_route_in_the_source_is_in_the_table(self):
         known = {literal for _, _, literal in ROUTES + OPEN if literal} | {"/", "/index.html", "/podcast.xml", "/feed", "/feed/", "/static/", "/signin", "/restore"}
         seen = set()
-        for name in ("server.py", "media.py", "gate.py", "episode_create.py", "episode_jobs.py"):
+        for name in ("server.py", "media.py", "gate.py", "episode_create.py", "episode_jobs.py", "account_api.py"):
             text = (SRC / name).read_text()
             for match in re.finditer(r'(?:path|rest)\s*(?:==|\.startswith\(|in \()\s*([^:\n]*)', text):
                 seen.update(re.findall(r'"(/[^"]*)"', match.group(1)))

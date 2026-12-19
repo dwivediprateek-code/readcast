@@ -258,6 +258,12 @@ class UpgradeFirstTests(CliCase):
             self.refuses(*argv, entries=[GOOD, GOOD], says="Start Readcast once to finish the upgrade.")
         self.assertFalse((self.dir / "accounts.json").exists())
 
+    def test_both_password_files_at_once_also_refuse(self):
+        auth.set_password(self.dir, GOOD, n=FAST)
+        (self.dir / "accounts.json").write_text('{"v": 2, "accounts": {}}')
+        self.refuses("list-users", says="Start Readcast once to finish the upgrade.")
+        self.assertEqual((self.dir / "accounts.json").read_text(), '{"v": 2, "accounts": {}}')
+
 
 if __name__ == "__main__":
     unittest.main()

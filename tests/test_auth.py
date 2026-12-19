@@ -230,6 +230,23 @@ class LimiterTests(unittest.TestCase):
         for _ in range(times):
             self.lim.miss(addr)
 
+    def test_parallel_attempts_allow_exactly_five_even_with_a_slow_clock(self):
+        import threading
+        import time
+
+        def slow_clock():
+            time.sleep(0.002)  # widens any gap between checking the block and counting the try
+            return 1000.0
+
+        lim = auth.GuessLimiter(clock=slow_clock)
+        allowed = []
+        threads = [threading.Thread(target=lambda: allowed.append(lim.attempt("1.2.3.4") == 0)) for _ in range(40)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(sum(allowed), 5)
+
     def test_fifth_miss_blocks_for_fifteen_minutes(self):
         self.miss(times=4)
         self.assertEqual(self.lim.blocked_for("1.2.3.4"), 0)

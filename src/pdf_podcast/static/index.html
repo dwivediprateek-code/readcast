@@ -61,8 +61,8 @@
       <header><h2 id="password-title">Change password</h2><button class="quiet" id="password-close" type="button">Close</button></header>
       <input class="sr" type="text" id="password-user" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
       <div><label class="lab" for="password-current">Current password</label><input id="password-current" name="current" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
-      <div><label class="lab" for="password-new">New password</label><input id="password-new" name="new" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-hint"></div>
-      <div><label class="lab" for="password-again">New password again</label><input id="password-again" name="again" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-hint"></div>
+      <div><label class="lab" for="password-new">New password</label><input id="password-new" name="new" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-hint password-status"></div>
+      <div><label class="lab" for="password-again">New password again</label><input id="password-again" name="again" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-hint password-status"></div>
       <p class="soft small" id="password-hint">12 to 1,024 characters. Your other devices will be signed out.</p>
       <div class="row"><button class="quiet" id="password-reveal" type="button" aria-controls="password-current password-new password-again" aria-pressed="false">Show passwords</button></div>
       <p class="status" id="password-status" role="status"></p>

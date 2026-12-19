@@ -201,7 +201,10 @@ class GateMixin:
             self._signin_page(401, "wrong", next_path, username=username)
             return
         # The try is counted before it is checked, so a burst of parallel guesses can't all slip past the limit.
-        a.limiter.miss(address)
+        wait = a.limiter.attempt(address)
+        if wait:
+            self._signin_page(429, f"locked:{-(-wait // 60)}", next_path, retry_after=wait, username=username)
+            return
         account = a.accounts.verify(username, password)
         if account is None:
             self._signin_page(401, "wrong", next_path, username=username)

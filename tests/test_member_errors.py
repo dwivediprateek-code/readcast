@@ -141,6 +141,10 @@ class JobErrorTests(ErrorCase):
             store.interrupt_stuck()
         self.assertIn("The app was restarted", self.view(self.member, episode)["error"])
 
+    def test_an_episode_with_no_error_shows_a_member_no_error(self):
+        episode = self.make_episode(self.sam)
+        self.assertEqual(self.view(self.member, episode)["error"], "")
+
     def test_old_errors_with_no_note_are_generic_for_a_member_and_whole_for_the_owner(self):
         mine, theirs = self.make_episode(self.account, status="error", error="raw old text"), self.make_episode(self.sam, status="error", error="raw old text")
         self.assertEqual(self.view(self.member, theirs)["error"], GENERIC)

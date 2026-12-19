@@ -221,6 +221,16 @@ class JobTests(IsolationCase):
         self.assertFalse(store.account_root(self.sam["id"]).exists(), "a stopped job doesn't re-create the folder")
         self.assertEqual(self.member.get("/api/episodes").status, 401)
 
+    def test_a_removed_accounts_folder_is_never_made_again(self):
+        folder = store.account_root(self.sam["id"]) / self.theirs / "deeper"
+        Accounts(self.auth_dir, n=FAST).remove("sam")
+        with store.account_scope(self.sam["id"]):
+            with self.assertRaises(store.AccountGone):
+                store.ensure_dir(folder)
+            with self.assertRaises(store.AccountGone):
+                store.ensure_parent(folder / "file.json")
+        self.assertFalse(store.account_root(self.sam["id"]).exists())
+
     def test_no_work_runs_with_no_account(self):
         with self.assertRaises(store.NoAccount):
             store.episodes_dir()

@@ -52,33 +52,37 @@ class GuessLimiter:
                 return 0
             return math.ceil(row["until"] - now)
 
+    def _count(self, key: str, now: float) -> None:
+        """Record one miss. The caller holds the lock."""
+        row = self._rows.get(key) or {"misses": [], "until": 0.0}
+        if row["until"] > now:
+            return  # refused tries don't extend the wait
+        row["misses"] = [t for t in row["misses"] if now - t < GUESS_WINDOW] + [now]
+        if len(row["misses"]) >= GUESS_LIMIT:
+            row["until"], row["misses"] = now + GUESS_BLOCK, []
+        self._rows[key] = row
+        self._rows.move_to_end(key)
+        if len(self._rows) > self.max_entries:
+            for stale in [k for k, r in self._rows.items() if r["until"] <= now and not r["misses"]]:
+                del self._rows[stale]
+            while len(self._rows) > self.max_entries:
+                self._rows.popitem(last=False)
+
     def miss(self, address: str) -> None:
         key, now = _bucket(address), self.clock()
         with self._lock:
-            row = self._rows.get(key) or {"misses": [], "until": 0.0}
-            if row["until"] > now:
-                return  # refused tries don't extend the wait
-            row["misses"] = [t for t in row["misses"] if now - t < GUESS_WINDOW] + [now]
-            if len(row["misses"]) >= GUESS_LIMIT:
-                row["until"], row["misses"] = now + GUESS_BLOCK, []
-            self._rows[key] = row
-            self._rows.move_to_end(key)
-            if len(self._rows) > self.max_entries:
-                for stale in [k for k, r in self._rows.items() if r["until"] <= now and not r["misses"]]:
-                    del self._rows[stale]
-                while len(self._rows) > self.max_entries:
-                    self._rows.popitem(last=False)
+            self._count(key, now)
 
     def attempt(self, address: str) -> int:
-        """Check the block and count a try in one step, so a burst of parallel guesses can't all slip past the limit.
-        Returns the seconds to wait, or 0 when the try is allowed (and counted as a miss until success() clears it)."""
-        key = _bucket(address)
+        """Check the block and count a try in one step under one lock, so a burst of parallel guesses can't all slip
+        past the limit. Returns the seconds to wait, or 0 when the try is allowed (and counted as a miss until success() clears it)."""
+        key, now = _bucket(address), self.clock()
         with self._lock:
             row = self._rows.get(key)
-            if row and row["until"] > self.clock():
-                return math.ceil(row["until"] - self.clock())
-        self.miss(address)
-        return 0
+            if row and row["until"] > now:
+                return math.ceil(row["until"] - now)
+            self._count(key, now)
+            return 0
 
     def success(self, address: str) -> None:
         with self._lock:

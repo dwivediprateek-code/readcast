@@ -181,10 +181,10 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
             self._error(404, "Not found.")
         except LimitError as exc:
             self._error(429, str(exc))
+        except json.JSONDecodeError:  # a ValueError, so it has to come first
+            self._error(400, "The request was not JSON.")
         except ValueError as exc:
             self._fail(400, exc)
-        except json.JSONDecodeError:
-            self._error(400, "The request was not JSON.")
         except Exception as exc:
             self._fail(500, exc)
 
@@ -225,12 +225,12 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
                 message="Script saved. Record again to put the changes in the audio." if has_audio else "Script saved.",
             )
             self._json(200, public_view(episode_id))
+        except json.JSONDecodeError:  # a ValueError, so it has to come first
+            self._error(400, "The request was not JSON.")
         except ValueError as exc:
             self._fail(400, exc)
         except ProviderError as exc:
             self._fail(400, exc)
-        except json.JSONDecodeError:
-            self._error(400, "The request was not JSON.")
         except Exception as exc:
             self._fail(500, exc)
 

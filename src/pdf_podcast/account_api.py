@@ -6,6 +6,7 @@ import hashlib
 import json
 
 from pdf_podcast import auth, limits
+from pdf_podcast import errors
 from pdf_podcast.errors import GENERIC, is_public
 from pdf_podcast.netrules import minutes_text
 
@@ -17,8 +18,7 @@ class AccountApiMixin:
 
     def _fail(self, code: int, exc: Exception) -> None:
         """Answer with the error's own message, unless it is raw tool or provider output and the asker is a member."""
-        member = limits.is_member(self._who())
-        if member and not is_public(exc):
+        if errors.is_member() and not is_public(exc):  # the scope set at the start of the request, so a removed account is still a member
             self.log_error("request failed: %r", exc)  # the detail stays in the server log
             self._error(code, GENERIC)
         else:
@@ -81,7 +81,7 @@ class AccountApiMixin:
             self._error(400, str(exc))
             return
         account = a.accounts.by_id(self._account)
-        if account is None:
+        if account is None or not account["active"]:
             self._error(401, "Sign in required.")
             return
         wait = a.limiter.attempt(address)  # counted before it is checked; five parallel wrong tries still stop at five

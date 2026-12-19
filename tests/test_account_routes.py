@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pdf_podcast import auth
+from pdf_podcast import auth, store
 from pdf_podcast.accounts import Accounts
 from tests.auth_helpers import FAST, PASSWORD, ServerCase, seed_account
 
@@ -92,6 +92,29 @@ class SignInTests(AccountCase):
         self.assertEqual(locked.status, 429)
         self.assertEqual(locked.headers["Retry-After"], "900")
 
+    def test_a_burst_of_parallel_guesses_cannot_get_past_five_hashes(self):
+        real, calls, results = auth._scrypt, [], []
+
+        def counting(*args, **kwargs):
+            calls.append(1)
+            return real(*args, **kwargs)
+
+        gate = threading.Barrier(15)
+
+        def guess():
+            client = self.new_client()
+            gate.wait()
+            results.append(client.form("/signin", {"username": "sam", "password": "wrong horse battery"}).status)
+
+        with mock.patch("pdf_podcast.auth._scrypt", counting):
+            threads = [threading.Thread(target=guess) for _ in range(15)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(sorted(results), [401] * 5 + [429] * 10)
+        self.assertEqual(len(calls), 5, "only five tries were ever hashed")
+
     def test_an_empty_username_or_password_is_refused(self):
         for fields in ({"username": "", "password": PASSWORD}, {"username": "sam", "password": ""}, {"username": "   ", "password": PASSWORD}, {"password": PASSWORD}):
             self.assertEqual(self.new_client().form("/signin", fields).status, 401, fields)
@@ -134,6 +157,23 @@ class AccountInfoTests(AccountCase):
     def test_it_needs_a_session(self):
         self.assertEqual(self.new_client().get("/api/account").status, 401)
         self.assertEqual(self.new_client().request("POST", "/api/account/password", {"current": "x", "new": NEW}).status, 401)
+
+
+class RequestErrorTests(AccountCase):
+    def test_a_body_that_is_not_json_says_so_for_a_member_too(self):
+        member = self.sign_in("sam")
+        episode = member.call("POST", "/api/episodes", {"text": "One paragraph here.\n\nAnother."})["id"]
+        for method, path in (("POST", "/api/episodes/link"), ("PUT", f"/api/episodes/{episode}/script"), ("POST", f"/api/episodes/{episode}/script")):
+            reply = member.request(method, path, raw=b"{nope", headers={"Content-Type": "application/json"})
+            self.assertEqual((reply.status, reply.json()), (400, {"error": "The request was not JSON."}), path)
+
+    def test_a_pdf_that_cannot_be_read_leaves_nothing_behind_in_the_episode(self):
+        member = self.sign_in("sam")
+        episode = member.call("POST", "/api/episodes", {"text": "One paragraph here.\n\nAnother."})["id"]
+        reply = member.request("POST", f"/api/episodes/{episode}/sources?name=broken.pdf", raw=b"%PDF-1.4 not really a pdf", headers={"Content-Type": "application/pdf"})
+        self.assertGreaterEqual(reply.status, 400)
+        folder = store.account_root(self.sam["id"]) / episode
+        self.assertEqual(list(folder.glob("*.pdf")), [])
 
 
 class PageTests(AccountCase):

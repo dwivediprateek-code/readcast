@@ -102,13 +102,14 @@ class Accounts:
     def update(self, fn):
         """Run `fn(records)` on a fresh copy of the file under the lock and save what it leaves. If it raises, nothing is saved."""
         with dir_lock(self.dir):
-            if self.path.exists() and _read_json(self.path) is None:
-                raise AccountError("accounts.json is damaged. Nothing was changed.")
             data = _read_json(self.path)
-            records = data["accounts"] if isinstance(data, dict) and isinstance(data.get("accounts"), dict) else {}
+            if self.path.exists() and not (isinstance(data, dict) and data.get("v") == 2 and isinstance(data.get("accounts"), dict)):
+                raise AccountError("accounts.json is damaged. Nothing was changed.")
+            records = data["accounts"] if data else {}
             result = fn(records)
             atomic_write(self.path, json.dumps({"v": 2, "accounts": records}))
-            self._key = None  # the next read sees the new file
+            with self._guard:
+                self._key = None  # the next read sees the new file
             return result
 
     def _new(self, records: dict, username: str, role: str, fields: dict) -> dict:

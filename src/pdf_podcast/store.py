@@ -74,9 +74,22 @@ def ensure_account_root(account_id: str | None = None) -> Path:
 
 def ensure_dir(folder: Path) -> None:
     """Make a folder inside an episode, but only while the account's folder still exists."""
-    if not episodes_dir().is_dir():
+    root = episodes_dir()
+    folder = Path(folder)
+    if root not in folder.parents and folder != root:  # not an account folder (a test's own temp path)
+        if not root.is_dir():
+            raise AccountGone("The account is gone.")
+        folder.mkdir(parents=True, exist_ok=True)
+        return
+    current = root
+    for part in folder.relative_to(root).parts:
+        current = current / part
+        try:
+            current.mkdir(exist_ok=True)  # never parents=True: a removed account's folder must not be made again
+        except FileNotFoundError:
+            raise AccountGone("The account is gone.") from None
+    if not root.is_dir():
         raise AccountGone("The account is gone.")
-    Path(folder).mkdir(parents=True, exist_ok=True)
 
 
 def ensure_parent(path: Path) -> None:

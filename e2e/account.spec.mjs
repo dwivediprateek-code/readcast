@@ -52,6 +52,9 @@ test.describe("the account menu", () => {
     await openMenu(page);
     await expect(page.getByRole("menuitem")).toHaveText(["Podcast feed", "Change password", "Sign out"]);
     expect((await page.getByRole("menuitem").first().boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const [list, row] = [await page.getByRole("menu", { name: "Account" }).boundingBox(), await page.getByRole("menuitem").first().boundingBox()];
+    expect(row.width).toBeGreaterThanOrEqual(list.width - 2);   // the whole row is a tap target, not just its label
+    expect(list.x).toBeGreaterThanOrEqual(0);
     await page.keyboard.press("Escape");
     for (const name of ["Account", "Auto"]) expect((await page.getByRole("button", { name: new RegExp(name) }).boundingBox()).height).toBeGreaterThanOrEqual(44);
     const [a, b] = [await page.locator("#account").boundingBox(), await page.locator("#theme").boundingBox()];
@@ -158,6 +161,12 @@ test.describe("changing your own password", () => {
     await expect(page.getByText("The new password must be 12 to 1,024 characters.")).toBeVisible();
     await expect(dialog(page).getByLabel("New password", { exact: true })).toBeFocused();
     expect(sent).toEqual([]);
+  });
+
+  test("the hidden username a password manager needs survives opening the dialog", async ({ page }) => {
+    const name = await newMember(page);
+    await openPassword(page);
+    await expect(page.locator("#password-user")).toHaveValue(name);
   });
 
   test("Show passwords reveals all three fields, and closing hides them again", async ({ page }) => {

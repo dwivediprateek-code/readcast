@@ -177,7 +177,12 @@ class EpisodeCreateMixin:
             pdf_path = None
             if filename.lower().endswith(".pdf") or data.startswith(b"%PDF"):
                 pdf_path = episode_dir(episode_id) / f"{new_id()[:12]}.pdf"
-            extract = ingest_upload(filename, data, pdf_path)
+            try:
+                extract = ingest_upload(filename, data, pdf_path)
+            except Exception:
+                if pdf_path is not None:
+                    pdf_path.unlink(missing_ok=True)  # a file that couldn't be read must not keep using the member's storage
+                raise
             source = source_from_extract(extract, filename)
         sources.append(source)
         save_sources(episode_id, sources)

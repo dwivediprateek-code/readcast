@@ -100,7 +100,7 @@ async function refreshAccount() {
     whoNote.hidden = info.role === "owner";
     whoUsage.hidden = !info.usage;
     whoUsage.textContent = info.usage ? usageLine(info.usage) : "";
-    $("password-user").value = info.username;
+    $("password-user").value = $("password-user").defaultValue = info.username;   // reset() keeps it
   } catch (err) { /* the menu still works without it */ }
 }
 refreshAccount();

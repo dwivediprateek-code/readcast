@@ -26,6 +26,15 @@ test.describe("AC-002.5 usage and limits", () => {
     expect(menu.x).toBeGreaterThanOrEqual(0);
   });
 
+  test("a member's healthy episode shows no error banner", async ({ page }) => {
+    const name = await newMember(page);
+    const id = files.server.seedEpisode("Fine", { as: name, audio: true });
+    await page.goto(`/?episode=${id}&tab=sources`);
+    await expect(page.getByRole("heading", { name: "Fine" })).toBeVisible();
+    await expect(page.getByText("That did not finish")).toHaveCount(0);
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  });
+
   test("the owner sees no usage line", async ({ page }) => {
     await signIn(page);
     await openMenu(page);

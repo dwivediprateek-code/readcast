@@ -111,7 +111,7 @@ def public_view(episode_id: str, member: bool | None = None) -> dict:
         "preview": ((first or {}).get("text") or extract.get("text") or "")[:1200],
         "status": meta.get("status") or "ready",
         "message": meta.get("message") or "",
-        "error": (errors.GENERIC if member and meta.get("error_public") is not True else meta.get("error")) or "",
+        "error": errors.GENERIC if member and meta.get("error") and meta.get("error_public") is not True else meta.get("error") or "",
         "model": meta.get("model") or "opencode-go/glm-5.3-flash",
         "mode": meta.get("mode") or "solo",
         "job": meta.get("job") or "deep",

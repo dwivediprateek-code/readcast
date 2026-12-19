@@ -1,6 +1,6 @@
 # 002 Accounts for a few people, each with private episodes
 
-Status: Implementing
+Status: Validated
 Implements: R-008, R-007
 Devices: both
 Capabilities: access, feed

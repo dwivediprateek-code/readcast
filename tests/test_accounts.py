@@ -223,6 +223,15 @@ class AccountRuleTests(TempAuth):
         self.assertEqual((self.dir / "accounts.json").read_text(), "{nope")
 
 
+    def test_a_file_of_the_wrong_shape_is_refused_not_overwritten(self):
+        self.dir.mkdir(parents=True)
+        for text in ('{"v": 3, "accounts": {}}', '{"accounts": {}}', '[]', '{"v": 2, "accounts": []}'):
+            (self.dir / "accounts.json").write_text(text)
+            with self.assertRaisesRegex(AccountError, "damaged"):
+                self.accounts.add("sam", GOOD)
+            self.assertEqual((self.dir / "accounts.json").read_text(), text)
+
+
 class SignInCheckTests(TempAuth):
     def setUp(self):
         super().setUp()
