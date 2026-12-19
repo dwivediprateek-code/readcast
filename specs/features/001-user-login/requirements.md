@@ -17,7 +17,7 @@ As the owner, I want Readcast to ask for my password before showing or changing 
 - **When** they open the app (`/`, `/index.html`, with any query) or send any other request, with any method including `HEAD`
 - **Then** the app address returns a standalone sign-in page that shows only the app name, the password field and the button: no header, episode titles, covers or counts
 - **And** every other address answers `401` with no data, including addresses that don't exist, so a stranger can't tell which routes exist
-- **And** only these are open without a session: the sign-in page, `POST /signin`, `/static/` files, and the private feed (AC-001.5, which answers `404` rather than `401` when the secret is wrong)
+- **And** only these are open without a session: the sign-in page, `POST /signin` (and `GET /signin`, which sends the visitor to `/`), `/static/` files, and the private feed (AC-001.5, which answers `404` rather than `401` when the secret is wrong)
 - **And** a request that arrives through the tunnel is treated like any other: being on the machine or the local network never skips sign-in
 - **And** if no password has been set yet, the sign-in page says "No password set. Run `readcast set-password` on the Readcast machine." and nobody can sign in
 
@@ -66,9 +66,12 @@ As the owner, I want Readcast to ask for my password before showing or changing 
 
 ## Non-functional requirements
 
+Design recorded in [ADR 0001](../../../docs/adr/0001-owner-sign-in-model.md).
+
+
 - **Default deny:** one central check runs before route matching for every method; a test walks every route the server knows, plus an unknown path, and proves each one outside the open list in AC-001.1 refuses an anonymous request.
 - **Sessions:** random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie, stored hashed on the server, new token on every sign-in. The cookie is `Secure` when the request came over HTTPS; on plain HTTP (Tailscale, LAN, localhost) it isn't, or sign-in there would fail (D-013). The 30-day expiry is refreshed in the cookie and on disk at most once a day per session.
-- **Trusted proxy headers:** `X-Forwarded-Proto`, `CF-Connecting-IP` and `X-Forwarded-For` count only when the connection comes from `127.0.0.1` or `::1` (the tunnel). The client address is `CF-Connecting-IP`, else the rightmost `X-Forwarded-For` entry; IPv6 addresses are grouped by `/64`. This also changes today's feed base-address logic, which trusts `X-Forwarded-Proto` from anyone.
+- **Trusted proxy headers:** `X-Forwarded-Proto`, `CF-Connecting-IP` and `X-Forwarded-For` count only when the connection comes from the Readcast machine itself: `127.0.0.1`, `::1`, or the address the server is listening on (the tunnel connects to the Tailscale address `100.86.131.2:8020`, so its connections come from that address). Connections from any other device ignore them. The client address is `CF-Connecting-IP`, else the rightmost `X-Forwarded-For` entry; IPv6 addresses are grouped by `/64`. This also changes today's feed base-address logic, which trusts `X-Forwarded-Proto` from anyone.
 - **Cross-site requests:** every request other than `GET`/`HEAD`, sign-in and sign-out included, needs `Sec-Fetch-Site: same-origin`, or, when that header is absent, an `Origin` equal to Readcast's own origin (scheme from the trusted proxy rule above). Missing both, `Origin: null` or `same-site` answer `403`.
 - **Guess limiting:** wrong tries are counted in memory per client address (bounded table, reset on restart), answer `429` with `Retry-After`, and clear after a right password. The sign-in body is capped at 4 KB.
 - **Password hashing:** `hashlib.scrypt` with its parameters stored next to the salt and hash, so the cost can be raised later; compared with `hmac.compare_digest`.

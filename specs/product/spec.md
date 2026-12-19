@@ -51,7 +51,7 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Requirement:** Every page and API needs the owner's password, on every address (public hostname, Tailscale, LAN, localhost). The podcast feed works only through a private, resettable link.
 - **Why:** The app is reachable at `readcast.prateekdwivedi.com`; without sign-in anyone could read episodes, spend LLM quota or delete work.
 - **Rules and limits:** One owner account; password set with `readcast set-password` on the machine; sessions last 30 days from last visit; 5 wrong tries per address in 15 minutes.
-- **Edge cases:** No password set means nobody can sign in; changing the password signs out every device. Detail in `specs/features/001-user-login/requirements.md`.
+- **Edge cases:** No password set means nobody can sign in; changing the password signs out every device. Detail in `specs/features/001-user-login/requirements.md`; design in `docs/adr/0001-owner-sign-in-model.md`.
 
 ## Privacy and data
 

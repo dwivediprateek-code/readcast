@@ -173,3 +173,39 @@ After the spec is frozen, change notes go here too.
 - **Why:** Owner replied "approve".
 - **Date:** 2026-12-19
 - **Affects:** `specs/features/001-user-login/requirements.md`
+
+## D-020 · Spec sync during planning · Costly
+
+- **Question:** Where do tunnel connections come from?
+- **Answer:** From the machine's own Tailscale address. `~/.cloudflared/config.yml` sends `readcast.prateekdwivedi.com` to `http://100.86.131.2:8020`, so public requests reach Readcast from `100.86.131.2`, not `127.0.0.1`. Forwarded headers are now trusted from `127.0.0.1`, `::1` or the server's own listening address; other devices' headers are ignored. Also `GET /signin` (reached by reloading after a failed sign-in) now sends the visitor to `/`.
+- **Decided by:** Agent default
+- **Why:** The approved rule would have ignored the tunnel's headers: no `Secure` cookie on HTTPS, `http://` feed links, and every public visitor sharing one guess-limit bucket. It also strengthens D-004: a "Tailscale skips sign-in" rule would have opened the public site.
+- **Date:** 2026-12-19
+- **Affects:** `001-user-login` non-functional requirements (Trusted proxy headers), AC-001.1, D-004, D-013
+
+## D-021 · Browser test tooling · Cheap
+
+- **Question:** May the build add Playwright and axe as development-only dependencies?
+- **Answer:** Yes: `@playwright/test` 1.65.1 and `@axe-core/playwright` 4.14.1, pinned, in a dev-only `package.json`. Nothing ships to the browser; no build step.
+- **Decided by:** Owner accepted the recommendation (plan Q1, 2026-12-19)
+- **Why:** The `personal-mvp` gear needs browser tests on phone and desktop for every criterion. These are the versions the owner's other projects use; their browsers (chromium-1255, webkit-2388) are already cached, so nothing is downloaded. Playwright: Apache-2.0, maintained by Microsoft, monthly releases. axe-core/playwright: MPL-2.0, maintained by Deque, active. Alternatives: Python `playwright` (same engine, would fetch its own browsers) or hand checks only (slower, not repeatable).
+- **Date:** 2026-12-19
+- **Affects:** `001-user-login` plan tasks 3 and 5, `scripts/project-checks.sh`
+
+## D-022 · Plan review round 1 · Cheap
+
+- **Question:** What did the independent plan review (Gemini Neon) change?
+- **Answer:** Fixed 8 build blockers: one server per browser test file and `workers: 1`; `rss_xml` media links now match the `/feed/<secret>/episodes/…` routes and the channel link carries no secret; `save()` keeps the edit dirty until the save succeeds and the held draft is restored before drawing; the same-origin check runs first and only `GET`/`HEAD` reach open pages; the `app.js` size baseline is lowered once, at the end of task 5; existing server tests move to temp auth dirs and sign in; `.gitignore` gains `node_modules/`; `HEAD` never writes a body. Also: auth state on the server object, stat-key password reload, atomic `0600` writes for all three files, trusted peer by the connection's local address, `Cache-Control: private` on covers, a `tokens.css` for new sizes, clipboard fallback for plain-HTTP addresses, Play on a signed-out tab shows sign-in, a safer rollback that stops the tunnel first, and missing tests added.
+- **Decided by:** Agent default
+- **Why:** Each finding was checked against the code and held.
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/001-user-login/plan.md`
+
+## D-023 · Plan agreed · Costly
+
+- **Question:** Is the `001-user-login` plan agreed?
+- **Answer:** Yes. The sign-in model is recorded as [ADR 0001](../../docs/adr/0001-owner-sign-in-model.md).
+- **Decided by:** Owner
+- **Why:** Owner replied "go".
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/001-user-login/plan.md`, ADR 0001
