@@ -7,14 +7,26 @@ Commit:
 
 | Criterion | Test | Result |
 |---|---|---|
-| AC-001.1 | | |
-| AC-001.2 | | |
-| AC-001.3 | | |
-| AC-001.4 | | |
-| AC-001.5 | | |
-| AC-001.6 | | |
+| AC-001.1 | `tests/test_auth_routes.py` (every-route table and guard, HEAD, sign-in page, open routes); `e2e/signin.spec.mjs` (only the form, unset text) | Pass |
+| AC-001.2 | `tests/test_auth_routes.py` (cookie, return path, unsafe paths); `e2e/signin.spec.mjs` (tap and Enter, show/hide by touch and Tab, 16 px field, autocomplete) | Pass |
+| AC-001.3 | `tests/test_auth.py` (limiter, wording); `tests/test_auth_routes.py` (wrong, locked, odd bodies); `e2e/signin.spec.mjs` (message, cleared and focused, empty, double submit, 1 minute and N minutes) | Pass |
+| AC-001.4 | `tests/test_auth_routes.py` (sign-out, same-origin 403, running jobs finish); `e2e/account.spec.mjs` (sign out with an unsaved edit, second tab, background check and voice preview, expiry mid-edit, Play and Download) | Pass |
+| AC-001.5 | `tests/test_feed_routes.py` (secret, HEAD, Range, reset, `/podcast.xml` 404); `tests/test_phase35.py`; `e2e/account.spec.mjs` (dialog, Copy by tap and click, selection fallback, Reset with confirm) | Pass |
+| AC-001.6 | `tests/test_auth.py` (hash, bounds, generation, CLI); `tests/test_auth_routes.py` (change while running); `e2e/signin.spec.mjs` and `e2e/account.spec.mjs` (open page signed out by the change) | Pass |
 
-Output of `bash scripts/check.sh`:
+Output of `bash scripts/check.sh` (after task 6, on the build branch; `sdd-validate` re-runs it on the final commit):
+
+```text
+spec-gate: ok (001-user-login is Implementing)
+specs: ok (6 criteria in 1 features)
+  ok    python syntax
+  ok    secrets
+  ok    look tokens
+  ok    file size
+  ok    unit tests
+  ok    browser tests
+check: ok
+```
 
 ## Device checks
 

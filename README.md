@@ -24,6 +24,8 @@ Readcast is a local-first web application that turns your reading list into spok
 - [Highlights](#highlights)
 - [Product Tour](#product-tour)
 - [Quick Start](#quick-start)
+- [Signing in](#signing-in)
+- [Podcast feed](#podcast-feed)
 - [How It Works](#how-it-works)
 - [CLI & API Reference](#cli--api-reference)
 - [Project Structure](#project-structure)
@@ -42,7 +44,7 @@ Readcast is a local-first web application that turns your reading list into spok
 | **Grounded Generation** | Two-stage pipeline: extracts structured **note cards** (`claims`, `does_not_say`, `disagreement`) first, preserving source status labels (`CONFIRMED`, `ANNOUNCED`, `CLAIM`, `FORECAST`, `UNCONFIRMED`). Scripts may only draw from those notes. |
 | **In-Place Script Studio** | Edit lines live with auto-save, switch speakers, split at the cursor, reorder, start new sections, delete with undo, rewrite a single section from notes, and restore any **Earlier script** version. Turn-level audio caching makes re-recording after edits take seconds. |
 | **Synchronized Read-Along** | Highlights the spoken sentence while dimming surrounding text, with a subtle sliding underline beneath the active word. Switch between **Sentence and word**, **Sentence only**, and **Word only** (remembered per device). Tap any word to seek; auto-scroll pauses when you scroll away. |
-| **Local Voices & Publishing** | **28 Kokoro-82M English voices** (American & British) with instant voice preview, adjustable speaking pace (`0.8×–1.3×`), optional music cues, deterministic `1400×1400` cover art, embedded ID3 chapter marks, and a local **`/podcast.xml`** RSS feed. |
+| **Local Voices & Publishing** | **28 Kokoro-82M English voices** (American & British) with instant voice preview, adjustable speaking pace (`0.8×–1.3×`), optional music cues, deterministic `1400×1400` cover art, embedded ID3 chapter marks, and a private RSS feed behind a secret link. |
 
 ---
 
@@ -105,7 +107,7 @@ uv sync
 uv run readcast
 ```
 
-Open **http://127.0.0.1:8020**.
+Set a password once (see [Signing in](#signing-in)), then open **http://127.0.0.1:8020**.
 
 > **First recording note:** On your first audio render, Kokoro automatically downloads its model weights (~300 MB) into your local Hugging Face cache. Subsequent recordings run completely offline.
 
@@ -149,6 +151,46 @@ journalctl --user -u readcast -f    # stream logs
 
 ---
 
+## Signing in
+
+Readcast asks for a password before it shows or changes anything, on every address: the public hostname, Tailscale, your LAN and `127.0.0.1` alike.
+
+**Set or change the password** on the Readcast machine, in a terminal:
+
+```bash
+uv run readcast set-password
+```
+
+Type it twice (12 to 1,024 characters, hidden while typing). The command refuses a too-short, too-long or mismatched entry and changes nothing. Changing the password signs out every device at once, without restarting the server. Until a password is set, the sign-in page says so and nobody can sign in.
+
+- **Staying signed in:** a device stays signed in until 30 days pass without a visit.
+- **Signing out:** use **Account → Sign out** in the header. It ends the session on the server and stops playback.
+- **Forgotten password:** run `readcast set-password` again on the machine. There is no reset from the browser.
+- **Guessing:** 5 wrong tries from one address in 15 minutes locks that address for 15 minutes.
+- **Where it is kept:** `~/.config/readcast/` (or `$XDG_CONFIG_HOME/readcast`, or the folder in `READCAST_AUTH_DIR`), outside the repository, owner-only. It holds the password hash, the signed-in sessions and the feed secret. Keep this folder when you roll back or reinstall, so your podcast apps keep working.
+
+If Readcast sits behind a tunnel (for example Cloudflare), the tunnel must connect from the Readcast machine itself or from the address Readcast listens on. Only those connections may tell Readcast the visitor's real address and whether they used HTTPS.
+
+## Podcast feed
+
+Podcast apps can't sign in, so the feed lives at a private link instead of a fixed address. Open **Account → Podcast feed** to see it:
+
+```text
+https://<your address>/feed/<secret>/podcast.xml
+```
+
+Copy it into your podcast app. Anyone with the link can listen, so treat it like a password. **Reset link** (with a confirmation) makes a new secret: the old link and every old episode link in it stop working, and you add the new link to your podcast apps once. The secret is created when you first set a password and stays the same when you change the password. The old `/podcast.xml` address no longer exists.
+
+## Rolling back
+
+The previous version has **no sign-in**, so never roll back with the public tunnel running:
+
+1. Stop the public tunnel first (for example `systemctl --user stop cloudflared-readcast`).
+2. Check out the previous commit and restart Readcast. Nothing in `episodes/` was changed by sign-in.
+3. Keep `~/.config/readcast/` for a temporary rollback, so rolling forward keeps the same password and feed link. Delete it only when removing sign-in for good.
+
+---
+
 ## How It Works
 
 ```mermaid
@@ -159,7 +201,7 @@ flowchart LR
     C -- No --> D["Grounded Note Cards<br/>cards.json (claims & status)"]
     D --> E
     E --> F["Kokoro-82M TTS<br/>Per-turn cache + exact word timings"]
-    F --> G["Mix & Publish<br/>MP3 · ID3 Chapters · Cover Art · /podcast.xml"]
+    F --> G["Mix & Publish<br/>MP3 · ID3 Chapters · Cover Art · private feed"]
 ```
 
 ### Script Models
@@ -187,14 +229,18 @@ Readcast uses models you already have access to (Ollama is not used):
 | :--- | :--- |
 | `uv run readcast` | Start the web server on `127.0.0.1:8020`. |
 | `uv run readcast serve --host <HOST> --port <PORT>` | Start the web server on a custom host and port. |
+| `uv run readcast set-password` | Set or change the sign-in password (asks twice; signs out every device). |
 | `uv run readcast extract <file.pdf>` | Print cleaned text stats, warnings, and extracted text for a PDF. |
 
 ### Key HTTP Endpoints
 
 | Method & Path | Purpose |
 | :--- | :--- |
-| `GET /` | Web UI (Shelf & Episode views with deep links `?episode=<id>&tab=sources\|script\|listen`). |
-| `GET /podcast.xml` | Local Podcast RSS 2.0 feed with cover art and chapter links. |
+| `GET /` | Sign-in page, or the web UI once signed in (Shelf & Episode views with deep links `?episode=<id>&tab=sources\|script\|listen`). |
+| `POST /signin` / `POST /signout` | Sign in with the password form; end the session. Every other route below needs a session. |
+| `GET /feed/<secret>/podcast.xml` | Private Podcast RSS 2.0 feed with cover art and chapter links. Needs no session; `404` for a wrong secret. |
+| `GET /feed/<secret>/episodes/<id>/{audio,cover,chapters.json}` | The feed's media links (`GET` and `HEAD`, audio supports `Range`). |
+| `GET /api/feed` / `POST /api/feed/reset` | The private feed path; make a new secret. |
 | `GET /api/options` | Available LLM models, 28 Kokoro voices, and defaults. |
 | `GET /api/episodes` | List all episodes on the shelf. |
 | `POST /api/episodes` / `POST /api/episodes/link` | Create an episode from uploaded files, pasted text, or a URL. |
@@ -221,7 +267,11 @@ readcast/
 ├── docs/images/                   # Product screenshots used in documentation
 ├── episodes/                      # Generated episodes, audio, covers, caches (gitignored)
 ├── src/pdf_podcast/
-│   ├── server.py                  # ThreadingHTTPServer, REST API, RSS feed, CLI entrypoint
+│   ├── server.py                  # ThreadingHTTPServer, REST API, CLI entrypoint
+│   ├── gate.py                    # The one sign-in check every request passes; sign-in and sign-out
+│   ├── auth.py                    # Password hashing, sessions, guess limit, feed secret, set-password
+│   ├── jobs.py                    # Background script writing, recording and section rewrites
+│   ├── media.py                   # Static files, audio ranges, covers, chapters, the private feed
 │   ├── ingest.py                  # Web articles, YouTube captions, Whisper, DOCX/EPUB/text
 │   ├── extract.py                 # PDF extraction via pdftotext + Tesseract OCR fallback
 │   ├── import_script.py           # Auto-detection & parsing for pre-written podcast scripts
@@ -235,20 +285,23 @@ readcast/
 │   ├── store.py                   # Atomic JSON persistence & script version archiving
 │   ├── cues/                      # Optional marimba/whoosh audio cues + CREDITS.txt
 │   └── static/                    # Zero-build HTML, CSS, JS, SVG icon, and OFL fonts
-└── tests/                         # Unit tests covering ingestion, scripts, audio, timing, API
+├── e2e/                           # Browser tests (Playwright): phone and desktop
+└── tests/                         # Unit tests covering ingestion, scripts, audio, timing, API, sign-in
 ```
 
 ---
 
 ## Development & Tests
 
-Run the full test suite with:
+Run every check (lint-style checks, unit tests and the phone and desktop browser tests) with:
 
 ```bash
-uv run python -m unittest discover -s tests
+bash scripts/check.sh
 ```
 
-Frontend assets live in `src/pdf_podcast/static/` (`index.html`, `app.css`, `app.js`) and are served directly with `Cache-Control: no-cache` — refresh the browser to see UI changes immediately.
+The browser tests use Playwright (a development-only dependency, installed with `npm install`) and the browsers it already has in `~/.cache/ms-playwright`; each test file starts its own Readcast server with temporary folders, so they never touch your real episodes or password.
+
+Frontend assets live in `src/pdf_podcast/static/` (`index.html`, `app.css`, `app.js`, `core.js`, `account.js`, `signin.html`) and are served directly with `Cache-Control: no-cache` — refresh the browser to see UI changes immediately.
 
 Episode data is stored under `episodes/` (excluded from git via `.gitignore`).
 
