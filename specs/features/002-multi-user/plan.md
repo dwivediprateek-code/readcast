@@ -132,7 +132,7 @@ Defaults (D-027, D-033): `scripts` 5, `rewrites` 20, `storage_bytes` 2,000,000,0
 |---|---|
 | every `/api/episodes/<x>…` route (any method) | `404` for a non-hex `<x>` or an episode outside the caller's account, before body or busy checks (Approach 3) |
 | `POST /signin` | form fields `username` (trimmed, lower-cased) and `password`. Wrong, unknown or disabled → `401` page with the username kept (a new `{{USERNAME}}` placeholder, HTML-escaped). `signin.js` shows `"That username or password isn't right."` |
-| `GET /api/account` | new: `{"username", "role", "usage"}`. `usage` is `{"scripts": [used, limit], "rewrites": [used, limit], "storage": [bytes, limit]}` for members and `null` for the owner |
+| `GET /api/account` | new: `{"username", "role", "usage"}`. `usage` is `{"scripts": {"used", "limit"}, "rewrites": {"used", "limit"}, "storage": {"used", "limit"}}` (storage in bytes) for members and `null` for the owner |
 | `POST /api/account/password` | new: JSON `{"current", "new"}`, body ≤ 4 KB. A blocked address → `429` with `Retry-After`, before any hashing. The miss is counted first and cleared on success. Wrong current → `403 "Your current password isn't right."`. A bad new password → `400`. Success → new hash, generation bumped, new session cookie for this device, `200 {"ok": true}` |
 | `GET /api/feed`, `POST /api/feed/reset` | the caller's own secret, read from or written to their account record |
 | `/feed/<secret>/…` | the secret maps to an active account (`hmac.compare_digest` against each account's secret), and that account's scope is set. A disabled account, an unknown secret or another account's episode → `404 no-store` |
@@ -261,7 +261,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
     - Server cases in `tests/test_account_routes.py`: the `429` messages and status (not `400`); no AI-script count taken when storage, busy or the heavy slot blocks.
     - `e2e/members.spec.mjs`: a member at the limit sees the message on phone (tap) and desktop (click), and the usage line; the owner sees none.
   - (AC-002.5)
-- [ ] 6. **Migration and undo.**
+- [x] 6. **Migration and undo.**
   - `migrate.py` as in Data and API changes, as the first step of `serve`. Then `serve` takes `server.lock`.
   - `migrate --undo` in `cli_accounts.py`.
   - The CLI's journal check.

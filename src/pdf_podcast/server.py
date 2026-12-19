@@ -297,6 +297,16 @@ def _start_up_passes(accounts) -> None:
 
 
 def serve(host: str, port: int) -> None:
+    from pdf_podcast.authfiles import auth_dir, hold_server_lock
+    from pdf_podcast.migrate import MigrationError, run as migrate
+
+    lock = hold_server_lock(auth_dir())  # held for as long as this process lives; `migrate --undo` needs Readcast stopped
+    if lock is None:
+        raise SystemExit("Readcast is already running.")
+    try:
+        migrate()
+    except MigrationError as exc:
+        raise SystemExit(str(exc)) from exc
     _ensure_espeak_path()
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.auth = AccountsAuth()

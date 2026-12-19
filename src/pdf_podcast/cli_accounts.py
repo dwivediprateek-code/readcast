@@ -19,7 +19,7 @@ from pdf_podcast.auth import PasswordError
 from pdf_podcast.authfiles import auth_dir
 from pdf_podcast.store_upkeep import count_episodes, folder_bytes
 
-COMMANDS = ("set-password", "add-user", "list-users", "disable-user", "enable-user", "remove-user", "set-limits")
+COMMANDS = ("set-password", "add-user", "list-users", "disable-user", "enable-user", "remove-user", "set-limits", "migrate")
 UPGRADE_FIRST = "Start Readcast once to finish the upgrade."
 
 
@@ -33,6 +33,7 @@ def register(sub) -> None:
         ("remove-user", "Delete an account and all its episodes"),
     ):
         sub.add_parser(name, help=text).add_argument("username")
+    sub.add_parser("migrate", help="Put a one-person install back as it was before accounts").add_argument("--undo", action="store_true")
     sub.add_parser("list-users", help="List accounts, their episodes and disk use")
     limits = sub.add_parser("set-limits", help="Change a member's daily and storage limits")
     limits.add_argument("username")
@@ -50,7 +51,9 @@ def run_argv(argv: list[str], directory: Path | None = None, n: int | None = Non
 
 def run(args: argparse.Namespace, directory: Path | None = None, n: int | None = None) -> int:
     directory = Path(directory) if directory else auth_dir()
-    if (directory / "password.json").exists() and not (directory / "accounts.json").exists():
+    if args.cmd == "migrate":
+        return _migrate(directory, args)
+    if ((directory / "password.json").exists() and not (directory / "accounts.json").exists()) or (directory / "migration.json").exists():
         return _refuse(UPGRADE_FIRST)
     accounts = Accounts(directory, n=n)
     try:
@@ -59,6 +62,21 @@ def run(args: argparse.Namespace, directory: Path | None = None, n: int | None =
         return _refuse(str(exc))
     except (EOFError, KeyboardInterrupt):
         return _refuse("Cancelled. Nothing changed.")
+    except OSError as exc:
+        return _refuse(f"Could not finish: {exc.strerror or exc}")
+
+
+def _migrate(directory: Path, args) -> int:
+    from pdf_podcast.migrate import MigrationError
+    from pdf_podcast.migrate_undo import undo
+
+    if not args.undo:
+        return _refuse("The upgrade runs by itself when Readcast starts. To go back, run: readcast migrate --undo")
+    try:
+        print(undo(directory))
+        return 0
+    except MigrationError as exc:
+        return _refuse(str(exc))
     except OSError as exc:
         return _refuse(f"Could not finish: {exc.strerror or exc}")
 
