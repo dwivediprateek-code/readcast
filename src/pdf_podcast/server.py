@@ -646,7 +646,12 @@ def main() -> None:
     server.add_argument("--port", type=int, default=PORT)
     extract = sub.add_parser("extract", help="Print cleaned text stats for a PDF")
     extract.add_argument("pdf")
+    sub.add_parser("set-password", help="Set or change the sign-in password")
     args = parser.parse_args()
+    if args.cmd == "set-password":
+        from pdf_podcast.auth import cli_set_password
+
+        raise SystemExit(cli_set_password())
     if args.cmd == "extract":
         result = extract_pdf(Path(args.pdf))
         print(f"{result['title']}  {result['word_count']} words  labels={','.join(result['labels'])}")
