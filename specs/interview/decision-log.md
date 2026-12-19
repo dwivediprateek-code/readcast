@@ -457,3 +457,21 @@ After the spec is frozen, change notes go here too.
 - **Why:** Each left room for two different builds; none needed the owner's taste. Nothing material remained after this round.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/003-share-episode/requirements.md`
+
+## D-045 · No show notes on the share page · Cheap to change
+
+- **Question:** The episode's AI-written show notes often list source links. Does the friend with a share link see them?
+- **Answer:** A. No. The share page shows the title, the one-line summary and the read-along transcript only.
+- **Decided by:** Owner accepted the recommendation
+- **Why:** Safer by default; the transcript already carries the content. Revisit if most shared episodes are articles the owner is happy to credit.
+- **Date:** 2026-12-20
+- **Affects:** AC-003.2
+
+## D-046 · 003 approved · Costly to change
+
+- **Question:** Is `003-share-episode` approved for planning?
+- **Answer:** Yes, with Q4 answered A ("4A, approve").
+- **Decided by:** Owner
+- **Why:** Two independent review rounds (D-043, D-044) left nothing material.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/003-share-episode/requirements.md`

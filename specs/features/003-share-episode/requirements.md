@@ -1,6 +1,6 @@
 # 003 Share one episode by link
 
-Status: Draft
+Status: Approved
 Implements: R-009, R-007
 Devices: both
 Capabilities: sharing, access
@@ -109,5 +109,3 @@ As the friend who gets the link, I want it to open straight into a calm player t
 ## Open questions
 
 Must be empty before approval.
-
-- Show notes on the share page (Q4 in the chat on 2026-12-20). The draft leaves them off.
