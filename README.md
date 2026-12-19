@@ -259,3 +259,9 @@ Episode data is stored under `episodes/` (excluded from git via `.gitignore`).
 - **Voice synthesis:** [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0)
 - **Typography:** Schibsted Grotesk & Literata (SIL Open Font License, served locally from `src/pdf_podcast/static/fonts/`)
 - **Optional music cues:** Three short edits from the Sonniss GDC 2019 Game Audio Bundle (see `src/pdf_podcast/cues/CREDITS.txt` — royalty-free for this app, not for redistribution as a sound library)
+
+---
+
+## License
+
+MIT, see [LICENSE](LICENSE).
