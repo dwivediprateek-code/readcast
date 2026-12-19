@@ -19,7 +19,7 @@ from http import HTTPStatus
 from urllib.parse import parse_qs, urlparse
 
 from pdf_podcast import auth
-from pdf_podcast.media import STATIC
+from pdf_podcast.media import STATIC, versioned
 
 SIGNIN_BODY_LIMIT = 4096
 FEED_IN_LOG = re.compile(r"/feed/[^\s?]+")  # everything after /feed/, however many slashes
@@ -157,7 +157,7 @@ class GateMixin:
 
     def _signin_page(self, code: int, state: str, next_path: str, retry_after: int | None = None) -> None:
         page = (STATIC / "signin.html").read_text(encoding="utf-8")
-        page = page.replace("{{STATE}}", html.escape(state, quote=True)).replace("{{NEXT}}", html.escape(next_path, quote=True))
+        page = versioned(page).replace("{{STATE}}", html.escape(state, quote=True)).replace("{{NEXT}}", html.escape(next_path, quote=True))
         body = page.encode()
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
