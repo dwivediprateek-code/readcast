@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import traceback
 
+from pdf_podcast.errors import failed
 from pdf_podcast.jobs import _audio_exists, _Cancelled, _finish, _raise_if_cancelled, _say, _update
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, complete
 from pdf_podcast.script import (
@@ -88,7 +89,7 @@ def _run_section(episode_id: str, section: str) -> None:
             status, note = "script_ready", "Stopped. The old script is untouched."
         _say(episode_id, status=status, message=note, error="")
     except Exception as exc:
-        _say(episode_id, status="error", message="", error=str(exc))
+        _say(episode_id, status="error", message="", **failed(exc))
         traceback.print_exc()
     finally:
         _finish(episode_id)

@@ -8,6 +8,7 @@ import traceback
 from datetime import datetime, timezone
 
 from pdf_podcast import limits, store
+from pdf_podcast.errors import failed
 from pdf_podcast.media import COVER
 from pdf_podcast.providers import ProviderError
 from pdf_podcast.script import write_script
@@ -175,7 +176,7 @@ def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str,
                 save_cards(episode_id, exc.cards)
         except AccountGone:
             pass
-        _say(episode_id, status="error", message="", error=str(exc))
+        _say(episode_id, status="error", message="", **failed(exc))
         traceback.print_exc()
     finally:
         if not recording:
@@ -285,7 +286,7 @@ def _run_render(episode_id: str, host_voice: str, guest_voice: str, speed: float
             progress={},
         )
     except Exception as exc:
-        _say(episode_id, status="error", message="", error=str(exc), progress={})
+        _say(episode_id, status="error", message="", progress={}, **failed(exc))
         traceback.print_exc()
     finally:
         _finish(episode_id)

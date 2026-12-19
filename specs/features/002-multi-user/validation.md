@@ -7,16 +7,30 @@ Commit:
 
 | Criterion | Test | Result |
 |---|---|---|
-| AC-002.1 | | |
-| AC-002.2 | | |
-| AC-002.3 | | |
-| AC-002.4 | | |
-| AC-002.5 | | |
-| AC-002.6 | | |
-| AC-002.7 | | |
-| Changes AC-001.4 | | |
+| AC-002.1 | `tests/test_accounts.py`, `tests/test_cli_accounts.py`, `tests/test_auth.py` | Pass in the full check |
+| AC-002.2 | `tests/test_account_routes.py` (sign-in, same answer and one scrypt for wrong, unknown and disabled), `e2e/signin.spec.mjs` | Pass in the full check |
+| AC-002.3 | `tests/test_isolation_routes.py` (every route, both directions), `tests/test_member_errors.py` | Pass in the full check |
+| AC-002.4 | `tests/test_feed_routes.py` (`PerAccountFeedTests`), `e2e/account.spec.mjs` (feed dialog) | Pass in the full check |
+| AC-002.5 | `tests/test_limits.py`, `e2e/members.spec.mjs` | Pass in the full check |
+| AC-002.6 | `tests/test_account_routes.py` (`ChangePasswordTests`), `e2e/account.spec.mjs` | Pass in the full check |
+| AC-002.7 | `tests/test_migrate.py` (happy path, optional files, a crash after every step, a failed move, unexpected states, fresh install, undo, the real `serve`) | Pass in the full check |
+| Changes AC-001.4 | `e2e/account.spec.mjs` (sign out), `e2e/members.spec.mjs` (shared devices) | Pass in the full check |
 
-Output of `bash scripts/check.sh`:
+Output of `bash scripts/check.sh` (builder's final run, before validation):
+
+```text
+spec-gate: ok (002-multi-user is Implementing)
+specs: ok (13 criteria in 2 features)
+  ok    python syntax
+  ok    secrets
+  ok    look tokens
+  ok    file size
+  ok    unit tests
+  ok    browser tests
+check: ok
+```
+
+The browser tests run on the `desktop` and `phone` projects. The device-check rows below, the migration rehearsal on a copy of real data, and the independent review belong to `sdd-validate`; the builder did not fill them.
 
 ## Device checks
 

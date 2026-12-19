@@ -3,8 +3,21 @@
    Loaded after core.js and before app.js; it reads app.js state (ep, draft, dirty ...) only when called. */
 
 let leaving = false;          // set while signing out or going to sign in, so nothing else reacts
-const HELD = "readcast-held"; // an unsaved script edit, kept in this tab across a sign-in
+const HELD = "readcast-" + (ACCOUNT_KEY || "none") + "-held"; // an unsaved script edit, kept in this tab across a sign-in, for this account only
 const EXPIRED = "readcast-expired";
+
+/* Drafts held for anyone else (or from before accounts) are not this person's to see: drop them. */
+try {
+  for (const key of Object.keys(sessionStorage)) if (/^readcast-(held|[0-9a-f]+-held)$/.test(key) && key !== HELD) sessionStorage.removeItem(key);
+} catch (err) { /* private window */ }
+
+/* The held draft goes when its episode is not here (404), so it never lands on an episode that isn't this person's. */
+function dropHeldFor(path) {
+  try {
+    const held = JSON.parse(sessionStorage.getItem(HELD) || "null");
+    if (held && String(path).includes("/api/episodes/" + held.episode)) sessionStorage.removeItem(HELD);
+  } catch (err) { /* nothing held */ }
+}
 
 /* A request came back 401: stash any unsaved edit, then reload. The server answers a signed-out page with the sign-in page. */
 function signedOut() {
@@ -48,6 +61,7 @@ async function signOut() {
   clearTimeout(pollTimer);
   dirty = false; draft = null;
   try { sessionStorage.removeItem(HELD); sessionStorage.removeItem(EXPIRED); } catch (err) { /* nothing held */ }
+  store.remove("positions");   // this person's saved places go with them; the next person on this device starts clean
   const player = $("player");
   player.pause();
   player.removeAttribute("src");

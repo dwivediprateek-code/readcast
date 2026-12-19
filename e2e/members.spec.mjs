@@ -45,3 +45,67 @@ test.describe("AC-002.5 usage and limits", () => {
     await expect(page.locator("#who-usage")).toContainText("0 of 0 AI scripts");
   });
 });
+
+const accountKey = (page) => page.evaluate(() => document.querySelector('meta[name="readcast-account"]').content);
+const signOutOf = async (page) => {
+  await openMenu(page);
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.locator("form[action='/signin']")).toBeVisible();
+};
+const signInAs = async (page, name, password = PASSWORD) => {
+  await page.getByLabel("Username").fill(name);
+  await page.getByLabel("Password").fill(password);
+  await page.locator("#password").press("Enter");
+  await expect(page.locator("#view")).toBeAttached();
+  await expect(page.locator("#view .loading")).toHaveCount(0);
+};
+
+test.describe("shared devices: browser storage is kept per account", () => {
+  test("the next person to sign in sees none of the last person's places or draft, and the theme stays", async ({ page }) => {
+    const first = await newMember(page);
+    files.server.addAccount("second-" + first, PASSWORD);
+    const keyA = await accountKey(page);
+    expect(keyA).toMatch(/^[0-9a-f]{12}$/);
+    await page.evaluate(() => { store.set("positions", JSON.stringify({ abc: 42 })); localStorage.setItem("readcast-theme", "dark"); sessionStorage.setItem("readcast-held", "{}"); });
+    await signOutOf(page);
+    expect(await page.evaluate((key) => localStorage.getItem(`readcast-${key}-positions`), keyA)).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("readcast-theme"))).toBe("dark");
+    await signInAs(page, "second-" + first);
+    expect(await accountKey(page)).not.toBe(keyA);
+    expect(await page.evaluate(() => store.get("positions"))).toBeNull();
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /-held$|^readcast-held$/.test(k)))).toEqual([]);
+  });
+
+  test("a draft held for one person is not carried to the next person who signs in", async ({ page }) => {
+    const first = await newMember(page);
+    files.server.addAccount("other-" + first, PASSWORD);
+    const keyA = await accountKey(page);
+    await page.evaluate((key) => sessionStorage.setItem(`readcast-${key}-held`, JSON.stringify({ episode: "0".repeat(32), draft: { turns: [] } })), keyA);
+    files.server.endSessions();
+    await page.reload();
+    await signInAs(page, "other-" + first);
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /-held$/.test(k)))).toEqual([]);
+  });
+
+  test("the owner's old playback places move to the owner's own key once and do not come back after sign-out", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => { localStorage.setItem("readcast-positions", JSON.stringify({ abc: 42 })); localStorage.setItem("readout-positions", JSON.stringify({ old: 1 })); });
+    await signInAs(page, "owner");
+    const key = await accountKey(page);
+    expect(await page.evaluate((k) => localStorage.getItem(`readcast-${k}-positions`), key)).toBe(JSON.stringify({ abc: 42 }));
+    expect(await page.evaluate(() => [localStorage.getItem("readcast-positions"), localStorage.getItem("readout-positions")])).toEqual([null, null]);
+    await page.reload();
+    expect(await page.evaluate((k) => localStorage.getItem(`readcast-${k}-positions`), key)).toBe(JSON.stringify({ abc: 42 }));
+    await signOutOf(page);
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /positions/.test(k)))).toEqual([]);
+    await signInAs(page, "owner");
+    expect(await page.evaluate(() => store.get("positions"))).toBeNull();
+  });
+
+  test("a member never reads the old shared places", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("readcast-positions", JSON.stringify({ abc: 42 })));
+    await newMember(page);
+    expect(await page.evaluate(() => store.get("positions"))).toBeNull();
+  });
+});

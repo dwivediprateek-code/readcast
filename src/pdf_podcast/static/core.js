@@ -18,10 +18,29 @@ function h(tag, props, ...kids) {
   return el;
 }
 
+/* Browser storage on a shared device: what belongs to one person (playback positions, a held draft) is kept under that
+   account's own key, so signing in as someone else shows none of it. The theme and the form's last choices stay shared. */
+const ACCOUNT = document.querySelector('meta[name="readcast-account"]');
+const ACCOUNT_KEY = (ACCOUNT && ACCOUNT.content) || "";
+const IS_OWNER = Boolean(ACCOUNT) && ACCOUNT.dataset.role === "owner";
+const OWN_KEYS = ["positions"];
+const keyed = (key) => "readcast-" + (OWN_KEYS.includes(key) && ACCOUNT_KEY ? ACCOUNT_KEY + "-" : "") + key;
 const store = {
-  get(key) { try { return localStorage.getItem("readcast-" + key) ?? localStorage.getItem("readout-" + key); } catch (err) { return null; } },
-  set(key, value) { try { localStorage.setItem("readcast-" + key, value); } catch (err) { /* private window */ } },
+  get(key) {
+    try { return localStorage.getItem(keyed(key)) ?? (OWN_KEYS.includes(key) ? null : localStorage.getItem("readout-" + key)); } catch (err) { return null; }
+  },
+  set(key, value) { try { localStorage.setItem(keyed(key), value); } catch (err) { /* private window */ } },
+  remove(key) { try { localStorage.removeItem(keyed(key)); } catch (err) { /* private window */ } },
 };
+/* The owner's positions from before accounts moved into the owner's own key, once. Nobody else ever reads the old keys. */
+if (IS_OWNER && ACCOUNT_KEY) {
+  try {
+    const old = localStorage.getItem("readcast-positions") ?? localStorage.getItem("readout-positions");
+    if (old !== null && localStorage.getItem(keyed("positions")) === null) localStorage.setItem(keyed("positions"), old);
+    localStorage.removeItem("readcast-positions");
+    localStorage.removeItem("readout-positions");
+  } catch (err) { /* private window */ }
+}
 
 /* fetch, but a 401 means the session ended: account.js signs the page out and the caller gets a plain message. */
 async function request(path, init) {
@@ -35,6 +54,7 @@ async function request(path, init) {
     if (typeof signedOut === "function") signedOut();
     throw new Error("You were signed out. Sign in again to keep working.");
   }
+  if (response.status === 404 && typeof dropHeldFor === "function") dropHeldFor(path);
   return response;
 }
 

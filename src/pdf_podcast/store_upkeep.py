@@ -131,6 +131,7 @@ def interrupt_stuck() -> list[str]:
             meta["status"] = "error"
             meta["message"] = ""
             meta["error"] = "The app was restarted while this was working. Press the button again."
+            meta["error_public"] = True
             save_meta(path.name, meta)
             touched.append(path.name)
     return touched

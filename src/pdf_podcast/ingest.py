@@ -17,6 +17,10 @@ from pdf_podcast.extract import section_labels, word_count
 _MAX_CHARS = 72_000
 
 
+class ToolError(ValueError):
+    """A missing program, or a program's own output. The message is for the owner; members see a generic sentence."""
+
+
 class _Text(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -85,7 +89,7 @@ def _article(url: str) -> dict:
     try:
         import trafilatura
     except ImportError as exc:
-        raise ValueError("Page reading is not installed.") from exc
+        raise ToolError("Page reading is not installed.") from exc
     downloaded = trafilatura.fetch_url(url)
     if not downloaded:
         raise ValueError("The page did not return any text.")

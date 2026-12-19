@@ -280,7 +280,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
       - It refuses while `server.lock` is held, while a member exists, with a journal open, or on a destination collision.
       - A pruned removed member can't come back as an owner session.
   - (AC-002.7)
-- [ ] 7. **Member error text, shared devices, docs and full check.**
+- [x] 7. **Member error text, shared devices, docs and full check.**
   - **Member error text:**
     - add `ProviderFailure(ProviderError)` in `providers.py` and `ToolError(ValueError)` in `ingest.py`, re-used by `youtube.py`;
     - use `ToolError` for the missing-program messages (`ingest.py:185`, `:353`, `:403`, `:447`) and the `yt-dlp` tails (old `ingest.py:390`, `:417`);

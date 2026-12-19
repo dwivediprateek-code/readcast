@@ -99,9 +99,9 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
                 return
             self._error(404, "Not found.")
         except ValueError as exc:
-            self._error(404, str(exc))
+            self._fail(404, exc)
         except Exception as exc:
-            self._error(500, str(exc))
+            self._fail(500, exc)
 
     def _route(self, method: str, path: str) -> None:
         handler = {"GET": self._get, "HEAD": self._get, "POST": self._post, "PUT": self._put, "DELETE": self._delete}.get(method)
@@ -182,11 +182,11 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
         except LimitError as exc:
             self._error(429, str(exc))
         except ValueError as exc:
-            self._error(400, str(exc))
+            self._fail(400, exc)
         except json.JSONDecodeError:
             self._error(400, "The request was not JSON.")
         except Exception as exc:
-            self._error(500, str(exc))
+            self._fail(500, exc)
 
     def _put(self, path: str) -> None:
         try:
@@ -226,13 +226,13 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
             )
             self._json(200, public_view(episode_id))
         except ValueError as exc:
-            self._error(400, str(exc))
+            self._fail(400, exc)
         except ProviderError as exc:
-            self._error(400, str(exc))
+            self._fail(400, exc)
         except json.JSONDecodeError:
             self._error(400, "The request was not JSON.")
         except Exception as exc:
-            self._error(500, str(exc))
+            self._fail(500, exc)
 
     def _delete(self, path: str) -> None:
         try:
@@ -246,9 +246,9 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
             delete_episode(episode_id)
             self._json(200, {"deleted": episode_id})
         except ValueError as exc:
-            self._error(404, str(exc))
+            self._fail(404, exc)
         except Exception as exc:
-            self._error(500, str(exc))
+            self._fail(500, exc)
 
     def _feed_link(self, secret: str | None) -> None:
         if not secret:

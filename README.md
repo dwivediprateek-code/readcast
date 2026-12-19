@@ -25,6 +25,7 @@ Readcast is a local-first web application that turns your reading list into spok
 - [Product Tour](#product-tour)
 - [Quick Start](#quick-start)
 - [Signing in](#signing-in)
+- [Accounts](#accounts)
 - [Podcast feed](#podcast-feed)
 - [How It Works](#how-it-works)
 - [CLI & API Reference](#cli--api-reference)
@@ -153,27 +154,51 @@ journalctl --user -u readcast -f    # stream logs
 
 ## Signing in
 
-Readcast asks for a password before it shows or changes anything, on every address: the public hostname, Tailscale, your LAN and `127.0.0.1` alike.
+Readcast asks for a username and password before it shows or changes anything, on every address: the public hostname, Tailscale, your LAN and `127.0.0.1` alike. The first person is the **owner**, whose username is `owner`. See [Accounts](#accounts) for adding other people.
 
-**Set or change the password** on the Readcast machine, in a terminal:
+**Set or change the owner's password** on the Readcast machine, in a terminal:
 
 ```bash
 uv run readcast set-password
 ```
 
-Type it twice (12 to 1,024 characters, hidden while typing). The command refuses a too-short, too-long or mismatched entry and changes nothing. Changing the password signs out every device at once, without restarting the server. Until a password is set, the sign-in page says so and nobody can sign in.
+Type it twice (12 to 1,024 characters, hidden while typing). The command refuses a too-short, too-long or mismatched entry and changes nothing. Changing a password signs out every device of that person at once, without restarting the server. Until the owner has a password, the sign-in page says so and nobody can sign in.
 
+- **Changing your own password in the app:** **Account → Change password** asks for the current one and the new one twice. This device stays signed in and your other devices are signed out.
 - **Staying signed in:** a device stays signed in until 30 days pass without a visit.
-- **Signing out:** use **Account → Sign out** in the header. It ends the session on the server and stops playback.
-- **Forgotten password:** run `readcast set-password` again on the machine. There is no reset from the browser.
-- **Guessing:** 5 wrong tries from one address in 15 minutes locks that address for 15 minutes.
-- **Where it is kept:** `~/.config/readcast/` (or `$XDG_CONFIG_HOME/readcast`, or the folder in `READCAST_AUTH_DIR`), outside the repository, owner-only. It holds the password hash, the signed-in sessions and the feed secret. Keep this folder when you roll back or reinstall, so your podcast apps keep working.
+- **Signing out:** use **Account → Sign out** in the header. It ends the session on the server, stops playback and clears that person's saved playback places from the browser.
+- **Forgotten password:** run `readcast set-password` (or `readcast set-password <username>` for someone else) on the machine. There is no reset from the browser.
+- **Guessing:** 5 wrong tries from one address in 15 minutes locks that address for 15 minutes. A wrong current password in Change password counts too.
+- **Where it is kept:** `~/.config/readcast/` (or `$XDG_CONFIG_HOME/readcast`, or the folder in `READCAST_AUTH_DIR`), outside the repository, owner-only. It holds the accounts (password hashes, feed secrets, limits), the signed-in sessions and the daily usage. Keep this folder when you roll back or reinstall, so your podcast apps keep working.
 
 If Readcast sits behind a tunnel (for example Cloudflare), the tunnel must connect from the Readcast machine itself or from the address Readcast listens on. Only those connections may tell Readcast the visitor's real address and whether they used HTTPS.
 
+## Accounts
+
+Readcast can hold a few accounts. Each person has their own episodes, their own private podcast feed and their own sign-in, and can't see anyone else's. You create them on the Readcast machine; there is no sign-up page.
+
+| Command | What it does |
+| :--- | :--- |
+| `readcast add-user <username>` | Make an account (asks for a password twice). Usernames are 2 to 32 characters: a to z, 0 to 9, `-` and `_`. |
+| `readcast list-users` | Each account, its role, whether it is active, its episodes and disk use. |
+| `readcast set-password [username]` | Set a password (the owner's with no name). Signs that person out everywhere. |
+| `readcast disable-user <username>` / `enable-user <username>` | Block a person's sign-in and end their sessions, or let them back in. Their episodes stay. |
+| `readcast remove-user <username>` | Delete the account and **all its episodes**, after you type the name to confirm. It can't be undone. |
+| `readcast set-limits <username> [--scripts-per-day N] [--rewrites-per-day N] [--storage-gb N]` | Change a member's limits. Anything not named stays. |
+
+The commands work while Readcast runs, and a new account can sign in at once.
+
+**What members can and can't do.** A member makes and listens to episodes like the owner, and changes their own password. They can't see or open anyone else's episodes (the owner's included), and they don't see raw error text from tools or the model: they see a short sentence, and the detail goes to the server log. Their **Account** menu says that their episodes are private from other Readcast users and that the person who runs the machine can read its files, because that is true.
+
+**Limits.** The owner has none. A member gets, by default, 5 AI scripts and 20 section rewrites a day (counted from the machine's local midnight), one heavy job at a time (a script, a rewrite, a recording, or a local YouTube transcription), and 2 GB of episodes (1 GB is 1,000,000,000 bytes, every file counted). At a limit, nothing starts and a plain sentence says which limit and when it frees up. Editing, renaming, restoring versions, importing a script, playing and deleting always work, even over the storage limit. The Account menu shows what is left today.
+
+**Upgrading from one password.** The first start of this version moves your existing episodes into the owner's folder (`episodes/acct-<id>/`) and your password into the owner account (username `owner`). Your password, sessions and feed link stay the same, and a copy of the old files is kept in `backup-001-<time>/` next to them. If the machine loses power mid-way, the next start finishes the move; if a move fails, everything is put back and Readcast says why. The first start on a fresh install does nothing until you run `readcast set-password`.
+
+**Going back to one password.** Stop Readcast, then run `readcast migrate --undo`. It puts the episodes back in `episodes/` and the old password and feed files back. It refuses while Readcast runs or while anyone but the owner has an account, so remove or ask them first: removing an account deletes its episodes. Then start the earlier version.
+
 ## Podcast feed
 
-Podcast apps can't sign in, so the feed lives at a private link instead of a fixed address. Open **Account → Podcast feed** to see it:
+Podcast apps can't sign in, so each account's feed lives at a private link instead of a fixed address. Open **Account → Podcast feed** to see it:
 
 ```text
 https://<your address>/feed/<secret>/podcast.xml
@@ -183,11 +208,13 @@ Copy it into your podcast app. Anyone with the link can listen, so treat it like
 
 ## Rolling back
 
-The previous version has **no sign-in**, so never roll back with the public tunnel running:
+To go back to the version with one password and no accounts (the sign-in version before accounts):
 
-1. Stop the public tunnel first (for example `systemctl --user stop cloudflared-readcast`).
-2. Check out the previous commit and restart Readcast. Nothing in `episodes/` was changed by sign-in.
-3. Keep `~/.config/readcast/` for a temporary rollback, so rolling forward keeps the same password and feed link. Delete it only when removing sign-in for good.
+1. Stop Readcast (for example `systemctl --user stop readcast`). The tunnel can stay up, because that version has sign-in.
+2. Run `readcast migrate --undo`. It refuses if anyone but the owner has an account (see [Accounts](#accounts)).
+3. Check out the earlier commit and start Readcast.
+
+To go back further, to the version with **no sign-in at all**, stop the public tunnel first (for example `systemctl --user stop cloudflared-readcast`), then check out that commit. Keep `~/.config/readcast/` for a temporary rollback, so rolling forward keeps the same password and feed link.
 
 ---
 
@@ -229,7 +256,9 @@ Readcast uses models you already have access to (Ollama is not used):
 | :--- | :--- |
 | `uv run readcast` | Start the web server on `127.0.0.1:8020`. |
 | `uv run readcast serve --host <HOST> --port <PORT>` | Start the web server on a custom host and port. |
-| `uv run readcast set-password` | Set or change the sign-in password (asks twice; signs out every device). |
+| `uv run readcast set-password [username]` | Set or change a sign-in password (asks twice; signs that person out everywhere). |
+| `uv run readcast add-user` / `list-users` / `disable-user` / `enable-user` / `remove-user` / `set-limits` | Manage accounts. See [Accounts](#accounts). |
+| `uv run readcast migrate --undo` | Put a one-person install back as it was before accounts. |
 | `uv run readcast extract <file.pdf>` | Print cleaned text stats, warnings, and extracted text for a PDF. |
 
 ### Key HTTP Endpoints
@@ -237,12 +266,13 @@ Readcast uses models you already have access to (Ollama is not used):
 | Method & Path | Purpose |
 | :--- | :--- |
 | `GET /` | Sign-in page, or the web UI once signed in (Shelf & Episode views with deep links `?episode=<id>&tab=sources\|script\|listen`). |
-| `POST /signin` / `POST /signout` | Sign in with the password form; end the session. Every other route below needs a session. |
+| `POST /signin` / `POST /signout` | Sign in with the username and password form; end the session. Every other route below needs a session. |
+| `GET /api/account` / `POST /api/account/password` | Who is signed in and their usage (members); change your own password. |
 | `GET /feed/<secret>/podcast.xml` | Private Podcast RSS 2.0 feed with cover art and chapter links. Needs no session; `404` for a wrong secret. |
 | `GET /feed/<secret>/episodes/<id>/{audio,cover,chapters.json}` | The feed's media links (`GET` and `HEAD`, audio supports `Range`). |
 | `GET /api/feed` / `POST /api/feed/reset` | The private feed path; make a new secret. |
 | `GET /api/options` | Available LLM models, 28 Kokoro voices, and defaults. |
-| `GET /api/episodes` | List all episodes on the shelf. |
+| `GET /api/episodes` | List the signed-in person's episodes. Anyone else's episode answers `404`, on every route. |
 | `POST /api/episodes` / `POST /api/episodes/link` | Create an episode from uploaded files, pasted text, or a URL. |
 | `GET /api/episodes/<id>` | Full episode state (meta, sources, cards, script, recorded snapshot). |
 | `POST /api/episodes/<id>/script` | Generate a script from included sources (optionally render audio immediately). |

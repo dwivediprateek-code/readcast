@@ -18,7 +18,7 @@ import threading
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlparse
 
-from pdf_podcast import auth
+from pdf_podcast import auth, limits
 from pdf_podcast.accounts import AccountsAuth
 from pdf_podcast.media import STATIC, versioned
 from pdf_podcast.store import account_scope
@@ -123,7 +123,7 @@ class GateMixin:
             elif method == "POST" and path == "/signout":
                 self._sign_out()
             else:
-                with account_scope(self._account):
+                with account_scope(self._account, member=limits.is_member(self._auth().accounts.by_id(self._account))):
                     self._route(method, path)
         except (BrokenPipeError, ConnectionResetError):
             raise

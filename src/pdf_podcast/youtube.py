@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from pdf_podcast.ingest import _bundle
+from pdf_podcast.ingest import ToolError, _bundle
 
 _VTT_TIME = re.compile(r"^\d{2}:\d{2}:\d{2}[.,]\d{3}\s+-->")
 _TAG = re.compile(r"<[^>]+>")
@@ -154,7 +154,7 @@ def transcribe_file(path: Path, task: str = "transcribe") -> str:
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
-        raise ValueError("Local transcription is not installed, so this video cannot be read without captions.") from exc
+        raise ToolError("Local transcription is not installed, so this video cannot be read without captions.") from exc
     model = WhisperModel(whisper_model(), device="cpu", compute_type="int8")
     segments, _info = model.transcribe(str(path), language="en", task=task)
     return " ".join(segment.text.strip() for segment in segments if segment.text and segment.text.strip())
@@ -191,7 +191,7 @@ def _transcribe_youtube(binary: str, url: str, video_id: str, info: dict) -> dic
         if proc.returncode != 0 or not wavs:
             detail = (proc.stderr or "").strip().splitlines()
             tail = detail[-1] if detail else "yt-dlp failed"
-            raise ValueError(f"Could not download that video's audio. {tail}")
+            raise ToolError(f"Could not download that video's audio. {tail}")
         language = str(info.get("language") or "en")[:2].lower()
         task = "transcribe" if language == "en" else "translate"
         text = transcribe_file(wavs[0], task)
@@ -204,7 +204,7 @@ def _transcribe_youtube(binary: str, url: str, video_id: str, info: dict) -> dic
 def _youtube(url: str, video_id: str, heavy=None) -> dict:
     binary = shutil.which("yt-dlp")
     if not binary:
-        raise ValueError("yt-dlp is not installed, so a YouTube link cannot be read.")
+        raise ToolError("yt-dlp is not installed, so a YouTube link cannot be read.")
     try:
         proc = subprocess.run(
             [binary, "--skip-download", "--no-playlist", "-J", url],
@@ -218,7 +218,7 @@ def _youtube(url: str, video_id: str, heavy=None) -> dict:
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip().splitlines()
         tail = detail[-1] if detail else "yt-dlp failed"
-        raise ValueError(f"Could not read that video. {tail}")
+        raise ToolError(f"Could not read that video. {tail}")
     try:
         info = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
@@ -249,5 +249,5 @@ def _youtube(url: str, video_id: str, heavy=None) -> dict:
         if caption_error and "not installed" in str(exc):
             raise ValueError(caption_error) from exc
         if not caption and "not installed" in str(exc):
-            raise ValueError("This video has no English captions, and local transcription is not installed.") from exc
+            raise ToolError("This video has no English captions, and local transcription is not installed.") from exc
         raise

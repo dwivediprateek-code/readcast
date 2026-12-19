@@ -38,15 +38,17 @@ class AccountGone(RuntimeError):
 
 
 current_account: ContextVar[str | None] = ContextVar("current_account", default=None)
+current_member: ContextVar[bool] = ContextVar("current_member", default=False)  # a member sees no raw tool or provider text
 
 
 @contextmanager
-def account_scope(account_id: str):
+def account_scope(account_id: str, member: bool = False):
     """Run a block of work as one account. Always put back what was set before."""
-    token = current_account.set(account_id)
+    token, member_token = current_account.set(account_id), current_member.set(member)
     try:
         yield
     finally:
+        current_member.reset(member_token)
         current_account.reset(token)
 
 

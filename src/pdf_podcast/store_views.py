@@ -18,6 +18,7 @@ from pdf_podcast.store import (
     load_script,
     load_sources,
 )
+from pdf_podcast import errors
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST
 
 
@@ -61,7 +62,8 @@ def list_episodes() -> list[dict]:
     return rows
 
 
-def _public_source(source: dict) -> dict:
+def _public_source(source: dict, member: bool = False) -> dict:
+    warnings = source.get("warnings") or []
     return {
         "id": source.get("id") or "",
         "kind": source.get("kind") or "",
@@ -70,7 +72,7 @@ def _public_source(source: dict) -> dict:
         "source": source.get("source") or "",
         "word_count": source.get("word_count") or 0,
         "labels": source.get("labels") or [],
-        "warnings": source.get("warnings") or [],
+        "warnings": errors.for_member(warnings) if member else warnings,
         "included": bool(source.get("included", True)),
         "is_script": bool(source.get("is_script")),
         "pages": source.get("pages") or "",
@@ -78,7 +80,9 @@ def _public_source(source: dict) -> dict:
     }
 
 
-def public_view(episode_id: str) -> dict:
+def public_view(episode_id: str, member: bool | None = None) -> dict:
+    """The whole episode for the app. A member (found from the account in scope unless said) sees no raw tool or provider text."""
+    member = errors.is_member() if member is None else member
     meta = load_meta(episode_id)
     extract = load_extract(episode_id)
     sources = load_sources(episode_id)
@@ -103,11 +107,11 @@ def public_view(episode_id: str) -> dict:
         "pages": (first or {}).get("pages") or extract.get("pages") or "",
         "word_count": sum(int(source.get("word_count") or 0) for source in included),
         "labels": list(dict.fromkeys(labels)),
-        "warnings": warnings,
+        "warnings": errors.for_member(warnings) if member else warnings,
         "preview": ((first or {}).get("text") or extract.get("text") or "")[:1200],
         "status": meta.get("status") or "ready",
         "message": meta.get("message") or "",
-        "error": meta.get("error") or "",
+        "error": (errors.GENERIC if member and meta.get("error_public") is not True else meta.get("error")) or "",
         "model": meta.get("model") or "opencode-go/glm-5.3-flash",
         "mode": meta.get("mode") or "solo",
         "job": meta.get("job") or "deep",
@@ -122,7 +126,7 @@ def public_view(episode_id: str) -> dict:
         "chapters": meta.get("chapters") or [],
         "cues": meta.get("cues") or [],
         "source": (first or {}).get("source") or extract.get("source") or "",
-        "sources": [_public_source(source) for source in sources],
+        "sources": [_public_source(source, member) for source in sources],
         "cards": cards,
         "debate_ready": any(str(card.get("disagreement") or "").strip() for card in cards),
         "script": script,

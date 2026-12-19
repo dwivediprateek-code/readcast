@@ -151,7 +151,9 @@ class MediaMixin:
             return
         data = path.read_bytes()
         if path.suffix == ".html":
-            data = versioned(data.decode("utf-8")).encode("utf-8")
+            key, role = self._account_meta()
+            page = versioned(data.decode("utf-8")).replace("{{ACCOUNT_KEY}}", key).replace("{{ACCOUNT_ROLE}}", role)
+            data = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))

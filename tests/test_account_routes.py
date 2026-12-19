@@ -136,6 +136,20 @@ class AccountInfoTests(AccountCase):
         self.assertEqual(self.new_client().request("POST", "/api/account/password", {"current": "x", "new": NEW}).status, 401)
 
 
+class PageTests(AccountCase):
+    def test_the_app_page_says_whose_browser_storage_it_is(self):
+        import hashlib
+        import re
+
+        for who, record, role in (("owner", self.account, "owner"), ("sam", self.sam, "member")):
+            page = self.sign_in(who).get("/").text()
+            self.assertNotIn("{{", page)
+            match = re.search(r'<meta name="readcast-account" content="([0-9a-f]*)" data-role="(\w*)">', page)
+            self.assertEqual(match.groups(), (hashlib.sha256(record["id"].encode()).hexdigest()[:12], role))
+            self.assertIn("private", self.sign_in(who).get("/").headers["Cache-Control"])
+        self.assertNotEqual(self.sign_in("owner").get("/").text(), self.sign_in("sam").get("/").text())
+
+
 class ChangePasswordTests(AccountCase):
     def test_success_gives_this_device_a_new_session_and_ends_the_persons_other_ones(self):
         here, elsewhere = self.sign_in("sam"), self.sign_in("sam")
