@@ -1,6 +1,6 @@
 # 001 Owner sign-in and private feed
 
-Status: Implementing
+Status: Validated
 Implements: R-007, R-005
 Devices: both
 Capabilities: access, feed
