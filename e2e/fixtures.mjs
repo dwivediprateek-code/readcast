@@ -54,14 +54,16 @@ export async function startServer({ password = PASSWORD } = {}) {
     env,
     setPassword,
     /** An episode that is ready to listen to, for tests that need something on the shelf. */
-    seedEpisode(title = "Prep Room") {
+    seedEpisode(title = "Prep Room", { audio = false } = {}) {
       return py(
         "from pdf_podcast import store; i = store.new_id(); import sys\n" +
-          "store.save_meta(i, {'id': i, 'status': 'script_ready', 'title': sys.argv[1], 'created': '2026-01-01T00:00:00+00:00'})\n" +
-          "store.save_script(i, {'title': sys.argv[1], 'dek': '', 'mode': 'solo', 'words': 3, 'turns': [{'speaker': 'host', 'section': 'Open', 'text': 'One two three.'}]})\n" +
+          "audio = sys.argv[2] == '1'\n" +
+          "store.save_meta(i, {'id': i, 'status': 'done' if audio else 'script_ready', 'title': sys.argv[1], 'created': '2026-01-01T00:00:00+00:00', 'duration': 6.0, 'mode': 'solo'})\n" +
+          "store.save_script(i, {'title': sys.argv[1], 'dek': '', 'mode': 'solo', 'words': 3, 'turns': [{'speaker': 'host', 'section': 'Open', 'text': 'One two three.'}, {'speaker': 'host', 'section': 'Open', 'text': 'Four five six.'}]})\n" +
+          "audio and (store.episode_dir(i) / 'episode.mp3').write_bytes(b'ID3' + bytes(2000))\n" +
           "print(i)",
         env,
-        [title],
+        [title, audio ? "1" : "0"],
       );
     },
     /** Delete every session on disk, as if they had all expired. */
@@ -103,6 +105,15 @@ export const test = base.extend({
 });
 
 export { expect };
+
+/** Sign in through the page, the way the owner does. Leaves the page on the app. */
+export async function signIn(page, path = "/", password = PASSWORD) {
+  await page.goto(path);
+  await page.getByLabel("Password").fill(password);
+  await page.locator("#password").press("Enter");
+  await expect(page.locator("#view")).toBeAttached();
+  await expect(page.locator("#view .loading")).toHaveCount(0); // the app has drawn its first screen
+}
 
 /** The way this device presses the main button: a tap on the phone, Enter on the desktop. */
 export async function submitLikeThisDevice(page, testInfo, selector = "#go") {

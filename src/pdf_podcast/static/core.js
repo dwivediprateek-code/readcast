@@ -23,18 +23,28 @@ const store = {
   set(key, value) { try { localStorage.setItem("readcast-" + key, value); } catch (err) { /* private window */ } },
 };
 
-async function api(path, method, body, type) {
-  const init = { method: method || "GET" };
-  if (body !== undefined) {
-    init.body = type ? body : JSON.stringify(body);
-    init.headers = { "Content-Type": type || "application/json" };
-  }
+/* fetch, but a 401 means the session ended: account.js signs the page out and the caller gets a plain message. */
+async function request(path, init) {
   let response;
   try {
     response = await fetch(path, init);
   } catch (err) {
     throw new Error("Readcast is not answering. Check that it is still running.");
   }
+  if (response.status === 401) {
+    if (typeof signedOut === "function") signedOut();
+    throw new Error("You were signed out. Sign in again to keep working.");
+  }
+  return response;
+}
+
+async function api(path, method, body, type) {
+  const init = { method: method || "GET" };
+  if (body !== undefined) {
+    init.body = type ? body : JSON.stringify(body);
+    init.headers = { "Content-Type": type || "application/json" };
+  }
+  const response = await request(path, init);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "That did not work (" + response.status + ").");
   return data;

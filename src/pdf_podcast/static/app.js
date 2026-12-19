@@ -23,6 +23,7 @@ let pollTimer = null;
 let saveTimer = null;
 let saving = null;
 let dirty = false;         // the draft has changes the server has not taken
+let revision = 0;         // counts edits, so a save knows whether more came in while it was away
 let heardVersion = 0;     // the recording that existed when this job started
 let clock = null;         // for the time-left estimate
 let visit = 0;            // guards against a slow response landing on a newer view
@@ -477,6 +478,7 @@ function adopt(data, wanted) {
   ep = data;
   dirty = false;
   draft = data.script ? structuredClone(data.script) : null;
+  restoreHeldDraft(data);
   form = formFor(data);
   clock = null;
   heardVersion = data.status === "rendering" ? 0 : data.audio_version;
@@ -793,7 +795,7 @@ async function hear(id, button) {
   button.classList.add("busy");
   button.disabled = true;
   try {
-    const response = await fetch("/api/preview-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: id, speed: form.speed }) });
+    const response = await request("/api/preview-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: id, speed: form.speed }) });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Could not play that voice.");
     const url = URL.createObjectURL(await response.blob());
     sample = new Audio(url);
@@ -1086,6 +1088,7 @@ function say(text, bad) { const el = $("saved"); if (el) { el.textContent = text
 function touched() {
   say("");
   dirty = true;
+  revision++;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveTimer = null; saving = save(); }, 800);
 }
@@ -1095,11 +1098,11 @@ async function save() {
   if (!ep || !draft) return true;
   if (!draft.title.trim()) { say("Not saved: the episode needs a title.", true); return false; }
   if (draft.turns.some((t) => !t.text.trim())) { say("Not saved: one line is empty.", true); return false; }
-  const id = ep.id;
-  dirty = false;
+  const id = ep.id, sent = revision;
   say("Saving…");
   try {
     const data = await api("/api/episodes/" + id + "/script", "PUT", draft);
+    if (revision === sent) dirty = false;   // stays dirty until the server has it, so a signed-out page can keep the edit
     if (ep && ep.id === id) { ep = data; if (!saveTimer) say(ep.stale ? "Saved. Record again to hear the changes." : "Saved."); }
     return true;
   } catch (err) { dirty = true; say("Not saved: " + err.message, true); return false; }
@@ -1168,7 +1171,7 @@ function drawListen(root) {
             readAlong(true);
             bringUp((read.words[read.index] || read.words[0]).el);
           } }, "Read along"),
-          h("a", { class: "quiet", href: "/api/episodes/" + e.id + "/audio", download: e.title + ".mp3" }, "Download")))),
+          h("a", { class: "quiet", href: "/api/episodes/" + e.id + "/audio", download: e.title + ".mp3", onclick: checkedDownload }, "Download")))),
     h("div", { class: "hero-strip" }, grand,
       h("div", { class: "marks" }, chapters.map((c) => h("button", {
         type: "button", title: c.title, tabIndex: -1, "data-chapter": c.section, onclick: () => jump(c.start),
