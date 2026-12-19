@@ -90,9 +90,12 @@ class Phase35Tests(unittest.TestCase):
     def test_feed_points_at_the_episode(self):
         xml = rss_xml(
             "http://100.86.131.2:8020",
+            "http://100.86.131.2:8020/feed/SECRET",
             [{"id": "a" * 32, "title": "A & B", "description": "Dek", "created": "2026-12-06T12:00:00+00:00", "bytes": 12}],
         )
-        self.assertIn("http://100.86.131.2:8020/api/episodes/" + "a" * 32 + "/audio", xml)
+        self.assertIn("http://100.86.131.2:8020/feed/SECRET/episodes/" + "a" * 32 + "/audio", xml)
+        self.assertIn("<link>http://100.86.131.2:8020/</link>", xml)
+        self.assertNotIn("/api/episodes/", xml)
         self.assertIn("A &amp; B", xml)
         self.assertIn("chapters.json", xml)
         self.assertEqual(chapters_document([{"title": "Open", "start": 0}])["chapters"][0]["startTime"], 0)

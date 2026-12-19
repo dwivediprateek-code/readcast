@@ -142,8 +142,8 @@ def _rfc822(value: str) -> str:
     return format_datetime(parsed)
 
 
-def rss_xml(base: str, episodes: list[dict]) -> str:
-    """A podcast feed whose enclosures point at this machine."""
+def rss_xml(origin: str, media_base: str, episodes: list[dict]) -> str:
+    """A podcast feed. The channel link is the plain site address; every media link carries the private feed secret via media_base."""
     items = []
     for episode in episodes:
         episode_id = episode["id"]
@@ -159,9 +159,9 @@ def rss_xml(base: str, episodes: list[dict]) -> str:
                     f"<description>{description}</description>",
                     f'<guid isPermaLink="false">{xml.escape(episode_id)}</guid>',
                     f"<pubDate>{xml.escape(pub)}</pubDate>" if pub else "",
-                    f'<enclosure url="{xml.escape(base)}/api/episodes/{episode_id}/audio" type="audio/mpeg" length="{length}"/>',
-                    f'<itunes:image href="{xml.escape(base)}/api/episodes/{episode_id}/cover"/>',
-                    f'<podcast:chapters url="{xml.escape(base)}/api/episodes/{episode_id}/chapters.json" type="application/json+chapters"/>',
+                    f'<enclosure url="{xml.escape(media_base)}/episodes/{episode_id}/audio" type="audio/mpeg" length="{length}"/>',
+                    f'<itunes:image href="{xml.escape(media_base)}/episodes/{episode_id}/cover"/>',
+                    f'<podcast:chapters url="{xml.escape(media_base)}/episodes/{episode_id}/chapters.json" type="application/json+chapters"/>',
                     "</item>",
                 ]
             )
@@ -173,7 +173,7 @@ def rss_xml(base: str, episodes: list[dict]) -> str:
         'xmlns:podcast="https://podcastindex.org/namespace/1.0">\n'
         "<channel>\n"
         "<title>Readcast</title>\n"
-        f"<link>{xml.escape(base)}/</link>\n"
+        f"<link>{xml.escape(origin)}/</link>\n"
         "<description>Episodes recorded on this machine.</description>\n"
         "<language>en</language>\n"
         f"{body}\n"

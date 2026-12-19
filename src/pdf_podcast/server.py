@@ -87,6 +87,9 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
             if path == "/api/episodes":
                 self._json(200, {"episodes": list_episodes()})
                 return
+            if path == "/api/feed":
+                self._feed_link(self._auth().feed.get())
+                return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "":
                 self._json(200, public_view(episode_id))
@@ -147,6 +150,9 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
                 return
             if path == "/api/preview-voice":
                 self._preview_voice()
+                return
+            if path == "/api/feed/reset":
+                self._feed_link(self._auth().feed.reset())
                 return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "/script":
@@ -242,6 +248,12 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
             self._error(404, str(exc))
         except Exception as exc:
             self._error(500, str(exc))
+
+    def _feed_link(self, secret: str | None) -> None:
+        if not secret:
+            self._error(409, "Set a password first.")
+            return
+        self._json(200, {"path": f"/feed/{secret}/podcast.xml"})
 
     def _new_episode(self, extract: dict, filename: str) -> None:
         episode_id = new_id()

@@ -38,7 +38,27 @@ class MediaMixin:
         scheme = "https" if self._is_https() else "http"
         return f"{scheme}://{host}"
 
-    def _feed(self) -> None:
+    def _feed_request(self, path: str) -> None:
+        """/feed/<secret>/...: answers without a session, and with 404 for anything that is not exactly right."""
+        parts = path.split("/")  # "", "feed", secret, ...
+        try:
+            if path == "/podcast.xml" or len(parts) < 4 or parts[1] != "feed" or not self._auth().feed.matches(parts[2]):
+                raise LookupError
+            tail = parts[3:]
+            if tail == ["podcast.xml"]:
+                self._feed(parts[2])
+                return
+            if len(tail) == 3 and tail[0] == "episodes" and tail[2] in ("audio", "cover", "chapters.json"):
+                episode_id, kind = tail[1], tail[2]
+                if not (episode_dir(episode_id) / "episode.mp3").exists():
+                    raise LookupError
+                {"audio": self._audio, "cover": self._cover, "chapters.json": self._chapters}[kind](episode_id)
+                return
+            raise LookupError
+        except (LookupError, ValueError):
+            self._error(404, "Not found.")
+
+    def _feed(self, secret: str) -> None:
         from pdf_podcast.publish import rss_xml
 
         rows = []
@@ -56,7 +76,8 @@ class MediaMixin:
                     "bytes": audio.stat().st_size,
                 }
             )
-        body = rss_xml(self._base(), rows).encode()
+        origin = self._base()
+        body = rss_xml(origin, f"{origin}/feed/{secret}", rows).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/rss+xml; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

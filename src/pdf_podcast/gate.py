@@ -147,11 +147,6 @@ class GateMixin:
             self._cookie_header = self._cookie(token, auth.SESSION_DAYS * 86400)
         return valid
 
-    # ----- the feed hook (task 4 fills it in) -----
-
-    def _feed_request(self, path: str) -> None:
-        self._error(404, "Not found.")
-
     # ----- sign-in page -----
 
     def _return_target(self) -> str:
