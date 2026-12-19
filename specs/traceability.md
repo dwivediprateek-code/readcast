@@ -11,10 +11,10 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 | R-007 | 001-user-login | AC-001.4 | `tests/test_auth_routes.py`, `e2e/account.spec.mjs` | Validated |
 | R-005, R-007 | 001-user-login | AC-001.5 | `tests/test_feed_routes.py`, `tests/test_phase35.py`, `e2e/account.spec.mjs` | Validated |
 | R-007 | 001-user-login | AC-001.6 | `tests/test_auth.py`, `tests/test_auth_routes.py`, `e2e/signin.spec.mjs`, `e2e/account.spec.mjs` | Validated |
-| R-008 | 002-multi-user | AC-002.1 | (planned) | Approved |
-| R-007, R-008 | 002-multi-user | AC-002.2 | (planned) | Approved |
-| R-008 | 002-multi-user | AC-002.3 | (planned) | Approved |
-| R-007, R-008 | 002-multi-user | AC-002.4 | (planned) | Approved |
-| R-008 | 002-multi-user | AC-002.5 | (planned) | Approved |
-| R-007 | 002-multi-user | AC-002.6 | (planned) | Approved |
-| R-008 | 002-multi-user | AC-002.7 | (planned) | Approved |
+| R-008 | 002-multi-user | AC-002.1 | `tests/test_accounts.py`, `tests/test_cli_accounts.py`, `tests/test_auth.py` | Validated |
+| R-007, R-008 | 002-multi-user | AC-002.2 | `tests/test_account_routes.py`, `e2e/signin.spec.mjs` | Validated |
+| R-008 | 002-multi-user | AC-002.3 | `tests/test_isolation_routes.py`, `tests/test_member_errors.py` | Validated |
+| R-007, R-008 | 002-multi-user | AC-002.4 | `tests/test_feed_routes.py`, `e2e/account.spec.mjs` | Validated |
+| R-008 | 002-multi-user | AC-002.5 | `tests/test_limits.py`, `e2e/members.spec.mjs` | Validated |
+| R-007 | 002-multi-user | AC-002.6 | `tests/test_account_routes.py`, `e2e/account.spec.mjs` | Validated |
+| R-008 | 002-multi-user | AC-002.7 | `tests/test_migrate.py` | Validated |
