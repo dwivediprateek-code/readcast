@@ -422,3 +422,24 @@ After the spec is frozen, change notes go here too.
 - **Why:** Smallest version that is safe to put on a public domain, consistent with how the private feed already behaves.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/003-share-episode/requirements.md`
+
+## D-043 · Spec review round 1 (Gemini Neon) · Costly to change
+
+- **Question:** Which gaps did the independent review of `003-share-episode` find, and how were they settled?
+- **Answer:** 12 findings. All were checked against the code and all were real. Settled as agent defaults, written into the spec:
+  1. Recording writes `episode.mp3` in place and changes voices and pace before it finishes. AC-003.4 now requires a new recording to replace the old one only once finished, in one step.
+  2. Title and cover follow the current episode title (a rename is deliberate); transcript and chapters come from the recorded snapshot.
+  3. Word timing can run Kokoro and Whisper on demand. The share page reads stored timings only and falls back to sentence highlight; it never starts timing work.
+  4. The share page uses the Listen view's player (speed, 15 s skips, scrubber, highlight mode, speaker names, word jump). Show notes left off, pending Q4.
+  5. Share routes carry the token only, never an episode id; `GET` and `HEAD` only; `/s` and `/s/` give the same `404`.
+  6. `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store` as HTTP headers on the page and everything under it.
+  7. Share opens a dialog with **Create link**, so closing it shares nothing. Share sits by Delete on every tab and works while a job runs. The **Shared** label sits next to the Share button on the episode page.
+  8. `stop-sharing` works on any account including the owner, needs a terminal and the username typed again, deletes a disabled account's links too, and says so when there are none. `list-users` counts disabled accounts' links.
+  9. Links stored raw in `READCAST_AUTH_DIR` (`0600`) like feed links, so the dialog can show them again: a logged exception to the hashing rule. Episode list exposes only a shared flag. `migrate --undo` refuses while links exist.
+  10. Links use `READCAST_PUBLIC_URL` when set, otherwise the browser's address with a warning when it is private. **Share…** only on touch devices with a share sheet, with **Copy** beside it.
+  11. The share page keeps its own place per link in storage the app never reads, and follows the device's light or dark setting with no switch.
+  12. Token lookup is constant time over every stored token, with no early return for malformed or disabled tokens.
+- **Decided by:** Agent default
+- **Why:** Each was a real ambiguity that would let two teams build different products, three of them unsafe on a public page.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/003-share-episode/requirements.md`, AC-002.7
