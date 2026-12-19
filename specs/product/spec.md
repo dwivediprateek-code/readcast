@@ -47,18 +47,24 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Rules and limits:** Works by touch at phone size and by keyboard/mouse at desktop size.
 - **Edge cases:** Scrolling away pauses auto-scroll until the user returns or presses "Back to what is playing".
 
-### R-007 Owner sign-in and private feed
-- **Requirement:** Every page and API needs the owner's password, on every address (public hostname, Tailscale, LAN, localhost). The podcast feed works only through a private, resettable link.
+### R-007 Sign-in and private feeds
+- **Requirement:** Every page and API needs a signed-in account, on every address (public hostname, Tailscale, LAN, localhost). Each account's podcast feed works only through its own private, resettable link.
 - **Why:** The app is reachable at `readcast.prateekdwivedi.com`; without sign-in anyone could read episodes, spend LLM quota or delete work.
-- **Rules and limits:** One owner account; password set with `readcast set-password` on the machine; sessions last 30 days from last visit; 5 wrong tries per address in 15 minutes.
-- **Edge cases:** No password set means nobody can sign in; changing the password signs out every device. Detail in `specs/features/001-user-login/requirements.md`; design in `docs/adr/0001-owner-sign-in-model.md`.
+- **Rules and limits:** Username and password; passwords set on the machine with `readcast set-password [username]` or changed in the app; sessions last 30 days from last visit; 5 wrong tries per address in 15 minutes.
+- **Edge cases:** No accounts means nobody can sign in; a password change signs out that person's other devices. Detail in `specs/features/001-user-login/requirements.md` and `specs/features/002-multi-user/requirements.md`; design in `docs/adr/0001-owner-sign-in-model.md`.
+
+### R-008 Accounts for a few invited people
+- **Requirement:** The owner creates, resets, disables and removes member accounts on the machine. Each person sees and changes only their own episodes, jobs and feed; the owner can't see members' episodes in the app either. Existing episodes belong to the owner.
+- **Why:** The owner wants to let a few people use Readcast without exposing their own episodes or data.
+- **Rules and limits:** No sign-up and no admin screen. Members get 5 AI scripts and 20 section rewrites a day, 1 heavy job at a time and 2 GB of episodes (changeable per member on the machine); the owner has no limits. Another person's episode answers `404`.
+- **Edge cases:** Disabling or removing a member signs them out and kills their feed at once; the owner account can't be removed. Detail in `specs/features/002-multi-user/requirements.md`.
 
 ## Privacy and data
 
-- Episode data (sources, notes, scripts, audio, covers, word timings) is stored locally under `episodes/` (excluded from git).
+- Episode data (sources, notes, scripts, audio, covers, word timings) is stored locally under `episodes/` (excluded from git), separated by account.
 - Playback positions, theme, and highlight mode are stored in browser `localStorage`.
 - Deleting an episode removes its entire folder from disk.
-- Single owner account behind a password (R-007). The password hash, session hashes and feed secret stay on the machine, outside git. Multi-user accounts and per-user data isolation are planned in `002-multi-user`.
+- Accounts behind username and password (R-007, R-008). Password hashes, session hashes and feed secrets stay on the machine, outside git. Members' episodes are private from other people in the app, but whoever runs the machine can read them on disk; members are told so.
 
 ## Non-functional requirements
 
@@ -74,6 +80,6 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 
 ## Out of scope for v1
 
-- More than one account, invitations and per-user episode isolation (planned in `002-multi-user`; owner sign-in arrives in `001-user-login`).
+- Self sign-up, email invitations, an in-app admin screen, and sharing episodes between accounts.
 - Cloud storage or distributed workers.
 - Non-English Kokoro voice pipelines.

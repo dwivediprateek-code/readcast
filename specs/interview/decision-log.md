@@ -218,3 +218,125 @@ After the spec is frozen, change notes go here too.
 - **Why:** We can't control Cloudflare's cache settings from the app, and a new address needs no purge and no setting change.
 - **Date:** 2026-12-19
 - **Affects:** `src/pdf_podcast/media.py`, `static/index.html`, `static/signin.html`
+
+## D-025 · Who uses Readcast · One-way door
+
+- **Question:** Does the owner really want other people on Readcast, and if so, as listeners or as people who make their own episodes?
+- **Answer:** A few people, each with their own account. The owner gives them credentials. They make their own episodes and must not see the owner's episodes or data. Full `002-multi-user` scope, without sign-up or invitations.
+- **Decided by:** Owner
+- **Why:** The owner's own words: "provide them with credentials, but they need to have their own account and shouldn't see my episodes or my data".
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/002-multi-user/requirements.md`, R-008
+
+## D-026 · Accounts are managed on the machine only · Costly
+
+- **Question:** Where does the owner create, reset, disable and remove accounts?
+- **Answer:** Only with `readcast` commands on the machine (`add-user`, `list-users`, `set-password <username>`, `disable-user`, `enable-user`, `remove-user`, `set-limits`). There is no admin screen in the app.
+- **Decided by:** Owner accepted the recommendation
+- **Why:** Accounts are created rarely, the CLI matches `set-password`, and a stolen browser session can't create accounts. An admin screen can be added later without changing stored data.
+- **Date:** 2026-12-19
+- **Affects:** AC-002.1, Out of scope
+
+## D-027 · Member limits · Cheap
+
+- **Question:** What caps does a member have?
+- **Answer:** 5 AI scripts (generate or regenerate) per local day, 1 job running at a time, and 2 GB of episodes. Importing a script doesn't count, and failed or stopped AI scripts do. The owner has no caps. Caps can be changed per member with `readcast set-limits`, and the Account menu shows usage.
+- **Decided by:** Owner accepted the recommendation
+- **Why:** Members spend the owner's OpenCode/Grok quota, CPU and disk.
+- **Date:** 2026-12-19
+- **Affects:** AC-002.5
+
+## D-028 · Sign in with a username · Costly
+
+- **Question:** How does a person say who they are at sign-in?
+- **Answer:** A username plus a password. Usernames are 2–32 characters of `a–z0–9-_`, case-insensitive, with a random internal id behind each so a rename later moves no data. The owner becomes username `owner` at migration. Wrong, unknown and disabled sign-ins get the same message and the same timing. The guess limit stays per address.
+- **Decided by:** Agent default
+- **Why:** Looking an account up by password alone is slow (scrypt for each account) and unsafe. Password managers expect a username field. Using the same message and timing hides which usernames exist.
+- **Date:** 2026-12-19
+- **Affects:** AC-002.2, changes AC-001.1, AC-001.2 and AC-001.3
+
+## D-029 · Strict isolation, the owner included · Costly
+
+- **Question:** Can the owner see members' episodes in the app?
+- **Answer:** No. Everyone sees only their own episodes. Another person's episode answers `404`, the same as a missing one. Members are told that the machine's operator can read files on disk.
+- **Decided by:** Agent default
+- **Why:** The owner asked for privacy from members, and the same rule both ways is simpler to build and to test. Being honest about disk access avoids a false promise.
+- **Date:** 2026-12-19
+- **Affects:** AC-002.3, NFR "Honest privacy", product spec Privacy and data
+
+## D-030 · People change their own password in the app · Cheap
+
+- **Question:** Can a member replace the password the owner gave them?
+- **Answer:** Yes. **Change password** in the Account menu asks for the current password. The device stays signed in and the person's other devices are signed out. Forgotten passwords are still reset by the owner on the machine.
+- **Decided by:** Agent default
+- **Why:** Otherwise the owner permanently knows every member's password.
+- **Date:** 2026-12-19
+- **Affects:** AC-002.6
+
+## D-031 · Migration keeps the owner's links and devices · One-way door
+
+- **Question:** What happens to the 001 install (11 episodes, 1.3 GB, the password, sessions and feed secret) when 002 ships?
+- **Answer:** On first start the server makes them the owner's: the same password, the same feed link (no re-subscribe), and the same signed-in devices. Episode folders are moved on the same disk, never copied or rewritten. The migration runs once, resumes after an interruption, and refuses to start on an unexpected state. It is rehearsed on a copy first, and a tested `readcast migrate --undo` returns to the 001 layout. The live data is touched only at deploy, with the owner's go.
+- **Decided by:** Agent default (an ADR follows in `sdd-plan`)
+- **Why:** The owner's daily listening must not break, and a rename on one disk is instant and can be undone, while a 1.3 GB copy is neither.
+- **Date:** 2026-12-19
+- **Affects:** AC-002.7, `specs/risks.md` RISK-004
+
+## D-032 · Change note · Costly
+
+- **Question:** How does `002-multi-user` change the frozen product spec?
+- **Answer:** R-007 becomes "Sign-in and private feeds" (username and password, a feed per account). New R-008 covers member accounts, isolation and limits. Privacy and data, and Out of scope, are updated. The roadmap line now says owner-created accounts.
+- **Decided by:** Agent default
+- **Why:** Keep spec and code in sync before building.
+- **Date:** 2026-12-19
+- **Affects:** `specs/product/spec.md`, `specs/roadmap.md`, `specs/traceability.md`, `specs/glossary.md`
+
+## D-033 · Spec review round 1 (Gemini Neon) · Costly
+
+- **Question:** What did the independent review of the `002-multi-user` spec change?
+- **Answer:** All 15 findings were checked against the code and held. They were settled as defaults in the spec:
+  - The CLI and the server both write account data under one cross-process lock, which supersedes ADR 0001's one-writer rule.
+  - `remove-user` stops that person's jobs, which never re-create folders.
+  - Section rewrites get their own daily cap of 20.
+  - "Heavy job" is defined: script, section rewrite, recording (script plus recording counts as one) and local YouTube transcription.
+  - Storage counts every file, caches included, with 1 GB = 10^9 bytes. It blocks only new episodes, sources, uploads and recordings; edits and deletes always work.
+  - The ownership check comes first, so missing or foreign episodes answer `404` (some answered `400` before).
+  - On a fresh install, `set-password` creates the owner. Account commands refuse on a 001 install that hasn't been upgraded.
+  - The migration keeps a journal. `sessions.json` and `feed.json` are optional. `--undo` carries current secrets back and refuses while the server runs or members exist.
+  - Change password answers `403` and `429`, never `401`, and gives this device a new session.
+  - Daily counts are kept on disk.
+  - Browser positions and held drafts are kept per account.
+  - CLI edge cases: the owner can't be disabled or limited, `set-limits` changes only the limits it names, and only commands that prompt need a terminal.
+  - Usernames are trimmed and lower-cased, and the field stays filled after a wrong try.
+  - Members see generic error text; the owner keeps the detail.
+- **Decided by:** Agent default
+- **Why:** Each one was a real ambiguity with one safer reading. None changes what the owner chose.
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/002-multi-user/requirements.md`, `specs/product/spec.md` R-008, `specs/glossary.md`
+
+## D-034 · Spec review round 2 (Gemini Neon) · Costly
+
+- **Question:** What did the second review round change?
+- **Answer:** All 9 findings held and were settled as defaults:
+  - **Fresh install:** it starts normally, and any episode folders there wait until the owner exists.
+  - **Failed move:** a move that fails puts back the moves already made, so the 001 layout is usable again. Only a crash resumes from the journal.
+  - **Storage cap and recording:** the cap is checked before **Write and record**, so no AI script is spent. Script-only work and imports still work over the cap.
+  - **Undo:** `--undo` moves every owner episode back and needs no journal.
+  - **CLI during an upgrade:** account commands refuse while an upgrade is interrupted.
+  - **Errors for members:** they see Readcast's own product messages, but raw tool, provider or system text is replaced.
+  - **Fresh-install owner:** the owner is always `owner`, and the CLI says so.
+  - **Disable and enable:** the feed secret is kept, so re-enabling restores the subscription.
+  - **Usage line:** it shows rewrites too.
+- **Decided by:** Agent default
+- **Why:** Each one was a real ambiguity with one safer reading, and none changes what the owner chose. No third round: what remains is plan-level.
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/002-multi-user/requirements.md`
+
+## D-035 · Feature approved · Costly
+
+- **Question:** Is the `002-multi-user` spec approved?
+- **Answer:** Yes. The one-way doors in it are owner-created accounts managed on the machine only (D-026), strict isolation that includes the owner (D-029), and migrating the 001 install to the owner (D-031).
+- **Decided by:** Owner
+- **Why:** The owner replied "Approve".
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/002-multi-user/requirements.md`
