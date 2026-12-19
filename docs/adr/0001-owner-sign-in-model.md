@@ -1,6 +1,6 @@
 # 0001 Owner sign-in model
 
-- **Status:** Accepted
+- **Status:** Accepted; the single account and one-writer-per-file parts are superseded by 0002
 - **Date:** 2026-12-19
 - **Decided by:** Owner (accepted the recommendations in the `001-user-login` spec and plan)
 - **Reversibility:** Costly

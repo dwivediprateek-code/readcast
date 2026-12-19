@@ -140,7 +140,7 @@ As an invited person (a **member**), I want to sign in with the username and pas
 
 ## Non-functional requirements
 
-Design to be recorded as an ADR in `sdd-plan` (accounts store, on-disk layout, locking, migration and rollback). It supersedes the single-account and one-writer-per-file parts of [ADR 0001](../../../docs/adr/0001-owner-sign-in-model.md).
+Design recorded in [ADR 0002](../../../docs/adr/0002-accounts-and-per-account-layout.md) (accounts store, on-disk layout, locking, migration and rollback). It supersedes the single-account and one-writer-per-file parts of [ADR 0001](../../../docs/adr/0001-owner-sign-in-model.md).
 
 - **Isolation by construction:** every episode lookup takes the signed-in person's account, and can't reach another person's episode even if a route forgets to check. A test walks every episode route the server knows with another person's episode id, and proves each answers `404`, the same way the 001 gate test walks every route.
 - **Accounts store:** Python standard library only, kept in `~/.config/readcast/` (`0600`, atomic writes).

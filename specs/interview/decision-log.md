@@ -340,3 +340,33 @@ After the spec is frozen, change notes go here too.
 - **Why:** The owner replied "Approve".
 - **Date:** 2026-12-19
 - **Affects:** `specs/features/002-multi-user/requirements.md`
+
+## D-036 · Plan review round 1 (Gemini Neon) · Costly
+
+- **Question:** What did the independent review of the `002-multi-user` plan change?
+- **Answer:** All 12 findings were checked against the code and held:
+  - **Removed members:** `remove-user` prunes their sessions and usage, and `--undo` keeps only the owner's sessions, so a removed member can't come back as the owner.
+  - **Migration journal:** it records its kind and its backup folder. Finishing is idempotent. An "adopt" migration (a fresh install's episodes) never deletes accounts on rollback. The symlink and device checks are per episode.
+  - **Undo order:** `--undo` holds `server.lock` throughout, pre-checks collisions, and moves folders before rewriting the config.
+  - **Ownership check:** it skips `/api/episodes/link` and answers `404` for non-hex ids.
+  - **Error classes:** member error text is decided by class. The new `ProviderFailure` and `ToolError` are hidden from members; plain `ProviderError` and `ValueError` stay visible, so the debate message shows and `script.py` stays untouched.
+  - **Folder creation:** only `ensure_account_root`/`ensure_parent` create folders, and `episodes_dir()` stops creating anything. Jobs stop quietly on `AccountGone`.
+  - **Browser storage:** the theme stays unkeyed, the owner's old positions move once, and a held draft is dropped on `404`.
+  - **Threads:** `time_everything` is spawned in scope.
+  - **Sessions and tests:** `SessionStore.check` keeps `refresh_needed`, and the test-update list and route guard are corrected.
+  - **Limits:** split acquire and release for the heavy slot, a fixed check order so refusals never burn a count, `LimitError` caught before `ValueError`, and the YouTube slot passed as a hook.
+  - **File size:** files are split finer so each ends under 350 lines, and `check-file-size.mjs` now checks Python too.
+  - **Smaller items:** storage cache invalidation, limiter and semaphore on change password, the missing browser tests, and an ARIA-safe menu header.
+- **Decided by:** Agent default
+- **Why:** Each one was a real defect in the plan against today's code.
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/002-multi-user/plan.md`
+
+## D-037 · Plan agreed · One-way door
+
+- **Question:** Is the `002-multi-user` plan agreed, with per-account folders (option A) as the storage layout?
+- **Answer:** Yes. Recorded as [ADR 0002](../../docs/adr/0002-accounts-and-per-account-layout.md), which supersedes the single-account and one-writer-per-file parts of ADR 0001.
+- **Decided by:** Owner
+- **Why:** The owner replied "Go" to the plan with option A recommended.
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/002-multi-user/plan.md`, ADR 0001, ADR 0002

@@ -51,13 +51,13 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Requirement:** Every page and API needs a signed-in account, on every address (public hostname, Tailscale, LAN, localhost). Each account's podcast feed works only through its own private, resettable link.
 - **Why:** The app is reachable at `readcast.prateekdwivedi.com`; without sign-in anyone could read episodes, spend LLM quota or delete work.
 - **Rules and limits:** Username and password; passwords set on the machine with `readcast set-password [username]` or changed in the app; sessions last 30 days from last visit; 5 wrong tries per address in 15 minutes.
-- **Edge cases:** No accounts means nobody can sign in; a password change signs out that person's other devices. Detail in `specs/features/001-user-login/requirements.md` and `specs/features/002-multi-user/requirements.md`; design in `docs/adr/0001-owner-sign-in-model.md`.
+- **Edge cases:** No accounts means nobody can sign in; a password change signs out that person's other devices. Detail in `specs/features/001-user-login/requirements.md` and `specs/features/002-multi-user/requirements.md`; design in `docs/adr/0001-owner-sign-in-model.md` and `docs/adr/0002-accounts-and-per-account-layout.md`.
 
 ### R-008 Accounts for a few invited people
 - **Requirement:** The owner creates, resets, disables and removes member accounts on the machine. Each person sees and changes only their own episodes, jobs and feed; the owner can't see members' episodes in the app either. Existing episodes belong to the owner.
 - **Why:** The owner wants to let a few people use Readcast without exposing their own episodes or data.
 - **Rules and limits:** No sign-up and no admin screen. Members get 5 AI scripts and 20 section rewrites a day, 1 heavy job at a time and 2 GB of episodes (changeable per member on the machine); the owner has no limits. Another person's episode answers `404`.
-- **Edge cases:** Disabling or removing a member signs them out and kills their feed at once; the owner account can't be removed. Detail in `specs/features/002-multi-user/requirements.md`.
+- **Edge cases:** Disabling or removing a member signs them out and kills their feed at once; the owner account can't be removed. Detail in `specs/features/002-multi-user/requirements.md`; design in `docs/adr/0002-accounts-and-per-account-layout.md`.
 
 ## Privacy and data
 
