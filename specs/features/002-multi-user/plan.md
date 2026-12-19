@@ -230,7 +230,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
     - `e2e/account.spec.mjs`, updated.
     - Update `e2e/fixtures.mjs` to seed accounts with `python -c` through `accounts.py`.
   - (AC-002.2, AC-002.6, the browser half of AC-002.1)
-- [ ] 5. **Member limits.**
+- [x] 5. **Member limits.**
   - `limits.py`:
     - `take(account, kind)` for `scripts` and `rewrites`: atomic check-and-increment under `.lock`, using the machine-local day, with no refund on failure or stop;
     - `acquire_heavy`, `release_heavy` and `heavy_slot`;

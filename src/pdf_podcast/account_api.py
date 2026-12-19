@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from pdf_podcast import auth
+from pdf_podcast import auth, limits
 from pdf_podcast.netrules import minutes_text
 
 PASSWORD_BODY_LIMIT = 4096
@@ -13,12 +13,16 @@ PASSWORD_BODY_LIMIT = 4096
 class AccountApiMixin:
     """Handler methods for /api/account. The gate has already said who is asking (self._account)."""
 
+    def _who(self) -> dict:
+        """The signed-in account, with its role and limits."""
+        return self._auth().accounts.by_id(self._account) or {}
+
     def _account_info(self) -> None:
         account = self._auth().accounts.by_id(self._account)
         if account is None:
             self._error(401, "Sign in required.")
             return
-        self._json(200, {"username": account["username"], "role": account["role"], "usage": None})
+        self._json(200, {"username": account["username"], "role": account["role"], "usage": limits.usage(account)})
 
     def _too_many(self, wait: int) -> None:
         body = json.dumps({"error": f"Too many tries. Try again in {minutes_text(wait)}."}).encode()

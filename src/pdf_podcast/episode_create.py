@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from urllib.parse import parse_qs, unquote, urlparse
 
+from pdf_podcast import limits
 from pdf_podcast.jobs import _import_script, _now, _update
 from pdf_podcast.providers import DEFAULT_MODEL
 from pdf_podcast.store import (
@@ -53,6 +54,7 @@ class EpisodeCreateMixin:
             },
         )
         self._adopt(episode_id)
+        limits.forget_storage(self._account)
         self._json(201, public_view(episode_id))
 
     def _adopt(self, episode_id: str) -> None:
@@ -63,6 +65,8 @@ class EpisodeCreateMixin:
 
     def _create(self) -> None:
         from pdf_podcast.ingest import ingest_upload, text_document
+
+        limits.check_storage(self._who())
 
         content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if content_type == "application/json":
@@ -108,13 +112,16 @@ class EpisodeCreateMixin:
             },
         )
         self._adopt(episode_id)
+        limits.forget_storage(self._account)
         self._json(201, public_view(episode_id))
 
     def _create_link(self) -> None:
         from pdf_podcast.ingest import fetch_source
 
+        who = self._who()
+        limits.check_storage(who)
         body = self._read_json()
-        extract = fetch_source(str(body.get("url") or ""))
+        extract = fetch_source(str(body.get("url") or ""), heavy=limits.heavy_hook(who))
         episode_id = new_id()
         new_episode_dir(episode_id)
         save_extract(episode_id, extract)
@@ -138,10 +145,13 @@ class EpisodeCreateMixin:
                 "speed": 1.0,
             },
         )
+        limits.forget_storage(self._account)
         self._json(201, public_view(episode_id))
 
     def _add_source(self, episode_id: str) -> None:
         load_meta(episode_id)
+        who = self._who()
+        limits.check_storage(who)
         sources = ensure_sources(episode_id)
         if len(sources) >= 8:
             raise ValueError("Leave some sources out. Eight is the limit for one episode.")
@@ -156,7 +166,7 @@ class EpisodeCreateMixin:
                 extract = text_document(title, pasted, "pasted.txt")
                 source = source_from_extract(extract, "pasted.txt")
             else:
-                extract = fetch_source(str(body.get("url") or ""))
+                extract = fetch_source(str(body.get("url") or ""), heavy=limits.heavy_hook(who))
                 source = source_from_extract(extract, extract.get("source") or "")
         else:
             from pdf_podcast.ingest import ingest_upload
@@ -172,6 +182,7 @@ class EpisodeCreateMixin:
         sources.append(source)
         save_sources(episode_id, sources)
         _update(episode_id, message="Source added. Write the script again to include it.")
+        limits.forget_storage(self._account)
         self._json(200, public_view(episode_id))
 
     def _update_sources(self, episode_id: str) -> None:

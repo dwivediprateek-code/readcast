@@ -72,12 +72,20 @@ function closeMenu(returnFocus) {
   if (returnFocus) accountButton.focus();
 }
 const whoName = $("who-name"), whoUsage = $("who-usage"), whoNote = $("who-note");
-/* Who is signed in, and (for members) the privacy note. Read when the page loads and again whenever the menu opens. */
+const gigabytes = (bytes) => String(Math.round(bytes / 1e8) / 10);   // 1 GB = 1,000,000,000 bytes, one decimal
+/* "2 of 5 AI scripts · 18 of 20 rewrites left today · 0.4 of 2 GB used" (members only). */
+function usageLine(usage) {
+  const left = (row) => Math.max(0, row.limit - row.used);
+  return `${left(usage.scripts)} of ${usage.scripts.limit} AI scripts · ${left(usage.rewrites)} of ${usage.rewrites.limit} rewrites left today · ${gigabytes(usage.storage.used)} of ${gigabytes(usage.storage.limit)} GB used`;
+}
+/* Who is signed in, and (for members) their usage and the privacy note. Read when the page loads and again whenever the menu opens. */
 async function refreshAccount() {
   try {
     const info = await api("/api/account");
     whoName.textContent = info.username;
     whoNote.hidden = info.role === "owner";
+    whoUsage.hidden = !info.usage;
+    whoUsage.textContent = info.usage ? usageLine(info.usage) : "";
     $("password-user").value = info.username;
   } catch (err) { /* the menu still works without it */ }
 }

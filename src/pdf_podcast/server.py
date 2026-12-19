@@ -15,6 +15,7 @@ from pdf_podcast.episode_create import MAX_PDF, EpisodeCreateMixin  # noqa: F401
 from pdf_podcast.episode_jobs import EpisodeJobsMixin
 from pdf_podcast.extract import extract_pdf
 from pdf_podcast.gate import GateMixin
+from pdf_podcast.limits import LimitError
 from pdf_podcast.jobs import _audio_exists, _update, is_busy, spawn
 from pdf_podcast.media import COVER, PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, list_models
@@ -178,6 +179,8 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
                 self._cancel(episode_id)
                 return
             self._error(404, "Not found.")
+        except LimitError as exc:
+            self._error(429, str(exc))
         except ValueError as exc:
             self._error(400, str(exc))
         except json.JSONDecodeError:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -200,7 +201,7 @@ def _transcribe_youtube(binary: str, url: str, video_id: str, info: dict) -> dic
     return _bundle(title, author, text, url, [warning])
 
 
-def _youtube(url: str, video_id: str) -> dict:
+def _youtube(url: str, video_id: str, heavy=None) -> dict:
     binary = shutil.which("yt-dlp")
     if not binary:
         raise ValueError("yt-dlp is not installed, so a YouTube link cannot be read.")
@@ -242,7 +243,8 @@ def _youtube(url: str, video_id: str) -> dict:
             author = str(info.get("uploader") or info.get("channel") or "")
             return _bundle(title, author, text, url, [warning])
     try:
-        return _transcribe_youtube(binary, url, video_id, info)
+        with heavy() if heavy else contextlib.nullcontext():  # only now, when the captions turned out to be missing
+            return _transcribe_youtube(binary, url, video_id, info)
     except ValueError as exc:
         if caption_error and "not installed" in str(exc):
             raise ValueError(caption_error) from exc

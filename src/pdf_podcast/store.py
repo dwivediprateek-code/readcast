@@ -260,6 +260,9 @@ def delete_episode(episode_id: str) -> None:
     if not folder.exists():
         raise ValueError("Unknown episode.")
     shutil.rmtree(folder)
+    from pdf_podcast import limits
+
+    limits.forget_storage(current_account.get())  # the space is free at once
 
 
 # The script versions, start-up passes and read-only views live in their own modules. They are

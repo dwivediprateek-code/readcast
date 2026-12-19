@@ -207,7 +207,8 @@ def extract_pdf_file(path: Path) -> dict:
     return extract_pdf(path)
 
 
-def fetch_source(url: str) -> dict:
+def fetch_source(url: str, heavy=None) -> dict:
+    """Read a link. `heavy` is an optional way to enter a limited slot for local transcription (see limits.heavy_hook)."""
     from pdf_podcast.youtube import _youtube, youtube_id
 
     clean = check_public_url(url)
@@ -216,7 +217,7 @@ def fetch_source(url: str) -> dict:
     if host in ("youtu.be", "youtube.com", "m.youtube.com", "music.youtube.com"):
         if not video_id:
             raise ValueError("That YouTube link has no video id.")
-        return _youtube(clean, video_id)
+        return _youtube(clean, video_id, heavy)
     return _article(clean)
 
 

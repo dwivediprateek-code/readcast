@@ -7,7 +7,7 @@ import threading
 import traceback
 from datetime import datetime, timezone
 
-from pdf_podcast import store
+from pdf_podcast import limits, store
 from pdf_podcast.media import COVER
 from pdf_podcast.providers import ProviderError
 from pdf_podcast.script import write_script
@@ -122,6 +122,7 @@ def _say(episode_id: str, **fields) -> None:
 def _finish(episode_id: str) -> None:
     release(episode_id)
     clear_cancel(episode_id)
+    limits.job_finished(store.current_account.get())  # frees the member's one heavy slot and re-measures their folder
 
 
 def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str, record: dict | None = None) -> None:

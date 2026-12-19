@@ -57,6 +57,10 @@ export async function startServer({ password = PASSWORD } = {}) {
     addAccount(username, value = PASSWORD) {
       py("import sys; from pathlib import Path; from pdf_podcast.accounts import Accounts; Accounts(Path(sys.argv[1]), n=%d).add(sys.argv[2], sys.argv[3])".replace("%d", FAST), env, [env.READCAST_AUTH_DIR, username, value]);
     },
+    /** `readcast set-limits`, from outside the running server. Only AI scripts per day is needed so far. */
+    setLimits(username, { scripts }) {
+      py("import sys; from pathlib import Path; from pdf_podcast.accounts import Accounts; Accounts(Path(sys.argv[1]), n=%d).set_limits(sys.argv[2], scripts=int(sys.argv[3]))".replace("%d", FAST), env, [env.READCAST_AUTH_DIR, username, String(scripts)]);
+    },
     /** An episode that is ready to listen to, for tests that need something on the shelf. It goes on `as`'s shelf (the owner's by default). */
     seedEpisode(title = "Prep Room", { audio = false, as = "owner" } = {}) {
       return py(

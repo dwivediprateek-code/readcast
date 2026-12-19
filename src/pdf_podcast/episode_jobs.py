@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pdf_podcast import limits
 from pdf_podcast.jobs import (
     _audio_exists,
     _import_script,
@@ -55,11 +56,18 @@ class EpisodeJobsMixin:
             record = None
         load_meta(episode_id)
         mode = cast_for(job, load_sources(episode_id))
+        who = self._who()
+        if record is not None:
+            limits.check_storage(who)  # before anything starts, so no AI script is used up
         if not claim(episode_id):
             self._error(409, "This episode is already working.")
             return
         clear_cancel(episode_id)
+        held = False
         try:
+            limits.acquire_heavy(who)
+            held = True
+            limits.take(who, "scripts")
             _update(
                 episode_id,
                 status="scripting",
@@ -73,6 +81,8 @@ class EpisodeJobsMixin:
             )
             spawn(_run_script, episode_id, model, job, minutes, focus, record)
         except Exception:
+            if held:
+                limits.release_heavy(who.get("id"))
             release(episode_id)
             raise
         self._json(202, public_view(episode_id))
@@ -85,11 +95,16 @@ class EpisodeJobsMixin:
         music = bool(body.get("music"))
         if load_script(episode_id) is None:
             raise ValueError("Write a script before rendering audio.")
+        who = self._who()
+        limits.check_storage(who)
         if not claim(episode_id):
             self._error(409, "This episode is already working.")
             return
         clear_cancel(episode_id)
+        held = False
         try:
+            limits.acquire_heavy(who)
+            held = True
             _update(
                 episode_id,
                 status="rendering",
@@ -103,6 +118,8 @@ class EpisodeJobsMixin:
             )
             spawn(_run_render, episode_id, host_voice, guest_voice, speed, music)
         except Exception:
+            if held:
+                limits.release_heavy(who.get("id"))
             release(episode_id)
             raise
         self._json(202, public_view(episode_id))
@@ -130,14 +147,21 @@ class EpisodeJobsMixin:
             raise ValueError("Write a script before rewriting a section.")
         if not load_cards(episode_id):
             raise ValueError("The notes are missing. Write the script again first.")
+        who = self._who()
         if not claim(episode_id):
             self._error(409, "This episode is already working.")
             return
         clear_cancel(episode_id)
+        held = False
         try:
+            limits.acquire_heavy(who)
+            held = True
+            limits.take(who, "rewrites")
             _update(episode_id, status="scripting", message=f"Rewriting {section}.", error="")
             spawn(_run_section, episode_id, section)
         except Exception:
+            if held:
+                limits.release_heavy(who.get("id"))
             release(episode_id)
             raise
         self._json(202, public_view(episode_id))
