@@ -62,12 +62,10 @@ def _plain(line: str) -> str:
     line = re.sub(r"(?<![\w*])[*_]([^*_]+)[*_](?![\w*])", r"\1", line)
     return line.strip()
 
-
 def _unstamped(line: str) -> str:
     """Drop a timestamp at the start, and one that sits between a name and its words."""
     line = re.sub(rf"^{_STAMP.pattern}\s*[-–—:]?\s*", "", line)
     return re.sub(rf"^({_NAME})\s*[\[(]?{_TIME}[\])]?\s*(:|$)", r"\1\2", line).strip()
-
 
 def _heading(raw: str) -> str | None:
     """The section named by this line, '' for a cue to ignore, or None when it is ordinary text."""
@@ -89,16 +87,13 @@ def _heading(raw: str) -> str | None:
         return inner
     return None
 
-
 def _section_name(heading: str) -> str:
     """'Segment 2: The crack' is about the crack."""
     split = re.match(r"^(?:main )?(?:segment|section|part|chapter|act|topic)\s+\w+\s*[:.–—-]+\s*(.+)$", heading, re.I)
     return canonical_section((split[1] if split else heading).strip()[:80])
 
-
 def _key(name: str) -> str:
     return re.sub(r"\s+", " ", name.replace("_", " ")).strip().lower()
-
 
 def _speakers(lines: list[str]) -> dict[str, str]:
     """Names that label lines here, as they were first written."""

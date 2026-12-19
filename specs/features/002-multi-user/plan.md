@@ -155,7 +155,7 @@ Exit codes and messages are as in AC-002.1. Every command except `migrate --undo
 
 Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check.sh --feature <its tests>` green. Commits end with `Spec: 002`.
 
-- [ ] 1. **Make room (Boy Scout rule, no behaviour change), and enforce the 350-line limit on Python.**
+- [x] 1. **Make room (Boy Scout rule, no behaviour change), and enforce the 350-line limit on Python.**
   - Extend `scripts/check-file-size.mjs` so its `CODE` pattern includes `.py`. Write a baseline (`--write-baseline`) that lists only `script.py` (639), which this feature doesn't touch; `app.js` is already listed.
   - Then move code so that every file this feature grows starts at or under about 260 lines. Each old module re-exports what existing tests import.
 

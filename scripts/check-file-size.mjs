@@ -17,7 +17,7 @@ const rootDir = valueOf("--dir", "src");
 const max = Number(valueOf("--max", "350"));
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage", "generated"]);
-const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/;
+const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs|py)$/;
 const TEST = /\.(?:test|spec)\.[^.]+$/;
 
 function walk(dir, out = []) {

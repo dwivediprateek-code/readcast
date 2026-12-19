@@ -66,7 +66,7 @@ def _listen(folder: Path, turns: list[dict]) -> tuple[list[dict], list[list]] | 
     """Time a recording by hearing it, for one made before today's voice settings."""
     from faster_whisper import WhisperModel
 
-    from pdf_podcast.ingest import whisper_model
+    from pdf_podcast.youtube import whisper_model
 
     model = WhisperModel(whisper_model(), device="cpu", compute_type="int8")
     segments, info = model.transcribe(str(folder / "episode.mp3"), language="en", word_timestamps=True)
