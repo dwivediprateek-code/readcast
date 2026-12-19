@@ -1,12 +1,13 @@
-"""Sign-in rules: passwords, sessions, guess limiting, addresses and feed secret. No HTTP here."""
+"""Sign-in rules: password hashing, sessions, guess limiting and network rules. No HTTP here."""
 
 import hashlib
-import io
 import json
 import os
 import shutil
 import stat
 import tempfile
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from email.message import Message
@@ -14,6 +15,8 @@ from pathlib import Path
 from unittest import mock
 
 from pdf_podcast import auth
+from pdf_podcast.accounts import Accounts
+from pdf_podcast.sessions import SessionStore
 
 FAST = 2**4  # scrypt cost for tests only
 GOOD = "correct horse battery"
@@ -44,6 +47,8 @@ class TempDir(unittest.TestCase):
 
 
 class PasswordTests(TempDir):
+    """The stored fields of a password. (The 001 password.json is only written here to test that format; the migration reads it.)"""
+
     def test_round_trip_and_stored_parameters(self):
         auth.set_password(self.dir, GOOD, n=FAST)
         record = json.loads((self.dir / "password.json").read_text())
@@ -59,16 +64,22 @@ class PasswordTests(TempDir):
     def test_length_boundaries_and_no_trimming(self):
         for bad in ("a" * 11, "a" * 1025, " " * 12, ""):
             with self.assertRaises(auth.PasswordError):
+                auth.hash_password(bad, n=FAST)
+            with self.assertRaises(auth.PasswordError):
                 auth.set_password(self.dir, bad, n=FAST)
         self.assertFalse((self.dir / "password.json").exists())
-        auth.set_password(self.dir, "a" * 12, n=FAST)
-        auth.set_password(self.dir, "a" * 1024, n=FAST)
-        auth.set_password(self.dir, "  spaces kept  ", n=FAST)
-        record = json.loads((self.dir / "password.json").read_text())
-        self.assertTrue(auth.verify_password(record, "  spaces kept  "))
-        self.assertFalse(auth.verify_password(record, "spaces kept"))
+        for fine in ("a" * 12, "a" * 1024):
+            auth.hash_password(fine, n=FAST)
+        fields = auth.hash_password("  spaces kept  ", n=FAST)
+        self.assertTrue(auth.verify_password(fields, "  spaces kept  "))
+        self.assertFalse(auth.verify_password(fields, "spaces kept"))
 
-    def test_generation_goes_up_on_every_change(self):
+    def test_every_hash_has_its_own_salt(self):
+        first, second = auth.hash_password(GOOD, n=FAST), auth.hash_password(GOOD, n=FAST)
+        self.assertNotEqual(first["salt"], second["salt"])
+        self.assertNotEqual(first["hash"], second["hash"])
+
+    def test_001_generation_goes_up_on_every_change(self):
         self.assertEqual(auth.set_password(self.dir, GOOD, n=FAST), 1)
         self.assertEqual(auth.set_password(self.dir, GOOD + "!", n=FAST), 2)
 
@@ -84,90 +95,130 @@ class PasswordTests(TempDir):
         self.assertEqual(stat.S_IMODE(self.dir.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE((self.dir / "password.json").stat().st_mode), 0o600)
 
-    def test_password_file_notices_a_replacement_in_the_same_tick(self):
-        auth.set_password(self.dir, GOOD, n=FAST)
-        pf = auth.PasswordFile(self.dir)
-        first = pf.get()
-        self.assertEqual(first["generation"], 1)
-        old = (self.dir / "password.json").stat()
-        auth.set_password(self.dir, GOOD + "!", n=FAST)
-        os.utime(self.dir / "password.json", ns=(old.st_atime_ns, old.st_mtime_ns))
-        self.assertEqual(pf.get()["generation"], 2)
+    def test_no_more_than_two_hashes_run_at_once(self):
+        running, peak, guard = [0], [0], threading.Lock()
+        real = hashlib.scrypt
 
-    def test_password_file_is_none_until_set(self):
-        self.assertIsNone(auth.PasswordFile(self.dir).get())
+        def slow(*args, **kwargs):
+            with guard:
+                running[0] += 1
+                peak[0] = max(peak[0], running[0])
+            time.sleep(0.05)
+            with guard:
+                running[0] -= 1
+            return real(*args, **kwargs)
 
-    def test_a_damaged_file_counts_as_not_set(self):
-        self.dir.mkdir(parents=True)
-        (self.dir / "password.json").write_text("{nope")
-        self.assertIsNone(auth.PasswordFile(self.dir).get())
+        with mock.patch("hashlib.scrypt", slow):
+            threads = [threading.Thread(target=auth.hash_password, args=(GOOD, FAST)) for _ in range(6)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(peak[0], 2)
 
 
 class SessionTests(TempDir):
     def setUp(self):
         super().setUp()
         self.clock = Clock()
-        self.store = auth.SessionStore(self.dir, clock=self.clock)
+        self.accounts = Accounts(self.dir, n=FAST)
+        self.owner = self.accounts.set_password(None, GOOD)[0]
+        self.store = SessionStore(self.dir, clock=self.clock)
 
-    def test_token_is_stored_hashed_only(self):
-        token = self.store.create(1)
+    def new(self, account=None):
+        account = account or self.owner
+        return self.store.create(account["id"], account["generation"])
+
+    def test_token_is_stored_hashed_only_with_its_account(self):
+        token = self.new()
         raw = (self.dir / "sessions.json").read_text()
         self.assertNotIn(token, raw)
-        self.assertIn(hashlib.sha256(token.encode()).hexdigest(), json.loads(raw))
+        rows = json.loads(raw)
+        row = rows[hashlib.sha256(token.encode()).hexdigest()]
+        self.assertEqual((row["account"], row["generation"]), (self.owner["id"], 1))
         self.assertEqual(stat.S_IMODE((self.dir / "sessions.json").stat().st_mode), 0o600)
 
     def test_new_token_every_time(self):
-        self.assertNotEqual(self.store.create(1), self.store.create(1))
+        self.assertNotEqual(self.new(), self.new())
 
     def test_valid_then_ended(self):
-        token = self.store.create(1)
-        self.assertEqual(self.store.check(token, 1), (True, False))
+        token = self.new()
+        self.assertEqual(self.store.check(token, self.accounts), (self.owner["id"], False))
         self.store.end(token)
-        self.assertEqual(self.store.check(token, 1), (False, False))
+        self.assertEqual(self.store.check(token, self.accounts), (None, False))
 
     def test_unknown_and_empty_tokens(self):
-        self.assertEqual(self.store.check("nope", 1), (False, False))
-        self.assertEqual(self.store.check("", 1), (False, False))
-        self.assertEqual(self.store.check(None, 1), (False, False))
+        for token in ("nope", "", None):
+            self.assertEqual(self.store.check(token, self.accounts), (None, False))
 
-    def test_a_new_generation_invalidates_old_sessions(self):
-        token = self.store.create(1)
-        self.assertFalse(self.store.check(token, 2)[0])
+    def test_a_password_change_ends_only_that_persons_sessions(self):
+        member = self.accounts.add("sam", GOOD)
+        theirs, mine = self.new(member), self.new()
+        self.accounts.set_password("sam", GOOD + "!")
+        self.assertIsNone(self.store.check(theirs, self.accounts)[0])
+        self.assertEqual(self.store.check(mine, self.accounts)[0], self.owner["id"])
+
+    def test_disabling_ends_sessions_and_enabling_does_not_bring_them_back(self):
+        member = self.accounts.add("sam", GOOD)
+        token = self.new(member)
+        self.accounts.set_active("sam", False)
+        self.assertIsNone(self.store.check(token, self.accounts)[0])
+        self.accounts.set_active("sam", True)
+        self.assertIsNone(self.store.check(token, self.accounts)[0])
+
+    def test_a_removed_account_has_no_sessions(self):
+        member = self.accounts.add("sam", GOOD)
+        token = self.new(member)
+        self.accounts.remove("sam")
+        self.assertIsNone(self.store.check(token, self.accounts)[0])
+        self.assertNotIn(hashlib.sha256(token.encode()).hexdigest(), json.loads((self.dir / "sessions.json").read_text()))
+
+    def test_a_row_with_no_account_is_not_a_session(self):
+        token = self.new()
+        rows = json.loads((self.dir / "sessions.json").read_text())
+        for row in rows.values():
+            del row["account"]
+        (self.dir / "sessions.json").write_text(json.dumps(rows))
+        self.assertIsNone(self.store.check(token, self.accounts)[0])
 
     def test_expires_after_thirty_days(self):
-        token = self.store.create(1)
+        token = self.new()
         self.clock.advance(days=29, hours=23)
-        self.assertTrue(self.store.check(token, 1)[0])
+        self.assertTrue(self.store.check(token, self.accounts)[0])
         self.clock.advance(hours=2)
-        self.assertFalse(self.store.check(token, 1)[0])
+        self.assertFalse(self.store.check(token, self.accounts)[0])
 
     def test_refresh_is_wanted_once_a_day_and_pushes_expiry_out(self):
-        token = self.store.create(1)
+        token = self.new()
         self.clock.advance(hours=23)
-        self.assertEqual(self.store.check(token, 1), (True, False))
+        self.assertEqual(self.store.check(token, self.accounts), (self.owner["id"], False))
         self.clock.advance(hours=2)
-        self.assertEqual(self.store.check(token, 1), (True, True))
+        self.assertEqual(self.store.check(token, self.accounts), (self.owner["id"], True))
         self.store.refresh(token)
-        self.assertEqual(self.store.check(token, 1), (True, False))
+        self.assertEqual(self.store.check(token, self.accounts), (self.owner["id"], False))
         self.clock.advance(days=29)
-        self.assertTrue(self.store.check(token, 1)[0])
+        self.assertTrue(self.store.check(token, self.accounts)[0])
 
     def test_expired_rows_are_pruned_on_write(self):
-        old = self.store.create(1)
+        old = self.new()
         self.clock.advance(days=31)
-        self.store.create(1)
+        self.new()
         rows = json.loads((self.dir / "sessions.json").read_text())
         self.assertNotIn(hashlib.sha256(old.encode()).hexdigest(), rows)
         self.assertEqual(len(rows), 1)
 
     def test_a_row_deleted_from_the_file_ends_the_session(self):
-        token = self.store.create(1)
+        token = self.new()
         (self.dir / "sessions.json").write_text("{}")
-        self.assertFalse(self.store.check(token, 1)[0])
+        self.assertFalse(self.store.check(token, self.accounts)[0])
 
-    def test_a_second_store_sees_the_same_sessions(self):
-        token = self.store.create(1)
-        self.assertTrue(auth.SessionStore(self.dir, clock=self.clock).check(token, 1)[0])
+    def test_a_second_store_sees_the_same_sessions_and_both_can_write(self):
+        token = self.new()
+        other = SessionStore(self.dir, clock=self.clock)
+        self.assertTrue(other.check(token, self.accounts)[0])
+        second = other.create(self.owner["id"], 1)
+        self.assertTrue(self.store.check(second, self.accounts)[0])
+        self.assertTrue(self.store.check(token, self.accounts)[0])
 
 
 class LimiterTests(unittest.TestCase):
@@ -311,48 +362,6 @@ class ReturnPathTests(unittest.TestCase):
             self.assertEqual(auth.safe_return_path(bad), "/", repr(bad))
 
 
-class FeedSecretTests(TempDir):
-    def make(self):
-        return auth.FeedSecret(self.dir, auth.PasswordFile(self.dir))
-
-    def test_not_created_without_a_password(self):
-        feed = self.make()
-        self.assertIsNone(feed.get())
-        self.assertFalse(feed.matches("anything"))
-        self.assertFalse((self.dir / "feed.json").exists())
-
-    def test_created_once_a_password_exists_and_kept_across_password_changes(self):
-        auth.set_password(self.dir, GOOD, n=FAST)
-        feed = self.make()
-        secret = feed.get()
-        self.assertGreaterEqual(len(secret), 40)
-        self.assertEqual(stat.S_IMODE((self.dir / "feed.json").stat().st_mode), 0o600)
-        auth.set_password(self.dir, GOOD + "!", n=FAST)
-        self.assertEqual(self.make().get(), secret)
-
-    def test_matches_only_the_right_secret(self):
-        auth.set_password(self.dir, GOOD, n=FAST)
-        feed = self.make()
-        self.assertTrue(feed.matches(feed.get()))
-        self.assertFalse(feed.matches("wrong"))
-        self.assertFalse(feed.matches(""))
-        self.assertFalse(feed.matches(None))
-
-    def test_reset_makes_a_new_secret(self):
-        auth.set_password(self.dir, GOOD, n=FAST)
-        feed = self.make()
-        old = feed.get()
-        new = feed.reset()
-        self.assertNotEqual(old, new)
-        self.assertFalse(feed.matches(old))
-        self.assertTrue(feed.matches(new))
-        self.assertEqual(self.make().get(), new)
-
-    def test_reset_without_a_password_does_nothing(self):
-        self.assertIsNone(self.make().reset())
-        self.assertFalse((self.dir / "feed.json").exists())
-
-
 class DirectoryTests(unittest.TestCase):
     def test_env_override_and_xdg_and_home(self):
         with mock.patch.dict(os.environ, {"READCAST_AUTH_DIR": "/x/auth"}, clear=True):
@@ -368,51 +377,6 @@ class DirectoryTests(unittest.TestCase):
                 auth.auth_dir()
         with mock.patch.dict(os.environ, {"READCAST_TESTING": "1", "READCAST_AUTH_DIR": "/tmp/x"}, clear=True):
             self.assertEqual(auth.auth_dir(), Path("/tmp/x"))
-
-
-class AuthBundleTests(TempDir):
-    def test_one_object_holds_everything(self):
-        bundle = auth.Auth(self.dir)
-        self.assertFalse(bundle.is_set())
-        auth.set_password(self.dir, GOOD, n=FAST)
-        self.assertTrue(bundle.is_set())
-        self.assertEqual(bundle.generation(), 1)
-        self.assertTrue(bundle.check_password(GOOD))
-        self.assertFalse(bundle.check_password("wrong horse battery"))
-
-
-class CliTests(TempDir):
-    def run_cli(self, entries, tty=True):
-        stdin = mock.Mock()
-        stdin.isatty.return_value = tty
-        out, err = io.StringIO(), io.StringIO()
-        with mock.patch("sys.stdin", stdin), mock.patch("getpass.getpass", side_effect=entries), mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
-            code = auth.cli_set_password(self.dir, n=FAST)
-        return code, out.getvalue(), err.getvalue()
-
-    def test_sets_the_password_and_signs_everyone_out(self):
-        code, out, _ = self.run_cli([GOOD, GOOD])
-        self.assertEqual(code, 0)
-        self.assertIn("Password saved", out)
-        store = auth.SessionStore(self.dir)
-        token = store.create(1)
-        self.run_cli([GOOD + "!", GOOD + "!"])
-        self.assertFalse(store.check(token, auth.PasswordFile(self.dir).get()["generation"])[0])
-
-    def test_refuses_without_a_terminal(self):
-        code, _, err = self.run_cli([GOOD, GOOD], tty=False)
-        self.assertEqual(code, 1)
-        self.assertIn("terminal", err)
-        self.assertFalse((self.dir / "password.json").exists())
-
-    def test_refuses_mismatch_and_bad_lengths_and_changes_nothing(self):
-        self.run_cli([GOOD, GOOD])
-        before = (self.dir / "password.json").read_bytes()
-        for entries, word in (([GOOD + "a", GOOD + "b"], "match"), (["short", "short"], "12"), (["x" * 1025, "x" * 1025], "1,024")):
-            code, _, err = self.run_cli(entries)
-            self.assertEqual(code, 1)
-            self.assertIn(word, err)
-            self.assertEqual((self.dir / "password.json").read_bytes(), before)
 
 
 if __name__ == "__main__":

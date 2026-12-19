@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -131,3 +132,30 @@ def interrupt_stuck() -> list[str]:
             save_meta(path.name, meta)
             touched.append(path.name)
     return touched
+
+
+def folder_bytes(folder: Path) -> int:
+    """Every byte under a folder, caches included. Links are counted as links, never followed."""
+    total = 0
+    stack = [Path(folder)]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(Path(entry.path))
+                        else:
+                            total += entry.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return total
+
+
+def count_episodes(folder: Path) -> int:
+    try:
+        return sum(1 for path in Path(folder).iterdir() if ID_RE.match(path.name) and (path / "meta.json").is_file())
+    except OSError:
+        return 0

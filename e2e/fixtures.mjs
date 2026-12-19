@@ -38,7 +38,7 @@ export async function startServer({ password = PASSWORD } = {}) {
     PYTHONPATH: join(ROOT, "src"),
   };
   const setPassword = (value) =>
-    py("import sys; from pathlib import Path; from pdf_podcast import auth; auth.set_password(Path(sys.argv[1]), sys.argv[2], n=%d)".replace("%d", FAST), env, [env.READCAST_AUTH_DIR, value]);
+    py("import sys; from pathlib import Path; from pdf_podcast.accounts import Accounts; Accounts(Path(sys.argv[1]), n=%d).set_password(None, sys.argv[2])".replace("%d", FAST), env, [env.READCAST_AUTH_DIR, value]);
   if (password) setPassword(password);
   const port = await freePort();
   const child = spawn(PYTHON, ["-m", "pdf_podcast.server", "serve", "--port", String(port)], { env: { ...process.env, ...env }, stdio: "ignore" });

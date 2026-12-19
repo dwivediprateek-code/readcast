@@ -9,6 +9,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from pdf_podcast import cli_accounts
+from pdf_podcast.accounts import AccountsAuth
 from pdf_podcast.episode_create import MAX_PDF, EpisodeCreateMixin  # noqa: F401 (MAX_PDF re-exported)
 from pdf_podcast.episode_jobs import EpisodeJobsMixin
 from pdf_podcast.extract import extract_pdf
@@ -64,7 +66,7 @@ class Handler(EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseH
                 self._json(200, {"episodes": list_episodes()})
                 return
             if path == "/api/feed":
-                self._feed_link(self._auth().feed.get())
+                self._feed_link((self._auth().accounts.by_id(self._account) or {}).get("feed"))
                 return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "":
@@ -128,7 +130,7 @@ class Handler(EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseH
                 self._preview_voice()
                 return
             if path == "/api/feed/reset":
-                self._feed_link(self._auth().feed.reset())
+                self._feed_link(self._auth().accounts.reset_feed(self._account))
                 return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "/script":
@@ -265,6 +267,7 @@ def serve(host: str, port: int) -> None:
 
     threading.Thread(target=time_everything, daemon=True).start()
     httpd = ThreadingHTTPServer((host, port), Handler)
+    httpd.auth = AccountsAuth()
     print(f"Readcast is at http://{host}:{port}", flush=True)
     try:
         httpd.serve_forever()
@@ -280,12 +283,10 @@ def main() -> None:
     server.add_argument("--port", type=int, default=PORT)
     extract = sub.add_parser("extract", help="Print cleaned text stats for a PDF")
     extract.add_argument("pdf")
-    sub.add_parser("set-password", help="Set or change the sign-in password")
+    cli_accounts.register(sub)
     args = parser.parse_args()
-    if args.cmd == "set-password":
-        from pdf_podcast.auth import cli_set_password
-
-        raise SystemExit(cli_set_password())
+    if args.cmd in cli_accounts.COMMANDS:
+        raise SystemExit(cli_accounts.run(args))
     if args.cmd == "extract":
         result = extract_pdf(Path(args.pdf))
         print(f"{result['title']}  {result['word_count']} words  labels={','.join(result['labels'])}")

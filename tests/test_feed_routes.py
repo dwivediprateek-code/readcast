@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from pdf_podcast import auth, store
-from tests.auth_helpers import FAST, ServerCase
+from tests.auth_helpers import ServerCase
 
 
 class FeedTests(ServerCase, unittest.TestCase):
@@ -111,7 +111,7 @@ class FeedTests(ServerCase, unittest.TestCase):
         self.assertEqual(self.client.call("GET", "/api/feed")["path"], self.link)
 
     def test_a_password_change_keeps_the_feed_link(self):
-        auth.set_password(self.auth_dir, "another long password", n=FAST)
+        self.change_password("another long password")
         self.assertEqual(self.anon.get(self.link).status, 200)
         self.client.sign_in("another long password")
         self.assertEqual(self.client.call("GET", "/api/feed")["path"], self.link)
@@ -125,7 +125,7 @@ class FeedBeforeAPasswordTests(ServerCase, unittest.TestCase):
         self.addCleanup(self.stop_auth_server)
         for path in ("/podcast.xml", "/feed/x/podcast.xml", "/feed/x/episodes/y/audio"):
             self.assertEqual(self.client.get(path).status, 404)
-        self.assertFalse((self.auth_dir / "feed.json").exists())
+        self.assertFalse((self.auth_dir / "accounts.json").exists())
 
 
 if __name__ == "__main__":

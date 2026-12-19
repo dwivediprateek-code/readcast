@@ -12,10 +12,19 @@ from pathlib import Path
 os.environ["READCAST_TESTING"] = "1"  # the real ~/.config/readcast is off limits to tests
 
 from pdf_podcast import auth  # noqa: E402
+from pdf_podcast.accounts import Accounts  # noqa: E402
 from pdf_podcast.server import Handler  # noqa: E402
 
 PASSWORD = "correct horse battery"
 FAST = 2**4  # scrypt cost for tests only
+
+
+def seed_account(auth_dir, username="owner", password=PASSWORD, role="member"):
+    """Make an account straight in the accounts file, the way `readcast` would. The owner is always named `owner`."""
+    accounts = Accounts(auth_dir, n=FAST)
+    if role == "owner":
+        return accounts.set_password(None, password)[0]
+    return accounts.add(username, password)
 
 
 class QuietHandler(Handler):
@@ -100,7 +109,7 @@ class ServerCase:
         self._old_env = os.environ.get("READCAST_AUTH_DIR")
         os.environ["READCAST_AUTH_DIR"] = str(self.auth_dir)
         if self.set_password:
-            auth.set_password(self.auth_dir, PASSWORD, n=FAST)
+            seed_account(self.auth_dir, role="owner")
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.port = self.httpd.server_port
@@ -117,3 +126,7 @@ class ServerCase:
 
     def new_client(self, **kw):
         return Client(self.port, **kw)
+
+    def change_password(self, password, username=None):
+        """What `readcast set-password [username]` does, from outside the running server."""
+        return Accounts(self.auth_dir, n=FAST).set_password(username, password)

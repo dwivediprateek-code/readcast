@@ -13,7 +13,7 @@ from unittest import mock
 
 from pdf_podcast import auth, store
 from pdf_podcast.server import Handler
-from tests.auth_helpers import FAST, PASSWORD, ServerCase
+from tests.auth_helpers import PASSWORD, ServerCase
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "pdf_podcast"
 OPEN_NOTE = "Sign in required."
@@ -211,7 +211,7 @@ class ServerTests(ServerCase, unittest.TestCase):
         self.assertEqual(reply.status, 503)
         self.assertIn('data-state="unset"', reply.text())
         self.assertEqual(self.client.get("/api/episodes").status, 401)
-        self.assertFalse((self.auth_dir / "feed.json").exists())
+        self.assertFalse((self.auth_dir / "accounts.json").exists())
 
     def test_odd_sign_in_bodies_get_a_generic_refusal(self):
         big = self.client.form("/signin", {"password": "x" * 5000})
@@ -239,9 +239,9 @@ class ServerTests(ServerCase, unittest.TestCase):
         self.client.sign_in()
         self.assertEqual(self.client.get("/api/episodes").status, 200)
         with self.assertRaises(auth.PasswordError):
-            auth.set_password(self.auth_dir, "short", n=FAST)
+            self.change_password("short")
         self.assertEqual(self.client.get("/api/episodes").status, 200)
-        auth.set_password(self.auth_dir, "another long password", n=FAST)
+        self.change_password("another long password")
         self.assertEqual(self.client.get("/api/episodes").status, 401)
         self.assertEqual(self.client.form("/signin", {"password": PASSWORD}).status, 401)
         self.client.sign_in("another long password")
@@ -317,7 +317,7 @@ class ServerTests(ServerCase, unittest.TestCase):
         with mock.patch("pdf_podcast.jobs.write_script", slow_write):
             self.client.call("POST", f"/api/episodes/{view['id']}/script", {"job": "brief"})
             self.client.request("POST", "/signout")
-            auth.set_password(self.auth_dir, "another long password", n=FAST)
+            self.change_password("another long password")
             release.set()
             deadline = time.time() + 10
             while time.time() < deadline and store.load_meta(view["id"]).get("status") != "script_ready":

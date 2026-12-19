@@ -23,6 +23,11 @@ def project_root() -> Path:
     return Path.cwd()
 
 
+def account_root(account_id: str) -> Path:
+    """Where one account's episodes live. Never created here."""
+    return project_root() / "episodes" / f"acct-{account_id}"
+
+
 def episodes_dir() -> Path:
     path = project_root() / "episodes"
     path.mkdir(parents=True, exist_ok=True)

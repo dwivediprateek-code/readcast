@@ -171,7 +171,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
   | `jobs.py` (366) | `_run_section`, `_import_script`, `_complete_json_retry` | `src/pdf_podcast/jobs_more.py` |
 
   Run the full existing suite. (no AC; enables all)
-- [ ] 2. **Accounts store, sessions per account, and the account CLI.**
+- [x] 2. **Accounts store, sessions per account, and the account CLI.**
   - `accounts.py`:
     - `Accounts(directory)` with stat-key reload;
     - `locked()` (`fcntl.flock` on `.lock`) and `update(fn)` for read-modify-write;

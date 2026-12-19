@@ -58,7 +58,7 @@ class MediaMixin:
         """/feed/<secret>/...: answers without a session, and with 404 for anything that is not exactly right."""
         parts = path.split("/")  # "", "feed", secret, ...
         try:
-            if path == "/podcast.xml" or len(parts) < 4 or parts[1] != "feed" or not self._auth().feed.matches(parts[2]):
+            if path == "/podcast.xml" or len(parts) < 4 or parts[1] != "feed" or not self._auth().accounts.by_feed_secret(parts[2]):
                 raise LookupError
             tail = parts[3:]
             if tail == ["podcast.xml"]:
