@@ -962,7 +962,9 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("Host") or f"127.0.0.1:{PORT}"
         if not re.fullmatch(r"[A-Za-z0-9.:_-]+", host):
             host = f"127.0.0.1:{PORT}"
-        return "http://" + host
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        scheme = "https" if proto == "https" else "http"
+        return f"{scheme}://{host}"
 
     def _feed(self) -> None:
         from pdf_podcast.publish import rss_xml
