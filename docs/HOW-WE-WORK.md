@@ -1,0 +1,87 @@
+# How we work
+
+The owner's guide to building products with agents in T3 Code. The agents' rules are in [AGENTS.md](../AGENTS.md).
+
+## Start a product
+
+Open a thread in the **Sandbox** project (the master kit) and type `$next` with one line about your idea:
+
+> $next An app that helps parents plan school lunches from what's in the fridge
+
+The agent creates the project, adds this kit, and opens an interview thread there. Use a thread in Full access, because T3 Code only lets those create projects.
+
+## From idea to working product
+
+You can type `$next` at any point. It reads where the project is and opens the right thread on the right model.
+
+| Step | What you get | What you reply |
+|---|---|---|
+| 1. Brief | One page about the product, with 3–5 questions | `go`, or what to change |
+| 2. Spec | What version 1 does, and the choices that are hard to undo | `freeze` |
+| 3. Foundation | The tech, the build order, then a private preview link | `go` |
+| 4. Feature | What a person will be able to do, then how it will be built | `go` |
+| 5. Build | Nothing to do. A cheaper model builds it | `next` |
+| 6. Try it | A link that works on your phone and desktop, and up to five things to try | `merge`, or what's wrong |
+| 7. Repeat | The recommended next feature | `next` |
+
+Nobody else can make four of those decisions: freezing the spec, approving a feature, agreeing its plan, and merging.
+
+**Two things worth your time:** read the "You're locking in" list before you freeze, and try each feature yourself before you merge. Elsewhere, replying `go` is fine.
+
+## Other things you can type
+
+| Type | When |
+|---|---|
+| `$spec-feature add reminders` | You want something new or different |
+| `$sdd-bugfix` | A real bug, regression or flaky test (middle lane: repro test first, risky review) |
+| `$sdd-quickfix` | Typos, copy and tiny changes that don't alter behaviour |
+| `$sdd-polish` | Pre-launch whole-product visual and micro-interaction cohesion pass |
+| `$spec-review` | You want another model to look for gaps in a spec |
+| `$sdd-adr` | You want a decision recorded |
+
+## Phone and desktop
+
+Every feature says which devices it covers, normally both. It isn't finished until it has been used by touch at phone size and by keyboard and mouse at desktop size. The first feature must already work on both.
+
+The preview link uses Tailscale, so it opens only on your own signed-in devices. It works while this computer and the app are running. Tests use a simulated phone, so your own phone is still the real check.
+
+## Models
+
+[docs/sdd/models.md](sdd/models.md) sets which model plans, builds and reviews. Change it there and every skill follows. The reviewer always comes from a different model family from the planner and the builder.
+
+## Permissions
+
+New threads open with the same permissions as the thread you're in. Full access suits this workflow, because it keeps moving without asking you. These protect you when it does:
+
+- each feature is built in its own worktree and branch, away from the main version
+- a `feat/` branch fails its checks until the spec is frozen, the feature approved and the plan agreed
+- nothing is pushed online unless you ask
+- the agent stops for deletions, money, logins, personal data and anything outside the approved scope
+
+The last two are instructions, not locks. Use Supervised when a thread can reach live accounts or data you can't replace.
+
+## Threads
+
+Each phase gets a fresh thread, because long chats lose details. Every phase reads the written specs instead, so anything that matters belongs in a file.
+
+## Agents and where they read from
+
+| Agent | Rules | Skills |
+|---|---|---|
+| Claude Code | `CLAUDE.md` → `AGENTS.md` + `docs/sdd/*.md` | `.claude/skills/`, linked to `.agents/skills/` |
+| OpenCode | `AGENTS.md` + `docs/sdd/*.md` | `.agents/skills/` |
+| Antigravity | `AGENTS.md` + `docs/sdd/*.md` (explicit paths in skills) | `.agents/skills/` |
+
+Edit skills in `.agents/skills/` and rules in `docs/sdd/` only. To sync kit updates into an existing product repo, run `bash scripts/sdd-sync.sh ~/Code/<product>` from `~/Code/sandbox`. If a new skill doesn't show up under `$`, use **Restart agent session** in the command palette.
+
+## What the checks do and don't cover
+
+`bash scripts/check.sh` is the one command that the agents, the hooks and CI run, in three speeds:
+
+- `--fast` (~10s, pre-commit): spec gate, spec format, formatting, lint, types, boundaries, secrets, token and file size checks.
+- `--feature <tests>` (~30–60s, per task while building): `--fast` plus only the test files for the current task.
+- Full (end of build, validation and CI): everything, with 2 primary browsers locally and all 4 in parallel CI shards.
+- Formatting, design-system checks (tokens, contrast, visual snapshots), types, tests and security checks arrive with the foundation, because they depend on the tech. Until then `feat/` branches fail.
+- **Spec format.** Every check starts with `scripts/check-specs.mjs`: each criterion needs Given, When and Then, ids must be unique and real, and once `specs/capabilities/` exists every criterion of a finished feature must appear in a capability file. Those files say how each area of the product behaves today, so agents read one file instead of every old feature.
+- **Baselines.** An existing product adopts the token and file size checks with a baseline in `scripts/baselines/`. Old problems pass, new ones fail, and the numbers only go down. Raising one needs your yes.
+- The gate reads status lines in files. It stops accidents, not an agent that edits the status, so glance at spec changes when you review.

@@ -13,3 +13,12 @@ wheels/
 episodes/
 *.wav
 *.mp3
+
+# SDD / local tooling
+runs/
+test-results/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
