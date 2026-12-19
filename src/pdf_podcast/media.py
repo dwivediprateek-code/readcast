@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 from urllib.parse import unquote
@@ -26,6 +27,21 @@ STATIC_TYPES = {
 }
 # The name changes when the cover design does, so older artwork is redrawn.
 COVER = "cover-2.png"
+
+
+def static_version() -> str:
+    """A short fingerprint of the scripts and styles. Pages put it in their links, so when a file changes its address
+    changes, and a cache that keeps files for hours (Cloudflare does) can't pair a new page with an old script."""
+    digest = hashlib.sha1()
+    for path in sorted(STATIC.iterdir()):
+        if path.suffix in (".js", ".css"):
+            stat = path.stat()
+            digest.update(f"{path.name}:{stat.st_mtime_ns}:{stat.st_size};".encode())
+    return digest.hexdigest()[:10]
+
+
+def versioned(page: str) -> str:
+    return page.replace("{{V}}", static_version())
 
 
 class MediaMixin:
@@ -126,6 +142,8 @@ class MediaMixin:
             self._error(404, "Missing page.")
             return
         data = path.read_bytes()
+        if path.suffix == ".html":
+            data = versioned(data.decode("utf-8")).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))

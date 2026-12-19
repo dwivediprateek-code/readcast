@@ -209,3 +209,12 @@ After the spec is frozen, change notes go here too.
 - **Why:** Owner replied "go".
 - **Date:** 2026-12-19
 - **Affects:** `specs/features/001-user-login/plan.md`, ADR 0001
+
+## D-024 · Static files are versioned in the page · Cheap
+
+- **Question:** The spec says only `/static/` keeps long caching. Cloudflare rewrote our `no-cache` on scripts and styles to a 4-hour browser cache, so after the sign-in release the owner's browser paired the new page with the old `app.js` and the app never started. What now?
+- **Answer:** Both pages name every script and style with `?v=<fingerprint of the files>`, so a changed file has a new address. The server's own `no-cache` header stays.
+- **Decided by:** Builder default (bug fix, no behaviour change a person chooses)
+- **Why:** We can't control Cloudflare's cache settings from the app, and a new address needs no purge and no setting change.
+- **Date:** 2026-12-19
+- **Affects:** `src/pdf_podcast/media.py`, `static/index.html`, `static/signin.html`

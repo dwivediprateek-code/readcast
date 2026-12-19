@@ -7,9 +7,9 @@
   <title>Sign in · Readcast</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/tokens.css">
-  <link rel="stylesheet" href="/static/app.css">
-  <link rel="stylesheet" href="/static/signin.css">
+  <link rel="stylesheet" href="/static/tokens.css?v={{V}}">
+  <link rel="stylesheet" href="/static/app.css?v={{V}}">
+  <link rel="stylesheet" href="/static/signin.css?v={{V}}">
   <script>
     try {
       const mode = localStorage.getItem("readcast-theme") || localStorage.getItem("readout-theme");
@@ -33,6 +33,6 @@
     </form>
     <p class="note unset" id="unset" role="status" hidden>No password set. Run <code>readcast set-password</code> on the Readcast machine.</p>
   </main>
-  <script src="/static/signin.js"></script>
+  <script src="/static/signin.js?v={{V}}"></script>
 </body>
 </html>
