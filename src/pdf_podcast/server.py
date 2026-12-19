@@ -5,60 +5,42 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
 
+from pdf_podcast import cli_accounts
+from pdf_podcast.account_api import AccountApiMixin
+from pdf_podcast.accounts import AccountsAuth
+from pdf_podcast.episode_create import MAX_PDF, EpisodeCreateMixin  # noqa: F401 (MAX_PDF re-exported)
+from pdf_podcast.episode_jobs import EpisodeJobsMixin
 from pdf_podcast.extract import extract_pdf
+from pdf_podcast.gate import GateMixin
+from pdf_podcast.limits import LimitError
+from pdf_podcast.jobs import _audio_exists, _update, is_busy, spawn
+from pdf_podcast.media import COVER, PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, list_models
-from pdf_podcast.script import JOBS, cast_for, validate_script
+from pdf_podcast.script import validate_script
 from pdf_podcast.store import (
+    account_scope,
     backfill_duration,
     backfill_is_script,
     delete_episode,
-    ensure_sources,
     episode_dir,
+    episodes_dir,
     interrupt_stuck,
     list_episodes,
     list_script_versions,
-    load_cards,
     load_meta,
     load_script,
-    load_sources,
-    new_id,
     public_view,
-    restore_script,
-    save_extract,
-    save_meta,
     save_script,
-    save_sources,
-    source_from_extract,
 )
-from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, VOICES, get_voice, voice_label
-from pdf_podcast.gate import GateMixin
-from pdf_podcast.jobs import (
-    _BUSY,
-    _BUSY_LOCK,
-    _CANCEL,
-    _audio_exists,
-    _claim,
-    _clear_cancel,
-    _import_script,
-    _now,
-    _release,
-    _run_render,
-    _run_script,
-    _run_section,
-    _update,
-)
-from pdf_podcast.media import COVER, PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
+from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, VOICES, voice_label
 
 HOST = "127.0.0.1"
-MAX_PDF = 40_000_000
 
 
-class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
+class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseHTTPRequestHandler):
     server_version = "Readcast/0.1"
 
     def _read_body(self, limit: int) -> bytes:
@@ -87,8 +69,11 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
             if path == "/api/episodes":
                 self._json(200, {"episodes": list_episodes()})
                 return
+            if path == "/api/account":
+                self._account_info()
+                return
             if path == "/api/feed":
-                self._feed_link(self._auth().feed.get())
+                self._feed_link((self._auth().accounts.by_id(self._account) or {}).get("feed"))
                 return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "":
@@ -114,16 +99,30 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
                 return
             self._error(404, "Not found.")
         except ValueError as exc:
-            self._error(404, str(exc))
+            self._fail(404, exc)
         except Exception as exc:
-            self._error(500, str(exc))
+            self._fail(500, exc)
 
     def _route(self, method: str, path: str) -> None:
         handler = {"GET": self._get, "HEAD": self._get, "POST": self._post, "PUT": self._put, "DELETE": self._delete}.get(method)
         if handler is None:
             self._error(405, "Not allowed.")
             return
+        if not self._is_theirs(path):
+            self._error(404, "Not found.")
+            return
         handler(path)
+
+    def _is_theirs(self, path: str) -> bool:
+        """Any /api/episodes/<id>... request has to name an episode of the person asking. This runs before
+        anything is read or checked, so an episode that isn't theirs looks exactly like one that doesn't exist."""
+        episode_id, _rest = _split_episode(path)
+        if episode_id is None or path == "/api/episodes/link":
+            return True
+        try:
+            return (episode_dir(episode_id) / "meta.json").is_file()
+        except ValueError:
+            return False
 
     def do_GET(self) -> None:
         self._dispatch("GET")
@@ -151,8 +150,11 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
             if path == "/api/preview-voice":
                 self._preview_voice()
                 return
+            if path == "/api/account/password":
+                self._change_password()
+                return
             if path == "/api/feed/reset":
-                self._feed_link(self._auth().feed.reset())
+                self._feed_link(self._auth().accounts.reset_feed(self._account))
                 return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "/script":
@@ -177,12 +179,14 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
                 self._cancel(episode_id)
                 return
             self._error(404, "Not found.")
-        except ValueError as exc:
-            self._error(400, str(exc))
-        except json.JSONDecodeError:
+        except LimitError as exc:
+            self._error(429, str(exc))
+        except json.JSONDecodeError:  # a ValueError, so it has to come first
             self._error(400, "The request was not JSON.")
+        except ValueError as exc:
+            self._fail(400, exc)
         except Exception as exc:
-            self._error(500, str(exc))
+            self._fail(500, exc)
 
     def _put(self, path: str) -> None:
         try:
@@ -198,9 +202,7 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
                 return
             body = self._read_json()
             meta = load_meta(episode_id)
-            with _BUSY_LOCK:
-                busy = episode_id in _BUSY
-            if busy:
+            if is_busy(episode_id):
                 self._error(409, "This episode is working. Edit the script when it finishes.")
                 return
             script = validate_script(body, meta.get("mode") or "duo")
@@ -223,14 +225,14 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
                 message="Script saved. Record again to put the changes in the audio." if has_audio else "Script saved.",
             )
             self._json(200, public_view(episode_id))
-        except ValueError as exc:
-            self._error(400, str(exc))
-        except ProviderError as exc:
-            self._error(400, str(exc))
-        except json.JSONDecodeError:
+        except json.JSONDecodeError:  # a ValueError, so it has to come first
             self._error(400, "The request was not JSON.")
+        except ValueError as exc:
+            self._fail(400, exc)
+        except ProviderError as exc:
+            self._fail(400, exc)
         except Exception as exc:
-            self._error(500, str(exc))
+            self._fail(500, exc)
 
     def _delete(self, path: str) -> None:
         try:
@@ -238,16 +240,15 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
             if not episode_id or rest != "":
                 self._error(404, "Not found.")
                 return
-            with _BUSY_LOCK:
-                if episode_id in _BUSY:
-                    self._error(409, "Stop this episode before deleting it.")
-                    return
+            if is_busy(episode_id):
+                self._error(409, "Stop this episode before deleting it.")
+                return
             delete_episode(episode_id)
             self._json(200, {"deleted": episode_id})
         except ValueError as exc:
-            self._error(404, str(exc))
+            self._fail(404, exc)
         except Exception as exc:
-            self._error(500, str(exc))
+            self._fail(500, exc)
 
     def _feed_link(self, secret: str | None) -> None:
         if not secret:
@@ -255,358 +256,19 @@ class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
             return
         self._json(200, {"path": f"/feed/{secret}/podcast.xml"})
 
-    def _new_episode(self, extract: dict, filename: str) -> None:
-        episode_id = new_id()
-        episode_dir(episode_id).mkdir(parents=True, exist_ok=True)
-        save_extract(episode_id, extract)
-        save_sources(episode_id, [source_from_extract(extract, filename)])
-        save_meta(
-            episode_id,
-            {
-                "id": episode_id,
-                "filename": filename,
-                "created": _now(),
-                "title": extract.get("title") or filename or "Untitled",
-                "status": "ready",
-                "message": "Text extracted.",
-                "error": "",
-                "model": DEFAULT_MODEL,
-                "mode": "solo",
-                "minutes": 14,
-                "host_voice": DEFAULT_HOST,
-                "guest_voice": DEFAULT_GUEST,
-                "speed": 1.0,
-                "music": False,
-            },
-        )
-        self._adopt(episode_id)
-        self._json(201, public_view(episode_id))
 
-    def _adopt(self, episode_id: str) -> None:
-        """A new episode that arrives as a finished script skips the writing."""
-        source = load_sources(episode_id)[0]
-        if source.get("is_script"):
-            _import_script(episode_id, source)
 
-    def _create(self) -> None:
-        from pdf_podcast.ingest import ingest_upload, text_document
 
-        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        if content_type == "application/json":
-            body = self._read_json()
-            text = str(body.get("text") or "").strip()
-            if not text:
-                raise ValueError("Paste some text.")
-            title = str(body.get("title") or "Pasted text").strip()[:160] or "Pasted text"
-            self._new_episode(text_document(title, text, "pasted.txt"), "pasted.txt")
-            return
-        query = parse_qs(urlparse(self.path).query)
-        filename = os.path.basename(unquote((query.get("name") or ["document.pdf"])[0])) or "document.pdf"
-        data = self._read_body(MAX_PDF)
-        episode_id = new_id()
-        folder = episode_dir(episode_id)
-        folder.mkdir(parents=True, exist_ok=True)
-        pdf_path = folder / "source.pdf" if filename.lower().endswith(".pdf") or data.startswith(b"%PDF") else None
-        try:
-            extract = ingest_upload(filename, data, pdf_path)
-        except Exception:
-            if not (folder / "meta.json").exists():
-                import shutil
-                shutil.rmtree(folder, ignore_errors=True)
-            raise
-        save_extract(episode_id, extract)
-        save_sources(episode_id, [source_from_extract(extract, filename)])
-        save_meta(
-            episode_id,
-            {
-                "id": episode_id,
-                "filename": filename,
-                "created": _now(),
-                "title": extract.get("title") or filename,
-                "status": "ready",
-                "message": "Text extracted.",
-                "error": "",
-                "model": DEFAULT_MODEL,
-                "mode": "solo",
-                "minutes": 14,
-                "host_voice": DEFAULT_HOST,
-                "guest_voice": DEFAULT_GUEST,
-                "speed": 1.0,
-                "music": False,
-            },
-        )
-        self._adopt(episode_id)
-        self._json(201, public_view(episode_id))
 
-    def _create_link(self) -> None:
-        from pdf_podcast.ingest import fetch_source
 
-        body = self._read_json()
-        extract = fetch_source(str(body.get("url") or ""))
-        episode_id = new_id()
-        episode_dir(episode_id).mkdir(parents=True, exist_ok=True)
-        save_extract(episode_id, extract)
-        source = extract.get("source") or ""
-        save_sources(episode_id, [source_from_extract(extract, source)])
-        save_meta(
-            episode_id,
-            {
-                "id": episode_id,
-                "filename": source,
-                "created": _now(),
-                "title": extract.get("title") or source or "Link",
-                "status": "ready",
-                "message": "Text extracted.",
-                "error": "",
-                "model": DEFAULT_MODEL,
-                "mode": "solo",
-                "minutes": 14,
-                "host_voice": DEFAULT_HOST,
-                "guest_voice": DEFAULT_GUEST,
-                "speed": 1.0,
-            },
-        )
-        self._json(201, public_view(episode_id))
 
-    def _add_source(self, episode_id: str) -> None:
-        load_meta(episode_id)
-        sources = ensure_sources(episode_id)
-        if len(sources) >= 8:
-            raise ValueError("Leave some sources out. Eight is the limit for one episode.")
-        content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        if content_type == "application/json":
-            from pdf_podcast.ingest import fetch_source, text_document
 
-            body = self._read_json()
-            pasted = str(body.get("text") or "").strip()
-            if pasted:
-                title = str(body.get("title") or "Pasted text").strip()[:160] or "Pasted text"
-                extract = text_document(title, pasted, "pasted.txt")
-                source = source_from_extract(extract, "pasted.txt")
-            else:
-                extract = fetch_source(str(body.get("url") or ""))
-                source = source_from_extract(extract, extract.get("source") or "")
-        else:
-            from pdf_podcast.ingest import ingest_upload
 
-            query = parse_qs(urlparse(self.path).query)
-            filename = os.path.basename(unquote((query.get("name") or ["upload"])[0])) or "upload"
-            data = self._read_body(MAX_PDF)
-            pdf_path = None
-            if filename.lower().endswith(".pdf") or data.startswith(b"%PDF"):
-                pdf_path = episode_dir(episode_id) / f"{new_id()[:12]}.pdf"
-            extract = ingest_upload(filename, data, pdf_path)
-            source = source_from_extract(extract, filename)
-        sources.append(source)
-        save_sources(episode_id, sources)
-        _update(episode_id, message="Source added. Write the script again to include it.")
-        self._json(200, public_view(episode_id))
 
-    def _update_sources(self, episode_id: str) -> None:
-        body = self._read_json()
-        if "focus" in body:
-            _update(episode_id, focus=str(body.get("focus") or "")[:500])
-        source_id = str(body.get("source_id") or "")
-        if source_id:
-            sources = ensure_sources(episode_id)
-            match = next((source for source in sources if source.get("id") == source_id), None)
-            if match is None:
-                raise ValueError("Unknown source.")
-            match["included"] = bool(body.get("included"))
-            if not any(source.get("included", True) for source in sources):
-                raise ValueError("Leave at least one source in this recording.")
-            save_sources(episode_id, sources)
-        self._json(200, public_view(episode_id))
 
-    def _start_script(self, episode_id: str) -> None:
-        body = self._read_json()
-        model = str(body.get("model") or DEFAULT_MODEL)
-        job = str(body.get("job") or "deep")
-        if job not in JOBS:
-            raise ValueError("Choose brief, deep dive, discussion, or debate.")
-        minutes = int(body.get("minutes") or (3 if job == "brief" else 14))
-        focus = str(body.get("focus") or "")[:500]
-        record = body.get("record")
-        if isinstance(record, dict):
-            record = {
-                "host_voice": get_voice(str(record.get("host_voice") or DEFAULT_HOST))["id"],
-                "guest_voice": get_voice(str(record.get("guest_voice") or DEFAULT_GUEST))["id"],
-                "speed": float(record.get("speed") or 1.0),
-                "music": bool(record.get("music")),
-            }
-        else:
-            record = None
-        load_meta(episode_id)
-        mode = cast_for(job, load_sources(episode_id))
-        if not _claim(episode_id):
-            self._error(409, "This episode is already working.")
-            return
-        _clear_cancel(episode_id)
-        try:
-            _update(
-                episode_id,
-                status="scripting",
-                message="Reading each source.",
-                error="",
-                model=model,
-                mode=mode,
-                job=job,
-                focus=focus,
-                minutes=minutes,
-            )
-            threading.Thread(
-                target=_run_script,
-                args=(episode_id, model, job, minutes, focus, record),
-                daemon=True,
-            ).start()
-        except Exception:
-            _release(episode_id)
-            raise
-        self._json(202, public_view(episode_id))
 
-    def _start_render(self, episode_id: str) -> None:
-        body = self._read_json()
-        host_voice = str(body.get("host_voice") or DEFAULT_HOST)
-        guest_voice = str(body.get("guest_voice") or DEFAULT_GUEST)
-        speed = float(body.get("speed") or 1.0)
-        music = bool(body.get("music"))
-        if load_script(episode_id) is None:
-            raise ValueError("Write a script before rendering audio.")
-        if not _claim(episode_id):
-            self._error(409, "This episode is already working.")
-            return
-        _clear_cancel(episode_id)
-        try:
-            _update(
-                episode_id,
-                status="rendering",
-                message="Starting Kokoro.",
-                error="",
-                host_voice=host_voice,
-                guest_voice=guest_voice,
-                speed=speed,
-                music=music,
-                progress={},
-            )
-            threading.Thread(
-                target=_run_render,
-                args=(episode_id, host_voice, guest_voice, speed, music),
-                daemon=True,
-            ).start()
-        except Exception:
-            _release(episode_id)
-            raise
-        self._json(202, public_view(episode_id))
 
-    def _start_import(self, episode_id: str) -> None:
-        source_id = str(self._read_json().get("source_id") or "")
-        load_meta(episode_id)
-        source = next((item for item in ensure_sources(episode_id) if item.get("id") == source_id), None)
-        if source is None:
-            raise ValueError("Unknown source.")
-        if not _claim(episode_id):
-            self._error(409, "This episode is already working.")
-            return
-        try:
-            _import_script(episode_id, source)
-        finally:
-            _release(episode_id)
-        self._json(200, public_view(episode_id))
 
-    def _start_section(self, episode_id: str) -> None:
-        section = str(self._read_json().get("section") or "").strip()[:80]
-        if not section:
-            raise ValueError("Name the section to rewrite.")
-        if load_script(episode_id) is None:
-            raise ValueError("Write a script before rewriting a section.")
-        if not load_cards(episode_id):
-            raise ValueError("The notes are missing. Write the script again first.")
-        if not _claim(episode_id):
-            self._error(409, "This episode is already working.")
-            return
-        _clear_cancel(episode_id)
-        try:
-            _update(episode_id, status="scripting", message=f"Rewriting {section}.", error="")
-            threading.Thread(
-                target=_run_section,
-                args=(episode_id, section),
-                daemon=True,
-            ).start()
-        except Exception:
-            _release(episode_id)
-            raise
-        self._json(202, public_view(episode_id))
-
-    def _restore_version(self, episode_id: str, raw_n: str) -> None:
-        try:
-            n = int(raw_n)
-        except ValueError:
-            raise ValueError("That version is not here.") from None
-        if n < 1:
-            raise ValueError("That version is not here.")
-        script = restore_script(episode_id, n)
-        has_audio = _audio_exists(episode_id)
-        _update(
-            episode_id,
-            title=script.get("title") or load_meta(episode_id).get("title") or "",
-            status="done" if has_audio else "script_ready",
-            error="",
-            message=f"Version {n} restored. Record again to put it in the audio." if has_audio else f"Version {n} restored.",
-        )
-        self._json(200, public_view(episode_id))
-
-    def _preview_voice(self) -> None:
-        body = self._read_json()
-        voice_id = str(body.get("voice") or DEFAULT_HOST)
-        speed = float(body.get("speed") or 1.0)
-        voice = get_voice(voice_id)
-        from pdf_podcast.speak import SAMPLE_RATE, synthesize
-
-        text = f"This is {voice['name']}. I can read your sources aloud, from a quick brief to a long conversation."
-        audio = synthesize(text, voice_id, speed)
-        import io
-
-        import soundfile as sf
-
-        buf = io.BytesIO()
-        sf.write(buf, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
-        data = buf.getvalue()
-        self.send_response(200)
-        self.send_header("Content-Type", "audio/wav")
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "private")
-        self.end_headers()
-        self.wfile.write(data)
-
-    def _cancel(self, episode_id: str) -> None:
-        load_meta(episode_id)
-        with _BUSY_LOCK:
-            if episode_id not in _BUSY:
-                self._error(409, "Nothing is running for this episode.")
-                return
-            _CANCEL.add(episode_id)
-        _update(episode_id, message="Stopping after the current step.")
-        self._json(200, public_view(episode_id))
-
-    def _rename(self, episode_id: str) -> None:
-        body = self._read_json()
-        if "music" in body:
-            _update(episode_id, music=bool(body.get("music")))
-        title = str(body.get("title") or "").strip()[:160]
-        if not title:
-            if "music" in body:
-                self._json(200, public_view(episode_id))
-                return
-            raise ValueError("A title is needed.")
-        _update(episode_id, title=title)
-        cover = episode_dir(episode_id) / COVER
-        if cover.exists():
-            cover.unlink()
-        script = load_script(episode_id)
-        if script:
-            script["title"] = title
-            save_script(episode_id, script)
-        self._json(200, public_view(episode_id))
 
 
 def _ensure_espeak_path() -> None:
@@ -615,19 +277,40 @@ def _ensure_espeak_path() -> None:
         os.environ["PATH"] = str(local_bin) + os.pathsep + os.environ.get("PATH", "")
 
 
-def serve(host: str, port: int) -> None:
-    _ensure_espeak_path()
-    stuck = interrupt_stuck()
-    if stuck:
-        print(f"Recovered {len(stuck)} episode(s) interrupted by an earlier restart.", flush=True)
-    backfill_is_script()
-    filled = backfill_duration()
-    if filled:
-        print(f"Filled duration for {len(filled)} episode(s).", flush=True)
+def _start_up_passes(accounts) -> None:
+    """Tidy each account's episodes after a restart, one account at a time and only inside its own folder."""
     from pdf_podcast.timing import time_everything
 
-    threading.Thread(target=time_everything, daemon=True).start()
+    for account in accounts.all():
+        with account_scope(account["id"]):
+            if not episodes_dir().is_dir():
+                continue
+            name = account["username"]
+            stuck = interrupt_stuck()
+            if stuck:
+                print(f"Recovered {len(stuck)} episode(s) of {name} interrupted by an earlier restart.", flush=True)
+            backfill_is_script()
+            filled = backfill_duration()
+            if filled:
+                print(f"Filled duration for {len(filled)} episode(s) of {name}.", flush=True)
+            spawn(time_everything)
+
+
+def serve(host: str, port: int) -> None:
+    from pdf_podcast.authfiles import auth_dir, hold_server_lock
+    from pdf_podcast.migrate import MigrationError, run as migrate
+
+    lock = hold_server_lock(auth_dir())  # held for as long as this process lives; `migrate --undo` needs Readcast stopped
+    if lock is None:
+        raise SystemExit("Readcast is already running.")
+    try:
+        migrate()
+    except MigrationError as exc:
+        raise SystemExit(str(exc)) from exc
+    _ensure_espeak_path()
     httpd = ThreadingHTTPServer((host, port), Handler)
+    httpd.auth = AccountsAuth()
+    _start_up_passes(httpd.auth.accounts)
     print(f"Readcast is at http://{host}:{port}", flush=True)
     try:
         httpd.serve_forever()
@@ -643,12 +326,10 @@ def main() -> None:
     server.add_argument("--port", type=int, default=PORT)
     extract = sub.add_parser("extract", help="Print cleaned text stats for a PDF")
     extract.add_argument("pdf")
-    sub.add_parser("set-password", help="Set or change the sign-in password")
+    cli_accounts.register(sub)
     args = parser.parse_args()
-    if args.cmd == "set-password":
-        from pdf_podcast.auth import cli_set_password
-
-        raise SystemExit(cli_set_password())
+    if args.cmd in cli_accounts.COMMANDS:
+        raise SystemExit(cli_accounts.run(args))
     if args.cmd == "extract":
         result = extract_pdf(Path(args.pdf))
         print(f"{result['title']}  {result['word_count']} words  labels={','.join(result['labels'])}")

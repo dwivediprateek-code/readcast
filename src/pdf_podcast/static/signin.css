@@ -4,7 +4,7 @@
 .signin .mark { font-size: var(--text-title); justify-self: start; }
 .signin form { display: grid; gap: 4px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-card); padding: 24px; }
 .signin .pw { display: flex; align-items: center; gap: 8px; }
-.signin input[type=password], .signin input[type=text]:not(.sr) { flex: 1; min-width: 0; font-size: var(--text-body); min-height: 44px; }
+.signin input[type=password], .signin input[type=text] { flex: 1; min-width: 0; font-size: var(--text-body); min-height: 44px; }
 .signin .pw .quiet { min-width: 64px; min-height: 44px; justify-content: center; }
 .signin .note { min-height: 3em; padding: 8px 0 12px; font-size: var(--text-small); color: var(--soft); }
 .signin .note.err { color: var(--ink); font-weight: 600; }
@@ -12,5 +12,4 @@
 .signin .note.unset { min-height: 0; padding: 0; font-size: var(--text-body); color: var(--ink); }
 .signin code { font-family: ui-monospace, monospace; font-size: var(--text-small); background: var(--sunk); padding: 1px 6px; border-radius: var(--radius-chip); }
 .signin [aria-busy=true] { opacity: .7; }
-/* The username field exists for password managers only; it must not take space or cause a scroll. */
-.signin input.sr { position: absolute; left: 0; top: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; }
+.signin .lab:not(:first-of-type) { margin-top: 12px; }

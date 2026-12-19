@@ -18,27 +18,29 @@ import threading
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlparse
 
-from pdf_podcast import auth
+from pdf_podcast import auth, limits
+from pdf_podcast.accounts import AccountsAuth
 from pdf_podcast.media import STATIC, versioned
+from pdf_podcast.store import account_scope
 
 SIGNIN_BODY_LIMIT = 4096
 FEED_IN_LOG = re.compile(r"/feed/[^\s?]+")  # everything after /feed/, however many slashes
 _AUTH_LOCK = threading.Lock()
-_HASHING = threading.BoundedSemaphore(2)  # scrypt uses real memory; never run more than two at once
 
 
 class GateMixin:
     """Mixed into the request handler, which supplies _route() and the media responders."""
 
     _cookie_header: str | None = None
+    _account: str | None = None  # who this request is, set by the gate
 
     # ----- plumbing -----
 
-    def _auth(self) -> auth.Auth:
+    def _auth(self) -> AccountsAuth:
         server = self.server
         with _AUTH_LOCK:
             if getattr(server, "auth", None) is None:
-                server.auth = auth.Auth()
+                server.auth = AccountsAuth()
             return server.auth
 
     def _peer(self) -> str:
@@ -98,6 +100,7 @@ class GateMixin:
 
     def _dispatch(self, method: str) -> None:
         self._cookie_header = None
+        self._account = None
         path = urlparse(self.path).path
         reading = method in ("GET", "HEAD")
         try:
@@ -113,14 +116,15 @@ class GateMixin:
                 self._sign_in()
             elif not self._signed_in():
                 if reading and path in ("/", "/index.html"):
-                    state = "ready" if self._auth().is_set() else "unset"
+                    state = "ready" if self._auth().accounts.has_accounts() else "unset"
                     self._signin_page(200, state, self._return_target())
                 else:
                     self._error(401, "Sign in required.")
             elif method == "POST" and path == "/signout":
                 self._sign_out()
             else:
-                self._route(method, path)
+                with account_scope(self._account, member=limits.is_member(self._auth().accounts.by_id(self._account))):
+                    self._route(method, path)
         except (BrokenPipeError, ConnectionResetError):
             raise
         except Exception:
@@ -138,15 +142,17 @@ class GateMixin:
         return f"{auth.COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}{secure}"
 
     def _signed_in(self) -> bool:
+        """True when the cookie belongs to an active account; `self._account` then says whose."""
         token = self._cookie_token()
         if not token:
             return False
         a = self._auth()
-        valid, refresh = a.sessions.check(token, a.generation())
-        if valid and refresh:
+        account_id, refresh = a.sessions.check(token, a.accounts)
+        if account_id and refresh:
             a.sessions.refresh(token)
             self._cookie_header = self._cookie(token, auth.SESSION_DAYS * 86400)
-        return valid
+        self._account = account_id
+        return account_id is not None
 
     # ----- sign-in page -----
 
@@ -155,9 +161,9 @@ class GateMixin:
         target = "/" + ("?" + parsed.query if parsed.query else "")
         return auth.safe_return_path(target)
 
-    def _signin_page(self, code: int, state: str, next_path: str, retry_after: int | None = None) -> None:
+    def _signin_page(self, code: int, state: str, next_path: str, retry_after: int | None = None, username: str = "") -> None:
         page = (STATIC / "signin.html").read_text(encoding="utf-8")
-        page = versioned(page).replace("{{STATE}}", html.escape(state, quote=True)).replace("{{NEXT}}", html.escape(next_path, quote=True))
+        page = versioned(page).replace("{{STATE}}", html.escape(state, quote=True)).replace("{{NEXT}}", html.escape(next_path, quote=True)).replace("{{USERNAME}}", html.escape(username, quote=True))
         body = page.encode()
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -180,28 +186,31 @@ class GateMixin:
         raw = self.rfile.read(int(length_text)) if int(length_text) else b""
         form = parse_qs(raw.decode("utf-8", errors="replace"), keep_blank_values=True)
         password = (form.get("password") or [""])[0]
+        username = (form.get("username") or [""])[0]
         next_path = auth.safe_return_path((form.get("next") or ["/"])[0])
         a = self._auth()
-        if not a.is_set():
+        if not a.accounts.has_accounts():
             self._signin_page(503, "unset", next_path)
             return
         address = auth.client_address(self._peer(), self._local(), self.headers)
         wait = a.limiter.blocked_for(address)
         if wait:
-            self._signin_page(429, f"locked:{-(-wait // 60)}", next_path, retry_after=wait)
+            self._signin_page(429, f"locked:{-(-wait // 60)}", next_path, retry_after=wait, username=username)
             return
-        if not password.strip():
-            self._signin_page(401, "wrong", next_path)
+        if not password.strip() or not username.strip():
+            self._signin_page(401, "wrong", next_path, username=username)
             return
         # The try is counted before it is checked, so a burst of parallel guesses can't all slip past the limit.
-        a.limiter.miss(address)
-        with _HASHING:
-            ok = a.check_password(password)
-        if not ok:
-            self._signin_page(401, "wrong", next_path)
+        wait = a.limiter.attempt(address)
+        if wait:
+            self._signin_page(429, f"locked:{-(-wait // 60)}", next_path, retry_after=wait, username=username)
+            return
+        account = a.accounts.verify(username, password)
+        if account is None:
+            self._signin_page(401, "wrong", next_path, username=username)
             return
         a.limiter.success(address)
-        token = a.sessions.create(a.generation())
+        token = a.sessions.create(account["id"], account["generation"])
         self._cookie_header = self._cookie(token, auth.SESSION_DAYS * 86400)
         self._redirect(next_path)
 

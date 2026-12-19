@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="readcast-account" content="{{ACCOUNT_KEY}}" data-role="{{ACCOUNT_ROLE}}">
   <title>Readcast</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
@@ -22,9 +23,17 @@
     <div class="top-end">
       <div class="menu">
         <button class="quiet" id="account" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">Account</button>
-        <div class="menu-list" id="account-menu" role="menu" aria-label="Account" hidden>
-          <button type="button" role="menuitem" id="menu-feed">Podcast feed</button>
-          <button type="button" role="menuitem" id="menu-out">Sign out</button>
+        <div class="menu-list" id="account-menu" hidden>
+          <div class="menu-who">
+            <p>Signed in as <strong id="who-name"></strong></p>
+            <p class="soft small" id="who-usage" hidden></p>
+            <p class="soft small" id="who-note" hidden>Your episodes are private from other Readcast users. The person who runs this machine can read its files.</p>
+          </div>
+          <div role="menu" aria-label="Account">
+            <button type="button" role="menuitem" id="menu-feed">Podcast feed</button>
+            <button type="button" role="menuitem" id="menu-pass">Change password</button>
+            <button type="button" role="menuitem" id="menu-out">Sign out</button>
+          </div>
         </div>
       </div>
       <button class="quiet" id="theme" type="button"></button>
@@ -47,11 +56,25 @@
       <p class="status" id="feed-status" role="status"></p>
     </div>
   </dialog>
+  <dialog id="password" class="feed" aria-labelledby="password-title">
+    <form class="body" id="password-form" autocomplete="on" novalidate>
+      <header><h2 id="password-title">Change password</h2><button class="quiet" id="password-close" type="button">Close</button></header>
+      <input class="sr" type="text" id="password-user" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+      <div><label class="lab" for="password-current">Current password</label><input id="password-current" name="current" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+      <div><label class="lab" for="password-new">New password</label><input id="password-new" name="new" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-hint password-status"></div>
+      <div><label class="lab" for="password-again">New password again</label><input id="password-again" name="again" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-hint password-status"></div>
+      <p class="soft small" id="password-hint">12 to 1,024 characters. Your other devices will be signed out.</p>
+      <div class="row"><button class="quiet" id="password-reveal" type="button" aria-controls="password-current password-new password-again" aria-pressed="false">Show passwords</button></div>
+      <p class="status" id="password-status" role="status"></p>
+      <div class="row"><button class="btn main" id="password-go" type="submit">Change password</button></div>
+    </form>
+  </dialog>
   <input id="file" type="file" multiple hidden accept="application/pdf,.pdf,.txt,.md,.markdown,.epub,.docx,.json,text/plain">
   <audio id="player" preload="metadata"></audio>
   <div id="dropzone" hidden><p></p></div>
   <script src="/static/core.js?v={{V}}"></script>
   <script src="/static/account.js?v={{V}}"></script>
+  <script src="/static/password.js?v={{V}}"></script>
   <script src="/static/app.js?v={{V}}"></script>
 </body>
 </html>

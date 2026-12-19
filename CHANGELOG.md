@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 002 Accounts for a few people
+
+- **Member accounts and private libraries**: The owner can create, disable, remove, and set usage limits for member accounts from the machine (`readcast add-user`, `list-users`, `disable-user`, `enable-user`, `remove-user`, `set-limits`). Each person signs in with a username and password, sees only their own episodes, jobs, and private podcast feed, and gets clean error messages without raw tool or system details.
+- **Usage limits for members**: Members have configurable daily limits on AI scripts (default 5) and section rewrites (default 20), one heavy job at a time, and a 2 GB storage cap, shown in the **Account** menu. The owner has no limits.
+- **In-app password changes and shared-device cleanup**: Anyone signed in can change their own password from **Account → Change password** (signing out their other devices), and signing out clears only that person's saved playback positions and held drafts on shared browsers.
+- **Automatic upgrade**: Existing single-owner episodes, password, sessions, and feed link move to the `owner` account automatically on first start, with `readcast migrate --undo` available to roll back.
+
 ### 001 Owner sign-in and private feed
 
 - **Owner sign-in**: Readcast now asks for your password before showing episodes, scripts, or settings on any address (public hostname, Tailscale, LAN, or localhost). Sessions stay signed in for 30 days from your last visit, and repeated wrong guesses are temporarily rate-limited.

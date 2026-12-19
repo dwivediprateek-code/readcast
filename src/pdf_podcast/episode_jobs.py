@@ -1,0 +1,236 @@
+"""Starting, stopping and editing an episode's work: scripts, recordings, sections, versions, titles."""
+
+from __future__ import annotations
+
+from pdf_podcast import limits
+from pdf_podcast.jobs import (
+    _audio_exists,
+    _import_script,
+    _run_render,
+    _run_script,
+    _run_section,
+    _update,
+    cancel,
+    claim,
+    clear_cancel,
+    release,
+    spawn,
+)
+from pdf_podcast.media import COVER
+from pdf_podcast.providers import DEFAULT_MODEL
+from pdf_podcast.script import JOBS, cast_for
+from pdf_podcast.store import (
+    ensure_sources,
+    episode_dir,
+    load_cards,
+    load_meta,
+    load_script,
+    load_sources,
+    public_view,
+    restore_script,
+    save_script,
+)
+from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, get_voice
+
+
+class EpisodeJobsMixin:
+    """Handler methods that start, stop and edit an episode's work."""
+
+    def _start_script(self, episode_id: str) -> None:
+        body = self._read_json()
+        model = str(body.get("model") or DEFAULT_MODEL)
+        job = str(body.get("job") or "deep")
+        if job not in JOBS:
+            raise ValueError("Choose brief, deep dive, discussion, or debate.")
+        minutes = int(body.get("minutes") or (3 if job == "brief" else 14))
+        focus = str(body.get("focus") or "")[:500]
+        record = body.get("record")
+        if isinstance(record, dict):
+            record = {
+                "host_voice": get_voice(str(record.get("host_voice") or DEFAULT_HOST))["id"],
+                "guest_voice": get_voice(str(record.get("guest_voice") or DEFAULT_GUEST))["id"],
+                "speed": float(record.get("speed") or 1.0),
+                "music": bool(record.get("music")),
+            }
+        else:
+            record = None
+        load_meta(episode_id)
+        mode = cast_for(job, load_sources(episode_id))
+        who = self._who()
+        if record is not None:
+            limits.check_storage(who)  # before anything starts, so no AI script is used up
+        if not claim(episode_id):
+            self._error(409, "This episode is already working.")
+            return
+        clear_cancel(episode_id)
+        held = False
+        try:
+            limits.acquire_heavy(who)
+            held = True
+            limits.take(who, "scripts")
+            _update(
+                episode_id,
+                status="scripting",
+                message="Reading each source.",
+                error="",
+                model=model,
+                mode=mode,
+                job=job,
+                focus=focus,
+                minutes=minutes,
+            )
+            spawn(_run_script, episode_id, model, job, minutes, focus, record)
+        except Exception:
+            if held:
+                limits.release_heavy(who.get("id"))
+            release(episode_id)
+            raise
+        self._json(202, public_view(episode_id))
+
+    def _start_render(self, episode_id: str) -> None:
+        body = self._read_json()
+        host_voice = str(body.get("host_voice") or DEFAULT_HOST)
+        guest_voice = str(body.get("guest_voice") or DEFAULT_GUEST)
+        speed = float(body.get("speed") or 1.0)
+        music = bool(body.get("music"))
+        if load_script(episode_id) is None:
+            raise ValueError("Write a script before rendering audio.")
+        who = self._who()
+        limits.check_storage(who)
+        if not claim(episode_id):
+            self._error(409, "This episode is already working.")
+            return
+        clear_cancel(episode_id)
+        held = False
+        try:
+            limits.acquire_heavy(who)
+            held = True
+            _update(
+                episode_id,
+                status="rendering",
+                message="Starting Kokoro.",
+                error="",
+                host_voice=host_voice,
+                guest_voice=guest_voice,
+                speed=speed,
+                music=music,
+                progress={},
+            )
+            spawn(_run_render, episode_id, host_voice, guest_voice, speed, music)
+        except Exception:
+            if held:
+                limits.release_heavy(who.get("id"))
+            release(episode_id)
+            raise
+        self._json(202, public_view(episode_id))
+
+    def _start_import(self, episode_id: str) -> None:
+        source_id = str(self._read_json().get("source_id") or "")
+        load_meta(episode_id)
+        source = next((item for item in ensure_sources(episode_id) if item.get("id") == source_id), None)
+        if source is None:
+            raise ValueError("Unknown source.")
+        if not claim(episode_id):
+            self._error(409, "This episode is already working.")
+            return
+        try:
+            _import_script(episode_id, source)
+        finally:
+            release(episode_id)
+        self._json(200, public_view(episode_id))
+
+    def _start_section(self, episode_id: str) -> None:
+        section = str(self._read_json().get("section") or "").strip()[:80]
+        if not section:
+            raise ValueError("Name the section to rewrite.")
+        if load_script(episode_id) is None:
+            raise ValueError("Write a script before rewriting a section.")
+        if not load_cards(episode_id):
+            raise ValueError("The notes are missing. Write the script again first.")
+        who = self._who()
+        if not claim(episode_id):
+            self._error(409, "This episode is already working.")
+            return
+        clear_cancel(episode_id)
+        held = False
+        try:
+            limits.acquire_heavy(who)
+            held = True
+            limits.take(who, "rewrites")
+            _update(episode_id, status="scripting", message=f"Rewriting {section}.", error="")
+            spawn(_run_section, episode_id, section)
+        except Exception:
+            if held:
+                limits.release_heavy(who.get("id"))
+            release(episode_id)
+            raise
+        self._json(202, public_view(episode_id))
+
+    def _restore_version(self, episode_id: str, raw_n: str) -> None:
+        try:
+            n = int(raw_n)
+        except ValueError:
+            raise ValueError("That version is not here.") from None
+        if n < 1:
+            raise ValueError("That version is not here.")
+        script = restore_script(episode_id, n)
+        has_audio = _audio_exists(episode_id)
+        _update(
+            episode_id,
+            title=script.get("title") or load_meta(episode_id).get("title") or "",
+            status="done" if has_audio else "script_ready",
+            error="",
+            message=f"Version {n} restored. Record again to put it in the audio." if has_audio else f"Version {n} restored.",
+        )
+        self._json(200, public_view(episode_id))
+
+    def _preview_voice(self) -> None:
+        body = self._read_json()
+        voice_id = str(body.get("voice") or DEFAULT_HOST)
+        speed = float(body.get("speed") or 1.0)
+        voice = get_voice(voice_id)
+        from pdf_podcast.speak import SAMPLE_RATE, synthesize
+
+        text = f"This is {voice['name']}. I can read your sources aloud, from a quick brief to a long conversation."
+        audio = synthesize(text, voice_id, speed)
+        import io
+
+        import soundfile as sf
+
+        buf = io.BytesIO()
+        sf.write(buf, audio, SAMPLE_RATE, format="WAV", subtype="PCM_16")
+        data = buf.getvalue()
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _cancel(self, episode_id: str) -> None:
+        load_meta(episode_id)
+        if not cancel(episode_id):
+            self._error(409, "Nothing is running for this episode.")
+            return
+        _update(episode_id, message="Stopping after the current step.")
+        self._json(200, public_view(episode_id))
+
+    def _rename(self, episode_id: str) -> None:
+        body = self._read_json()
+        if "music" in body:
+            _update(episode_id, music=bool(body.get("music")))
+        title = str(body.get("title") or "").strip()[:160]
+        if not title:
+            if "music" in body:
+                self._json(200, public_view(episode_id))
+                return
+            raise ValueError("A title is needed.")
+        _update(episode_id, title=title)
+        cover = episode_dir(episode_id) / COVER
+        if cover.exists():
+            cover.unlink()
+        script = load_script(episode_id)
+        if script:
+            script["title"] = title
+            save_script(episode_id, script)
+        self._json(200, public_view(episode_id))

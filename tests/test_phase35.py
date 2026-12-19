@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from pdf_podcast import store
 from pdf_podcast.extract import scan_warning
 from pdf_podcast.ingest import english_caption, read_epub, text_document
 from pdf_podcast.music import SR, arrange
@@ -109,17 +110,17 @@ class Phase35Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["PDF_PODCAST_HOME"] = tmp
             try:
-                folder = Path(tmp) / "episodes" / episode_id
-                folder.mkdir(parents=True)
-                (folder / "episode.mp3").write_bytes(b"not an mp3")
-                (folder / "meta.json").write_text(json.dumps({"id": episode_id, "duration": 12.5}), encoding="utf-8")
-                self.assertEqual(backfill_duration(), [])
-                kept = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-                self.assertEqual(kept["duration"], 12.5)
-                (folder / "meta.json").write_text(json.dumps({"id": episode_id}), encoding="utf-8")
-                self.assertEqual(backfill_duration(), [])
-                untouched = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-                self.assertNotIn("duration", untouched)
+                with store.account_scope("0" * 16):
+                    folder = store.new_episode_dir(episode_id)
+                    (folder / "episode.mp3").write_bytes(b"not an mp3")
+                    (folder / "meta.json").write_text(json.dumps({"id": episode_id, "duration": 12.5}), encoding="utf-8")
+                    self.assertEqual(backfill_duration(), [])
+                    kept = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+                    self.assertEqual(kept["duration"], 12.5)
+                    (folder / "meta.json").write_text(json.dumps({"id": episode_id}), encoding="utf-8")
+                    self.assertEqual(backfill_duration(), [])
+                    untouched = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+                    self.assertNotIn("duration", untouched)
             finally:
                 if previous is None:
                     os.environ.pop("PDF_PODCAST_HOME", None)

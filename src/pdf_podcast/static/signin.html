@@ -21,11 +21,12 @@
   <main class="signin">
     <h1 class="mark"><svg viewBox="0 0 28 20" aria-hidden="true"><rect x="0" y="0" width="17" height="8" rx="1.5"/><rect class="g" x="11" y="12" width="17" height="8" rx="1.5"/></svg>Readcast</h1>
     <form id="form" method="post" action="/signin" autocomplete="on">
-      <input class="sr" type="text" name="username" value="owner" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
       <input type="hidden" name="next" value="{{NEXT}}">
+      <label class="lab" for="username">Username</label>
+      <input id="username" name="username" type="text" value="{{USERNAME}}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="note">
       <label class="lab" for="password">Password</label>
       <div class="pw">
-        <input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-describedby="note" autofocus>
+        <input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-describedby="note">
         <button class="quiet" id="reveal" type="button" aria-controls="password" aria-pressed="false">Show</button>
       </div>
       <p class="note" id="note" role="status"></p>

@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from pdf_podcast.store import (
+    account_scope,
     episode_dir,
     episode_shape,
     list_episodes,
@@ -55,24 +56,31 @@ class MediaMixin:
         return f"{scheme}://{host}"
 
     def _feed_request(self, path: str) -> None:
-        """/feed/<secret>/...: answers without a session, and with 404 for anything that is not exactly right."""
+        """/feed/<secret>/...: answers without a session, and with 404 for anything that is not exactly right.
+        The secret says whose feed it is, so only that account's episodes can be reached through it."""
         parts = path.split("/")  # "", "feed", secret, ...
         try:
-            if path == "/podcast.xml" or len(parts) < 4 or parts[1] != "feed" or not self._auth().feed.matches(parts[2]):
+            account = None
+            if path != "/podcast.xml" and len(parts) >= 4 and parts[1] == "feed":
+                account = self._auth().accounts.by_feed_secret(parts[2])
+            if account is None:
                 raise LookupError
-            tail = parts[3:]
-            if tail == ["podcast.xml"]:
-                self._feed(parts[2])
-                return
-            if len(tail) == 3 and tail[0] == "episodes" and tail[2] in ("audio", "cover", "chapters.json"):
-                episode_id, kind = tail[1], tail[2]
-                if not (episode_dir(episode_id) / "episode.mp3").exists():
-                    raise LookupError
-                {"audio": self._audio, "cover": self._cover, "chapters.json": self._chapters}[kind](episode_id)
-                return
-            raise LookupError
+            with account_scope(account["id"]):
+                self._feed_page(parts[2], parts[3:])
         except (LookupError, ValueError):
             self._error(404, "Not found.")
+
+    def _feed_page(self, secret: str, tail: list[str]) -> None:
+        if tail == ["podcast.xml"]:
+            self._feed(secret)
+            return
+        if len(tail) == 3 and tail[0] == "episodes" and tail[2] in ("audio", "cover", "chapters.json"):
+            episode_id, kind = tail[1], tail[2]
+            if not (episode_dir(episode_id) / "episode.mp3").exists():
+                raise LookupError
+            {"audio": self._audio, "cover": self._cover, "chapters.json": self._chapters}[kind](episode_id)
+            return
+        raise LookupError
 
     def _feed(self, secret: str) -> None:
         from pdf_podcast.publish import rss_xml
@@ -143,7 +151,9 @@ class MediaMixin:
             return
         data = path.read_bytes()
         if path.suffix == ".html":
-            data = versioned(data.decode("utf-8")).encode("utf-8")
+            key, role = self._account_meta()
+            page = versioned(data.decode("utf-8")).replace("{{ACCOUNT_KEY}}", key).replace("{{ACCOUNT_ROLE}}", role)
+            data = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))

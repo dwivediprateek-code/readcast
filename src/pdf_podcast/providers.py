@@ -25,6 +25,10 @@ class ProviderError(RuntimeError):
     pass
 
 
+class ProviderFailure(ProviderError):
+    """The provider, its login or its program failed. The message may carry raw output, so members don't see it."""
+
+
 def _scrub(text: str) -> str:
     text = re.sub(r"Bearer\s+\S+", "Bearer [redacted]", text)
     text = re.sub(r"\b(?:st|rt|oc_sk)_[A-Za-z0-9_\-]+", "[redacted]", text)
@@ -83,18 +87,18 @@ def _opencode_access_token() -> str:
             timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise ProviderError("Could not read the OpenCode login. Run opencode auth login.") from exc
+        raise ProviderFailure("Could not read the OpenCode login. Run opencode auth login.") from exc
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise ProviderError("OpenCode returned a login export that was not JSON.") from exc
+        raise ProviderFailure("OpenCode returned a login export that was not JSON.") from exc
     for cred in data if isinstance(data, list) else []:
         if cred.get("integrationID") != "opencode" or not cred.get("active"):
             continue
         token = (cred.get("value") or {}).get("access")
         if token:
             return token
-    raise ProviderError("OpenCode is not signed in. Run opencode auth login.")
+    raise ProviderFailure("OpenCode is not signed in. Run opencode auth login.")
 
 
 def _timeout() -> ProviderError:
@@ -127,7 +131,7 @@ def _post_go(token: str, payload: dict, session_id: str) -> tuple[int, str]:
     except urllib.error.URLError as exc:
         if isinstance(exc.reason, TimeoutError):
             raise _timeout() from exc
-        raise ProviderError(_scrub(str(exc.reason or exc))) from exc
+        raise ProviderFailure(_scrub(str(exc.reason or exc))) from exc
 
 
 def go_complete(model: str, system: str, user: str, schema: dict, session_id: str) -> str:
@@ -157,12 +161,12 @@ def go_complete(model: str, system: str, user: str, schema: dict, session_id: st
         payload = {"model": model, "messages": payload["messages"]}
         status, body = _post_go(token, payload, session_id)
     if status >= 400:
-        raise ProviderError(f"OpenCode Go returned {status}: {_scrub(body)[:500]}")
+        raise ProviderFailure(f"OpenCode Go returned {status}: {_scrub(body)[:500]}")
     try:
         data = json.loads(body)
         content = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, json.JSONDecodeError, TypeError) as exc:
-        raise ProviderError(f"OpenCode Go returned an unexpected body: {_scrub(body)[:400]}") from exc
+        raise ProviderFailure(f"OpenCode Go returned an unexpected body: {_scrub(body)[:400]}") from exc
     text = _content_text(content).strip()
     if not text:
         raise ProviderError(
@@ -212,10 +216,10 @@ def grok_complete(model: str, system: str, user: str, schema: dict) -> str:
         except subprocess.TimeoutExpired as exc:
             raise ProviderError("The Grok CLI did not finish within 5 minutes.") from exc
         except OSError as exc:
-            raise ProviderError("The grok command is not available.") from exc
+            raise ProviderFailure("The grok command is not available.") from exc
     if proc.returncode != 0:
         detail = _scrub((proc.stderr or proc.stdout or "").strip())
-        raise ProviderError(f"Grok CLI exited {proc.returncode}: {detail[:500]}")
+        raise ProviderFailure(f"Grok CLI exited {proc.returncode}: {detail[:500]}")
     return _grok_text(proc.stdout)
 
 
@@ -236,7 +240,7 @@ def _content_text(content) -> str:
 def _grok_text(stdout: str) -> str:
     text = stdout.strip()
     if not text:
-        raise ProviderError("Grok CLI returned an empty response.")
+        raise ProviderFailure("Grok CLI returned an empty response.")
     decoder = json.JSONDecoder()
     candidates = []
     try:

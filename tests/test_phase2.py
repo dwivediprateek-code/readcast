@@ -12,6 +12,7 @@ from unittest import mock
 import numpy as np
 
 from pdf_podcast import mix, store
+from tests.scope import enter_account
 from pdf_podcast.script import SECTION_SCHEMA, section_prompt, splice_section
 
 
@@ -32,6 +33,8 @@ def _script():
 class RenderCacheTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="readout-cache-"))
+        os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
+        enter_account(self)
         self.calls = []
 
         def fake_synth(text, voice, speed=1.0):
@@ -52,6 +55,7 @@ class RenderCacheTests(unittest.TestCase):
     def tearDown(self):
         for patch in self.patches:
             patch.stop()
+        os.environ.pop("PDF_PODCAST_HOME", None)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _render(self, script, host="af_heart", guest="am_fenrir", speed=1.0):
@@ -99,8 +103,9 @@ class VersionTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="readout-versions-"))
         os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
+        enter_account(self)
         self.eid = uuid.uuid4().hex
-        (self.tmp / "episodes" / self.eid).mkdir(parents=True)
+        store.new_episode_dir(self.eid)
 
     def tearDown(self):
         os.environ.pop("PDF_PODCAST_HOME", None)
@@ -135,7 +140,7 @@ class VersionTests(unittest.TestCase):
     def test_corrupt_version_is_skipped(self):
         store.save_script(self.eid, {**_script(), "words": 9})
         store.archive_script(self.eid)
-        folder = self.tmp / "episodes" / self.eid
+        folder = store.episode_dir(self.eid)
         (folder / "script.v2.json").write_text("{not json", encoding="utf-8")
         self.assertEqual([row["n"] for row in store.list_script_versions(self.eid)], [1])
 

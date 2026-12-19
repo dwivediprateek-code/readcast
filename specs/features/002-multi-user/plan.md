@@ -132,7 +132,7 @@ Defaults (D-027, D-033): `scripts` 5, `rewrites` 20, `storage_bytes` 2,000,000,0
 |---|---|
 | every `/api/episodes/<x>…` route (any method) | `404` for a non-hex `<x>` or an episode outside the caller's account, before body or busy checks (Approach 3) |
 | `POST /signin` | form fields `username` (trimmed, lower-cased) and `password`. Wrong, unknown or disabled → `401` page with the username kept (a new `{{USERNAME}}` placeholder, HTML-escaped). `signin.js` shows `"That username or password isn't right."` |
-| `GET /api/account` | new: `{"username", "role", "usage"}`. `usage` is `{"scripts": [used, limit], "rewrites": [used, limit], "storage": [bytes, limit]}` for members and `null` for the owner |
+| `GET /api/account` | new: `{"username", "role", "usage"}`. `usage` is `{"scripts": {"used", "limit"}, "rewrites": {"used", "limit"}, "storage": {"used", "limit"}}` (storage in bytes) for members and `null` for the owner |
 | `POST /api/account/password` | new: JSON `{"current", "new"}`, body ≤ 4 KB. A blocked address → `429` with `Retry-After`, before any hashing. The miss is counted first and cleared on success. Wrong current → `403 "Your current password isn't right."`. A bad new password → `400`. Success → new hash, generation bumped, new session cookie for this device, `200 {"ok": true}` |
 | `GET /api/feed`, `POST /api/feed/reset` | the caller's own secret, read from or written to their account record |
 | `/feed/<secret>/…` | the secret maps to an active account (`hmac.compare_digest` against each account's secret), and that account's scope is set. A disabled account, an unknown secret or another account's episode → `404 no-store` |
@@ -155,7 +155,7 @@ Exit codes and messages are as in AC-002.1. Every command except `migrate --undo
 
 Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check.sh --feature <its tests>` green. Commits end with `Spec: 002`.
 
-- [ ] 1. **Make room (Boy Scout rule, no behaviour change), and enforce the 350-line limit on Python.**
+- [x] 1. **Make room (Boy Scout rule, no behaviour change), and enforce the 350-line limit on Python.**
   - Extend `scripts/check-file-size.mjs` so its `CODE` pattern includes `.py`. Write a baseline (`--write-baseline`) that lists only `script.py` (639), which this feature doesn't touch; `app.js` is already listed.
   - Then move code so that every file this feature grows starts at or under about 260 lines. Each old module re-exports what existing tests import.
 
@@ -171,7 +171,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
   | `jobs.py` (366) | `_run_section`, `_import_script`, `_complete_json_retry` | `src/pdf_podcast/jobs_more.py` |
 
   Run the full existing suite. (no AC; enables all)
-- [ ] 2. **Accounts store, sessions per account, and the account CLI.**
+- [x] 2. **Accounts store, sessions per account, and the account CLI.**
   - `accounts.py`:
     - `Accounts(directory)` with stat-key reload;
     - `locked()` (`fcntl.flock` on `.lock`) and `update(fn)` for read-modify-write;
@@ -188,7 +188,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
   - `cli_accounts.py` with the commands above, wired into `server.py` `main()`. The prompting commands use `getpass` and need a TTY.
   - Tests: `tests/test_accounts.py` (store rules, lock race between two processes via `multiprocessing`, `0600`/`0700`, reload within the same mtime tick, dummy-hash path, `remove` pruning sessions and usage). Rewrite `tests/test_auth.py` for the new session and accounts API, keeping its limiter, network-rule and hashing cases. `tests/test_cli_accounts.py` covers every command, every exit-`1` path, no change on failure, piped `list-users`, refusing on a 001 state, and owner protections.
   - (AC-002.1; rules for AC-002.2, AC-002.6)
-- [ ] 3. **Per-account requests, isolation and feeds (server side).**
+- [x] 3. **Per-account requests, isolation and feeds (server side).**
   - In `store.py`: `current_account`, `account_scope`, `NoAccount`, `AccountGone`, `ensure_account_root`, `new_episode_dir`, `ensure_parent`. Replace every `mkdir` site listed in Approach 2, and `episodes_dir()` no longer creates anything.
   - `timing.py`: the pass over episodes filters by `ID_RE` and stops quietly on `AccountGone`.
   - `jobs.py`:
@@ -212,7 +212,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
     - `tests/test_isolation_routes.py`: two accounts with episodes. A table of every episode route and method, with the same guard. Each route returns `404` with a foreign id in both directions, with the same body as a missing id. A non-hex id → `404`, and `POST /api/episodes/link` still works. Library and job lists show only one's own. A foreign id with malformed JSON, a wrong-schema body, an oversized `Content-Length` header, or a busy foreign episode still gets `404`. `NoAccount` is raised with no scope. A job started in scope writes into the right folder. Removing an account mid-job stops the job, and no folder is re-created. A grep test finds no `threading.Thread(` outside `jobs.py` and no `mkdir(` on episode paths outside `store.py`.
     - `tests/test_feed_routes.py`: own feed lists only own episodes; another person's episode through your secret → `404`; a disabled account's feed → `404`; re-enabling brings back the same link; a reset changes only that account.
   - (AC-002.3 isolation, AC-002.4; server half of AC-002.2)
-- [ ] 4. **Sign-in page, Account menu and Change password (browser).**
+- [x] 4. **Sign-in page, Account menu and Change password (browser).**
   - `signin.html`: a visible username field, labelled `Username`, with `autocomplete="username"`, `autocapitalize="none"`, `autocorrect="off"`, `spellcheck="false"` and a `>= 16 px` font size, filled from `{{USERNAME}}`. The hidden `owner` field goes.
   - `signin.js`: blocks an empty or spaces-only username and an empty password, and on a `wrong` state focuses the password field.
   - `GET /api/account` and `POST /api/account/password` in `AccountApiMixin` (`src/pdf_podcast/account_api.py`).
@@ -230,7 +230,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
     - `e2e/account.spec.mjs`, updated.
     - Update `e2e/fixtures.mjs` to seed accounts with `python -c` through `accounts.py`.
   - (AC-002.2, AC-002.6, the browser half of AC-002.1)
-- [ ] 5. **Member limits.**
+- [x] 5. **Member limits.**
   - `limits.py`:
     - `take(account, kind)` for `scripts` and `rewrites`: atomic check-and-increment under `.lock`, using the machine-local day, with no refund on failure or stop;
     - `acquire_heavy`, `release_heavy` and `heavy_slot`;
@@ -261,7 +261,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
     - Server cases in `tests/test_account_routes.py`: the `429` messages and status (not `400`); no AI-script count taken when storage, busy or the heavy slot blocks.
     - `e2e/members.spec.mjs`: a member at the limit sees the message on phone (tap) and desktop (click), and the usage line; the owner sees none.
   - (AC-002.5)
-- [ ] 6. **Migration and undo.**
+- [x] 6. **Migration and undo.**
   - `migrate.py` as in Data and API changes, as the first step of `serve`. Then `serve` takes `server.lock`.
   - `migrate --undo` in `cli_accounts.py`.
   - The CLI's journal check.
@@ -280,7 +280,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
       - It refuses while `server.lock` is held, while a member exists, with a journal open, or on a destination collision.
       - A pruned removed member can't come back as an owner session.
   - (AC-002.7)
-- [ ] 7. **Member error text, shared devices, docs and full check.**
+- [x] 7. **Member error text, shared devices, docs and full check.**
   - **Member error text:**
     - add `ProviderFailure(ProviderError)` in `providers.py` and `ToolError(ValueError)` in `ingest.py`, re-used by `youtube.py`;
     - use `ToolError` for the missing-program messages (`ingest.py:185`, `:353`, `:403`, `:447`) and the `yt-dlp` tails (old `ingest.py:390`, `:417`);

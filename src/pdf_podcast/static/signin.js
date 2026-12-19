@@ -4,6 +4,7 @@
   const body = document.body;
   const form = document.getElementById("form");
   const field = document.getElementById("password");
+  const user = document.getElementById("username");
   const note = document.getElementById("note");
   const go = document.getElementById("go");
   const reveal = document.getElementById("reveal");
@@ -18,7 +19,7 @@
     form.hidden = true;
     document.getElementById("unset").hidden = false;
   } else if (state === "wrong") {
-    say("That password isn't right.", true);
+    say("That username or password isn't right.", true);
     field.value = "";
     field.focus();
   } else if (state.startsWith("locked:")) {
@@ -26,6 +27,7 @@
     field.value = "";
     field.focus();
   } else {
+    (user.value ? field : user).focus();
     try {
       if (sessionStorage.getItem("readcast-expired")) {
         say("You were signed out. Sign in again to keep working.");
@@ -46,9 +48,13 @@
   });
 
   form.addEventListener("submit", (event) => {
-    if (submitting || !field.value.trim()) {
+    const empty = !user.value.trim() ? user : !field.value.trim() ? field : null;
+    if (submitting || empty) {
       event.preventDefault();
-      if (!submitting) field.focus();
+      if (!submitting) {
+        say(empty === user ? "Enter your username." : "Enter your password.", true);
+        empty.focus();
+      }
       return;
     }
     submitting = true;

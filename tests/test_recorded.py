@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from pdf_podcast import store
+from tests.scope import enter_account
 from pdf_podcast.publish import write_cover
 from tests.auth_helpers import ServerCase
 
@@ -19,6 +20,7 @@ class RecordedTests(ServerCase, unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="readout-test-"))
         os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
+        enter_account(self)
         self.id = store.new_id()
         store.save_meta(self.id, {"id": self.id, "status": "done"})
         self.first = _script(("host", "Open", "One two."), ("guest", "Open", "Three."), ("host", "Close", "Four."))

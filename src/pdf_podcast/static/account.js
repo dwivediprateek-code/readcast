@@ -1,10 +1,23 @@
 "use strict";
-/* The account menu (Podcast feed, Sign out) and what happens when the session ends under an open page.
+/* The account menu (who you are, Podcast feed, Change password, Sign out) and what happens when the session ends under an open page.
    Loaded after core.js and before app.js; it reads app.js state (ep, draft, dirty ...) only when called. */
 
 let leaving = false;          // set while signing out or going to sign in, so nothing else reacts
-const HELD = "readcast-held"; // an unsaved script edit, kept in this tab across a sign-in
+const HELD = "readcast-" + (ACCOUNT_KEY || "none") + "-held"; // an unsaved script edit, kept in this tab across a sign-in, for this account only
 const EXPIRED = "readcast-expired";
+
+/* Drafts held for anyone else (or from before accounts) are not this person's to see: drop them. */
+try {
+  for (const key of Object.keys(sessionStorage)) if (/^readcast-(held|[0-9a-f]+-held)$/.test(key) && key !== HELD) sessionStorage.removeItem(key);
+} catch (err) { /* private window */ }
+
+/* The held draft goes when its episode is not here (404), so it never lands on an episode that isn't this person's. */
+function dropHeldFor(path) {
+  try {
+    const held = JSON.parse(sessionStorage.getItem(HELD) || "null");
+    if (held && String(path).includes("/api/episodes/" + held.episode)) sessionStorage.removeItem(HELD);
+  } catch (err) { /* nothing held */ }
+}
 
 /* A request came back 401: stash any unsaved edit, then reload. The server answers a signed-out page with the sign-in page. */
 function signedOut() {
@@ -48,6 +61,7 @@ async function signOut() {
   clearTimeout(pollTimer);
   dirty = false; draft = null;
   try { sessionStorage.removeItem(HELD); sessionStorage.removeItem(EXPIRED); } catch (err) { /* nothing held */ }
+  store.remove("positions");   // this person's saved places go with them; the next person on this device starts clean
   const player = $("player");
   player.pause();
   player.removeAttribute("src");
@@ -71,7 +85,28 @@ function closeMenu(returnFocus) {
   accountButton.setAttribute("aria-expanded", "false");
   if (returnFocus) accountButton.focus();
 }
+const whoName = $("who-name"), whoUsage = $("who-usage"), whoNote = $("who-note");
+const gigabytes = (bytes) => String(Math.round(bytes / 1e8) / 10);   // 1 GB = 1,000,000,000 bytes, one decimal
+/* "2 of 5 AI scripts · 18 of 20 rewrites left today · 0.4 of 2 GB used" (members only). */
+function usageLine(usage) {
+  const left = (row) => Math.max(0, row.limit - row.used);
+  return `${left(usage.scripts)} of ${usage.scripts.limit} AI scripts · ${left(usage.rewrites)} of ${usage.rewrites.limit} rewrites left today · ${gigabytes(usage.storage.used)} of ${gigabytes(usage.storage.limit)} GB used`;
+}
+/* Who is signed in, and (for members) their usage and the privacy note. Read when the page loads and again whenever the menu opens. */
+async function refreshAccount() {
+  try {
+    const info = await api("/api/account");
+    whoName.textContent = info.username;
+    whoNote.hidden = info.role === "owner";
+    whoUsage.hidden = !info.usage;
+    whoUsage.textContent = info.usage ? usageLine(info.usage) : "";
+    $("password-user").value = $("password-user").defaultValue = info.username;   // reset() keeps it
+  } catch (err) { /* the menu still works without it */ }
+}
+refreshAccount();
+
 function openMenu() {
+  refreshAccount();
   accountMenu.hidden = false;
   accountButton.setAttribute("aria-expanded", "true");
   menuItems()[0].focus();
@@ -91,6 +126,7 @@ document.addEventListener("pointerdown", (event) => {
 });
 $("menu-out").addEventListener("click", () => { closeMenu(false); signOut(); });
 $("menu-feed").addEventListener("click", () => { closeMenu(false); openFeed(); });
+$("menu-pass").addEventListener("click", () => { closeMenu(false); openPassword(); });
 
 /* ---------- the private feed ---------- */
 

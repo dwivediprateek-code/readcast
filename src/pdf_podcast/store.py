@@ -1,4 +1,8 @@
-"""Episode files on disk."""
+"""Episode files on disk.
+
+Every episode lives in its account's own folder, episodes/acct-<account id>/<episode id>/. Which account is
+set by `account_scope()` (one per request, one per background job). With no account set, any path lookup
+fails instead of falling back to a shared folder, so work can't reach another person's episodes."""
 
 from __future__ import annotations
 
@@ -7,10 +11,9 @@ import os
 import re
 import shutil
 import uuid
-from datetime import datetime, timezone
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
-
-from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST
 
 ID_RE = re.compile(r"^[a-f0-9]{32}$")
 
@@ -26,10 +29,79 @@ def project_root() -> Path:
     return Path.cwd()
 
 
+class NoAccount(RuntimeError):
+    """Episode files were asked for with no account set."""
+
+
+class AccountGone(RuntimeError):
+    """The account's folder is gone (the account was removed). Work for it stops quietly."""
+
+
+current_account: ContextVar[str | None] = ContextVar("current_account", default=None)
+current_member: ContextVar[bool] = ContextVar("current_member", default=False)  # a member sees no raw tool or provider text
+
+
+@contextmanager
+def account_scope(account_id: str, member: bool = False):
+    """Run a block of work as one account. Always put back what was set before."""
+    token, member_token = current_account.set(account_id), current_member.set(member)
+    try:
+        yield
+    finally:
+        current_member.reset(member_token)
+        current_account.reset(token)
+
+
+def account_root(account_id: str) -> Path:
+    """Where one account's episodes live. Never created here."""
+    return project_root() / "episodes" / f"acct-{account_id}"
+
+
 def episodes_dir() -> Path:
-    path = project_root() / "episodes"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    """The current account's folder. It is never created here, and it may not exist yet."""
+    account_id = current_account.get()
+    if account_id is None:
+        raise NoAccount("No account is set for this work.")
+    return account_root(account_id)
+
+
+def ensure_account_root(account_id: str | None = None) -> Path:
+    """The only place an account folder is made: a new episode, or the migration."""
+    root = account_root(account_id) if account_id else episodes_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def ensure_dir(folder: Path) -> None:
+    """Make a folder inside an episode, but only while the account's folder still exists."""
+    root = episodes_dir()
+    folder = Path(folder)
+    if root not in folder.parents and folder != root:  # not an account folder (a test's own temp path)
+        if not root.is_dir():
+            raise AccountGone("The account is gone.")
+        folder.mkdir(parents=True, exist_ok=True)
+        return
+    current = root
+    for part in folder.relative_to(root).parts:
+        current = current / part
+        try:
+            current.mkdir(exist_ok=True)  # never parents=True: a removed account's folder must not be made again
+        except FileNotFoundError:
+            raise AccountGone("The account is gone.") from None
+    if not root.is_dir():
+        raise AccountGone("The account is gone.")
+
+
+def ensure_parent(path: Path) -> None:
+    """Make the folder a file is about to go in (see ensure_dir)."""
+    ensure_dir(Path(path).parent)
+
+
+def new_episode_dir(episode_id: str) -> Path:
+    folder = episode_dir(episode_id)
+    ensure_account_root()
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def new_id() -> str:
@@ -49,7 +121,7 @@ def _read(path: Path, default):
 
 
 def _write(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_parent(path)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
@@ -198,233 +270,28 @@ def load_script(episode_id: str) -> dict | None:
     return _read(path, None)
 
 
-def _version_number(path: Path) -> int | None:
-    tail = path.stem.partition(".v")[2]
-    return int(tail) if tail.isdigit() else None
-
-
-def archive_script(episode_id: str) -> int | None:
-    """Keep the script that is about to be replaced as script.vN.json. Returns N."""
-    folder = episode_dir(episode_id)
-    current = folder / "script.json"
-    if not current.exists():
-        return None
-    numbers = [n for path in folder.glob("script.v*.json") if (n := _version_number(path)) is not None]
-    n = max(numbers, default=0) + 1
-    shutil.copyfile(current, folder / f"script.v{n}.json")
-    return n
-
-
-def list_script_versions(episode_id: str) -> list[dict]:
-    rows = []
-    for path in episode_dir(episode_id).glob("script.v*.json"):
-        n = _version_number(path)
-        if n is None:
-            continue
-        try:
-            data = _read(path, {})
-        except (json.JSONDecodeError, OSError):
-            continue
-        if not isinstance(data, dict) or not data.get("turns"):
-            continue
-        words = data.get("words")
-        if not isinstance(words, int):
-            words = len(" ".join(str(turn.get("text") or "") for turn in data["turns"]).split())
-        created = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
-        rows.append({"n": n, "title": data.get("title") or "Untitled", "words": words, "created": created})
-    rows.sort(key=lambda row: row["n"])
-    return rows
-
-
-def restore_script(episode_id: str, n: int) -> dict:
-    path = episode_dir(episode_id) / f"script.v{int(n)}.json"
-    try:
-        data = _read(path, None) if path.exists() else None
-    except (json.JSONDecodeError, OSError):
-        data = None
-    if not isinstance(data, dict) or not data.get("turns"):
-        raise ValueError("That version is not here.")
-    archive_script(episode_id)
-    save_script(episode_id, data)
-    return data
-
-
-def list_episodes() -> list[dict]:
-    rows = []
-    for path in episodes_dir().iterdir():
-        if not path.is_dir() or not ID_RE.match(path.name):
-            continue
-        meta_path = path / "meta.json"
-        if not meta_path.exists():
-            continue
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        sources_path = path / "sources.json"
-        source_count = 0
-        if sources_path.exists():
-            loaded = _read(sources_path, [])
-            if isinstance(loaded, list):
-                source_count = len(loaded)
-        elif (path / "extract.json").exists():
-            source_count = 1
-        audio = path / "episode.mp3"
-        spoken = load_recorded(path.name) if audio.exists() else load_script(path.name)
-        rows.append(
-            {
-                "id": meta.get("id") or path.name,
-                "filename": meta.get("filename") or "",
-                "title": meta.get("title") or meta.get("filename") or "Untitled",
-                "status": meta.get("status") or "",
-                "created": meta.get("created") or "",
-                "duration": meta.get("duration") or 0,
-                "source_count": source_count,
-                "audio": audio.exists(),
-                "audio_version": int(audio.stat().st_mtime) if audio.exists() else 0,
-                "progress": meta.get("progress") or None,
-                "dek": (spoken or {}).get("dek") or "",
-                "shape": episode_shape(spoken),
-            }
-        )
-    rows.sort(key=lambda row: row["created"], reverse=True)
-    return rows
-
-
 def delete_episode(episode_id: str) -> None:
     folder = episode_dir(episode_id)
     if not folder.exists():
         raise ValueError("Unknown episode.")
     shutil.rmtree(folder)
+    from pdf_podcast import limits
+
+    limits.forget_storage(current_account.get())  # the space is free at once
 
 
-def backfill_duration() -> list[str]:
-    """Fill duration from the MP3 when an older episode never stored one. The file is not rewritten."""
-    try:
-        from mutagen.mp3 import MP3
-    except ImportError:
-        return []
-    filled: list[str] = []
-    root = episodes_dir()
-    if not root.exists():
-        return []
-    for path in root.iterdir():
-        if not path.is_dir() or not ID_RE.match(path.name):
-            continue
-        meta_path = path / "meta.json"
-        mp3 = path / "episode.mp3"
-        if not meta_path.exists() or not mp3.exists():
-            continue
-        meta = _read(meta_path, {})
-        if not isinstance(meta, dict) or meta.get("duration"):
-            continue
-        try:
-            length = float(MP3(mp3).info.length)
-        except Exception:
-            continue
-        if length <= 0:
-            continue
-        meta["duration"] = round(length, 2)
-        save_meta(path.name, meta)
-        filled.append(path.name)
-    return filled
+# The script versions, start-up passes and read-only views live in their own modules. They are
+# imported on first use, so those modules can import this one without a cycle.
+_MOVED = {
+    "store_upkeep": ("archive_script", "list_script_versions", "restore_script", "backfill_duration", "backfill_is_script", "interrupt_stuck"),
+    "store_views": ("list_episodes", "public_view"),
+}
 
 
-def backfill_is_script() -> None:
-    """Check sources saved before scripts were recognised."""
-    for path in episodes_dir().glob("*/sources.json"):
-        sources = _read(path, [])
-        if not isinstance(sources, list) or all("is_script" in source for source in sources):
-            continue
-        for source in sources:
-            source.setdefault("is_script", _is_script(source.get("text") or "", source.get("kind") or ""))
-        _write(path, sources)
+def __getattr__(name: str):
+    for module, names in _MOVED.items():
+        if name in names:
+            import importlib
 
-
-def interrupt_stuck() -> list[str]:
-    """Mark episodes that a restart left mid-flight as stopped, so the page is not stuck."""
-    touched: list[str] = []
-    root = episodes_dir()
-    for path in root.iterdir():
-        if not path.is_dir() or not ID_RE.match(path.name):
-            continue
-        meta_path = path / "meta.json"
-        if not meta_path.exists():
-            continue
-        meta = _read(meta_path, {})
-        if meta.get("status") in ("scripting", "rendering"):
-            meta["status"] = "error"
-            meta["message"] = ""
-            meta["error"] = "The app was restarted while this was working. Press the button again."
-            save_meta(path.name, meta)
-            touched.append(path.name)
-    return touched
-
-
-def _public_source(source: dict) -> dict:
-    return {
-        "id": source.get("id") or "",
-        "kind": source.get("kind") or "",
-        "title": source.get("title") or "",
-        "author": source.get("author") or "",
-        "source": source.get("source") or "",
-        "word_count": source.get("word_count") or 0,
-        "labels": source.get("labels") or [],
-        "warnings": source.get("warnings") or [],
-        "included": bool(source.get("included", True)),
-        "is_script": bool(source.get("is_script")),
-        "pages": source.get("pages") or "",
-        "preview": (source.get("text") or "")[:400],
-    }
-
-
-def public_view(episode_id: str) -> dict:
-    meta = load_meta(episode_id)
-    extract = load_extract(episode_id)
-    sources = load_sources(episode_id)
-    included = [source for source in sources if source.get("included", True)]
-    script = load_script(episode_id)
-    cards = load_cards(episode_id)
-    first = included[0] if included else (sources[0] if sources else extract)
-    warnings = []
-    labels = []
-    for source in included:
-        warnings.extend(source.get("warnings") or [])
-        labels.extend(source.get("labels") or [])
-    mp3 = episode_dir(episode_id) / "episode.mp3"
-    audio = mp3.exists()
-    recorded = load_recorded(episode_id) if audio else None
-    return {
-        "id": episode_id,
-        "filename": meta.get("filename") or "",
-        "created": meta.get("created") or "",
-        "title": (script or {}).get("title") or (first or {}).get("title") or meta.get("filename") or "",
-        "author": (first or {}).get("author") or extract.get("author") or "",
-        "pages": (first or {}).get("pages") or extract.get("pages") or "",
-        "word_count": sum(int(source.get("word_count") or 0) for source in included),
-        "labels": list(dict.fromkeys(labels)),
-        "warnings": warnings,
-        "preview": ((first or {}).get("text") or extract.get("text") or "")[:1200],
-        "status": meta.get("status") or "ready",
-        "message": meta.get("message") or "",
-        "error": meta.get("error") or "",
-        "model": meta.get("model") or "opencode-go/glm-5.3-flash",
-        "mode": meta.get("mode") or "solo",
-        "job": meta.get("job") or "deep",
-        "focus": meta.get("focus") or "",
-        "minutes": meta.get("minutes") or 14,
-        "host_voice": meta.get("host_voice") or DEFAULT_HOST,
-        "guest_voice": meta.get("guest_voice") or DEFAULT_GUEST,
-        "speed": meta.get("speed") or 1.0,
-        "music": bool(meta.get("music")),
-        "duration": meta.get("duration") or 0,
-        "progress": meta.get("progress") or None,
-        "chapters": meta.get("chapters") or [],
-        "cues": meta.get("cues") or [],
-        "source": (first or {}).get("source") or extract.get("source") or "",
-        "sources": [_public_source(source) for source in sources],
-        "cards": cards,
-        "debate_ready": any(str(card.get("disagreement") or "").strip() for card in cards),
-        "script": script,
-        "recorded": recorded,
-        "stale": audio and _spoken(recorded) != _spoken(script),
-        "audio": audio,
-        "audio_version": int(mp3.stat().st_mtime) if audio else 0,
-    }
+            return getattr(importlib.import_module(f"pdf_podcast.{module}"), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
