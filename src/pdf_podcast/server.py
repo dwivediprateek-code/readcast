@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from pdf_podcast import cli_accounts
+from pdf_podcast.account_api import AccountApiMixin
 from pdf_podcast.accounts import AccountsAuth
 from pdf_podcast.episode_create import MAX_PDF, EpisodeCreateMixin  # noqa: F401 (MAX_PDF re-exported)
 from pdf_podcast.episode_jobs import EpisodeJobsMixin
@@ -38,7 +39,7 @@ from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, VOICES, voice_label
 HOST = "127.0.0.1"
 
 
-class Handler(EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseHTTPRequestHandler):
+class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseHTTPRequestHandler):
     server_version = "Readcast/0.1"
 
     def _read_body(self, limit: int) -> bytes:
@@ -66,6 +67,9 @@ class Handler(EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseH
                 return
             if path == "/api/episodes":
                 self._json(200, {"episodes": list_episodes()})
+                return
+            if path == "/api/account":
+                self._account_info()
                 return
             if path == "/api/feed":
                 self._feed_link((self._auth().accounts.by_id(self._account) or {}).get("feed"))
@@ -144,6 +148,9 @@ class Handler(EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseH
                 return
             if path == "/api/preview-voice":
                 self._preview_voice()
+                return
+            if path == "/api/account/password":
+                self._change_password()
                 return
             if path == "/api/feed/reset":
                 self._feed_link(self._auth().accounts.reset_feed(self._account))

@@ -1,6 +1,6 @@
 /* Account menu and the private feed dialog. */
 .menu { position: relative; }
-.menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: grid; min-width: 200px; padding: 6px; background: var(--sheet); border: 1px solid var(--edge); border-radius: var(--radius-card); }
+.menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: grid; min-width: 240px; max-width: min(320px, calc(100vw - 32px)); padding: 6px; background: var(--sheet); border: 1px solid var(--edge); border-radius: var(--radius-card); }
 .menu-list button { min-height: 44px; padding: 8px 14px; border: 0; border-radius: var(--radius-field); background: none; text-align: left; font-weight: 500; }
 .menu-list button:hover { background: var(--tint); }
 
@@ -16,3 +16,15 @@ dialog.feed { width: min(480px, calc(100vw - 24px)); padding: 0; border: 0; bord
 .top-end .quiet { min-height: 44px; }
 .feed .quiet { min-height: 44px; }
 .feed .link { min-height: 44px; }
+
+/* Who is signed in, above the menu items. */
+.menu-who { display: grid; gap: 4px; padding: 8px 14px 10px; border-bottom: 1px solid var(--rule); margin-bottom: 4px; overflow-wrap: anywhere; }
+.menu-who p { margin: 0; }
+
+/* Change password shares the feed dialog's frame. */
+.feed .body > div { display: grid; }
+.feed input[type=password], .feed input[type=text] { min-height: 44px; font-size: var(--text-body); }
+.feed .status.bad { color: var(--ink); font-weight: 600; }
+.feed .status.bad::before { content: "! "; font-weight: 800; }
+.feed [aria-busy=true] { opacity: .7; }
+.feed .sr { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }

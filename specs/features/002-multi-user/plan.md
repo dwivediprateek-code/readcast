@@ -212,7 +212,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
     - `tests/test_isolation_routes.py`: two accounts with episodes. A table of every episode route and method, with the same guard. Each route returns `404` with a foreign id in both directions, with the same body as a missing id. A non-hex id → `404`, and `POST /api/episodes/link` still works. Library and job lists show only one's own. A foreign id with malformed JSON, a wrong-schema body, an oversized `Content-Length` header, or a busy foreign episode still gets `404`. `NoAccount` is raised with no scope. A job started in scope writes into the right folder. Removing an account mid-job stops the job, and no folder is re-created. A grep test finds no `threading.Thread(` outside `jobs.py` and no `mkdir(` on episode paths outside `store.py`.
     - `tests/test_feed_routes.py`: own feed lists only own episodes; another person's episode through your secret → `404`; a disabled account's feed → `404`; re-enabling brings back the same link; a reset changes only that account.
   - (AC-002.3 isolation, AC-002.4; server half of AC-002.2)
-- [ ] 4. **Sign-in page, Account menu and Change password (browser).**
+- [x] 4. **Sign-in page, Account menu and Change password (browser).**
   - `signin.html`: a visible username field, labelled `Username`, with `autocomplete="username"`, `autocapitalize="none"`, `autocorrect="off"`, `spellcheck="false"` and a `>= 16 px` font size, filled from `{{USERNAME}}`. The hidden `owner` field goes.
   - `signin.js`: blocks an empty or spaces-only username and an empty password, and on a `wrong` state focuses the password field.
   - `GET /api/account` and `POST /api/account/password` in `AccountApiMixin` (`src/pdf_podcast/account_api.py`).

@@ -69,6 +69,17 @@ class GuessLimiter:
                 while len(self._rows) > self.max_entries:
                     self._rows.popitem(last=False)
 
+    def attempt(self, address: str) -> int:
+        """Check the block and count a try in one step, so a burst of parallel guesses can't all slip past the limit.
+        Returns the seconds to wait, or 0 when the try is allowed (and counted as a miss until success() clears it)."""
+        key = _bucket(address)
+        with self._lock:
+            row = self._rows.get(key)
+            if row and row["until"] > self.clock():
+                return math.ceil(row["until"] - self.clock())
+        self.miss(address)
+        return 0
+
     def success(self, address: str) -> None:
         with self._lock:
             self._rows.pop(_bucket(address), None)

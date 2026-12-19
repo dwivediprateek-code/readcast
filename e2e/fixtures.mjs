@@ -53,17 +53,27 @@ export async function startServer({ password = PASSWORD } = {}) {
     url,
     env,
     setPassword,
-    /** An episode that is ready to listen to, for tests that need something on the shelf. */
-    seedEpisode(title = "Prep Room", { audio = false } = {}) {
+    /** Make a member account straight in the accounts file, the way `readcast add-user` does. Works while the server runs. */
+    addAccount(username, value = PASSWORD) {
+      py("import sys; from pathlib import Path; from pdf_podcast.accounts import Accounts; Accounts(Path(sys.argv[1]), n=%d).add(sys.argv[2], sys.argv[3])".replace("%d", FAST), env, [env.READCAST_AUTH_DIR, username, value]);
+    },
+    /** An episode that is ready to listen to, for tests that need something on the shelf. It goes on `as`'s shelf (the owner's by default). */
+    seedEpisode(title = "Prep Room", { audio = false, as = "owner" } = {}) {
       return py(
-        "from pdf_podcast import store; i = store.new_id(); import sys\n" +
+        "import sys\n" +
+          "from pathlib import Path\n" +
+          "from pdf_podcast import store\n" +
+          "from pdf_podcast.accounts import Accounts\n" +
+          "who = Accounts(Path(sys.argv[3]), n=%d).by_username(sys.argv[4])\n".replace("%d", FAST) +
+          "store.current_account.set(who['id']); store.ensure_account_root(who['id'])\n" +
+          "i = store.new_id()\n" +
           "audio = sys.argv[2] == '1'\n" +
           "store.save_meta(i, {'id': i, 'status': 'done' if audio else 'script_ready', 'title': sys.argv[1], 'created': '2026-01-01T00:00:00+00:00', 'duration': 6.0, 'mode': 'solo'})\n" +
           "store.save_script(i, {'title': sys.argv[1], 'dek': '', 'mode': 'solo', 'words': 3, 'turns': [{'speaker': 'host', 'section': 'Open', 'text': 'One two three.'}, {'speaker': 'host', 'section': 'Open', 'text': 'Four five six.'}]})\n" +
           "audio and (store.episode_dir(i) / 'episode.mp3').write_bytes(b'ID3' + bytes(2000))\n" +
           "print(i)",
         env,
-        [title, audio ? "1" : "0"],
+        [title, audio ? "1" : "0", env.READCAST_AUTH_DIR, as],
       );
     },
     /** Delete every session on disk, as if they had all expired. */
@@ -107,8 +117,9 @@ export const test = base.extend({
 export { expect };
 
 /** Sign in through the page, the way the owner does. Leaves the page on the app. */
-export async function signIn(page, path = "/", password = PASSWORD) {
+export async function signIn(page, path = "/", password = PASSWORD, username = "owner") {
   await page.goto(path);
+  await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(password);
   await page.locator("#password").press("Enter");
   await expect(page.locator("#view")).toBeAttached();

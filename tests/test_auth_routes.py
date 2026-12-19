@@ -46,6 +46,8 @@ ROUTES = [
     ("DELETE", EP, ""),
     ("GET", "/api/feed", "/api/feed"),
     ("POST", "/api/feed/reset", "/api/feed/reset"),
+    ("GET", "/api/account", "/api/account"),
+    ("POST", "/api/account/password", "/api/account/password"),
 ]
 # Routes that answer without a session, on purpose (AC-001.1).
 OPEN = [

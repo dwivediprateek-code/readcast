@@ -2,6 +2,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { PASSWORD, expect, serverForFile, signIn, test } from "./fixtures.mjs";
 
+const NEW = "a brand new password";
+const WRONG = "wrong horse battery";
+let people = 0;
+
 const files = serverForFile();
 const SIGN_IN = "form[action='/signin']";
 const NOTICE = "You were signed out. Sign in again to keep working.";
@@ -15,15 +19,38 @@ async function openFeed(page) {
   await page.getByRole("menuitem", { name: "Podcast feed" }).click();
   await expect(page.getByRole("dialog", { name: "Podcast feed" })).toBeVisible();
 }
+async function openPassword(page) {
+  await openMenu(page);
+  await page.getByRole("menuitem", { name: "Change password" }).click();
+  await expect(page.getByRole("dialog", { name: "Change password" })).toBeVisible();
+}
+const dialog = (page) => page.getByRole("dialog", { name: "Change password" });
+async function fillPasswords(page, current, next, again = next) {
+  await dialog(page).getByLabel("Current password").fill(current);
+  await dialog(page).getByLabel("New password", { exact: true }).fill(next);
+  await dialog(page).getByLabel("New password again").fill(again);
+}
+/** Submit the way this device does: a tap on the phone, Enter on the desktop. */
+async function submitPassword(page, testInfo) {
+  if (testInfo.project.name === "phone") await page.locator("#password-go").tap();
+  else await dialog(page).getByLabel("New password again").press("Enter");
+}
+/** A member nobody else uses, signed in on this page. */
+async function newMember(page, path = "/") {
+  const name = `pat${(people += 1)}-${Date.now() % 100000}`;
+  files.server.addAccount(name, PASSWORD);
+  await signIn(page, path, PASSWORD, name);
+  return name;
+}
 const turn = (page) => page.getByLabel("Host, line 1");
 
 test.describe("the account menu", () => {
-  test("one menu button holds Podcast feed and Sign out, and the old RSS link is gone", async ({ page }) => {
+  test("one menu button holds Podcast feed, Change password and Sign out, and the old RSS link is gone", async ({ page }) => {
     await signIn(page);
     await expect(page.getByRole("link", { name: "RSS feed" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Account" })).toHaveCount(1);
     await openMenu(page);
-    await expect(page.getByRole("menuitem")).toHaveText(["Podcast feed", "Sign out"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["Podcast feed", "Change password", "Sign out"]);
     expect((await page.getByRole("menuitem").first().boundingBox()).height).toBeGreaterThanOrEqual(44);
     await page.keyboard.press("Escape");
     for (const name of ["Account", "Auto"]) expect((await page.getByRole("button", { name: new RegExp(name) }).boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -31,10 +58,149 @@ test.describe("the account menu", () => {
     expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(8);
     await openMenu(page);
     await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Change password" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toBeHidden();
     await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
+  });
+});
+
+test.describe("who is signed in", () => {
+  test("the menu names the owner and shows no privacy note", async ({ page }) => {
+    await signIn(page);
+    await openMenu(page);
+    await expect(page.locator("#who-name")).toHaveText("owner");
+    await expect(page.locator("#who-note")).toBeHidden();
+  });
+
+  test("the menu names a member, shows the privacy note, and fits the screen", async ({ page }) => {
+    const name = await newMember(page);
+    await openMenu(page);
+    await expect(page.locator("#who-name")).toHaveText(name);
+    await expect(page.locator("#who-note")).toBeVisible();
+    const box = await page.getByRole("menu", { name: "Account" }).boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
+  });
+
+  test("a member sees only their own shelf", async ({ page }) => {
+    files.server.seedEpisode("Owners private");
+    await newMember(page);
+    await expect(page.getByText("Owners private")).toHaveCount(0);
+  });
+});
+
+test.describe("changing your own password", () => {
+  test("success: a message, this device stays in, the person's other device is signed out, someone else's is not", async ({ page, browser }, testInfo) => {
+    const name = await newMember(page);
+    const other = await browser.newContext();
+    await other.setExtraHTTPHeaders({ "CF-Connecting-IP": "198.51.100.250" });
+    const there = await other.newPage();
+    await signIn(there, "/", PASSWORD, name);
+    const owner = await browser.newContext();
+    await owner.setExtraHTTPHeaders({ "CF-Connecting-IP": "198.51.100.251" });
+    const owners = await owner.newPage();
+    await signIn(owners);
+    await openPassword(page);
+    await fillPasswords(page, PASSWORD, NEW);
+    await submitPassword(page, testInfo);
+    await expect(page.getByRole("status").filter({ hasText: "Password changed. Your other devices are signed out." })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(page.locator("#view")).toBeAttached();
+    await there.reload();
+    await expect(there.locator(SIGN_IN)).toBeVisible();
+    await owners.reload();
+    await expect(owners.locator("#view")).toBeAttached();
+    await there.getByLabel("Username").fill(name);
+    await there.getByLabel("Password").fill(NEW);
+    await there.locator("#password").press("Enter");
+    await expect(there.locator("#view")).toBeAttached();
+    await other.close();
+    await owner.close();
+  });
+
+  test("a keyboard does it all, and Escape gives focus back to the Account button", async ({ page }) => {
+    await newMember(page);
+    await openMenu(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).getByLabel("Current password")).toBeFocused();
+    await page.keyboard.type(PASSWORD);
+    await page.keyboard.press("Tab");
+    await page.keyboard.type(NEW);
+    await page.keyboard.press("Tab");
+    await page.keyboard.type(NEW);
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Password changed.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
+  });
+
+  test("a mismatch, a short password and an empty current password are caught before anything is sent", async ({ page }, testInfo) => {
+    const sent = [];
+    page.on("request", (r) => r.url().includes("/api/account/password") && sent.push(r.url()));
+    await newMember(page);
+    await openPassword(page);
+    await submitPassword(page, testInfo);
+    await expect(page.getByText("Enter your current password.")).toBeVisible();
+    await expect(dialog(page).getByLabel("Current password")).toBeFocused();
+    await fillPasswords(page, PASSWORD, NEW, NEW + "x");
+    await submitPassword(page, testInfo);
+    await expect(page.getByText("The two new passwords don't match.")).toBeVisible();
+    await expect(dialog(page).getByLabel("New password again")).toBeFocused();
+    await fillPasswords(page, PASSWORD, "short");
+    await submitPassword(page, testInfo);
+    await expect(page.getByText("The new password must be 12 to 1,024 characters.")).toBeVisible();
+    await expect(dialog(page).getByLabel("New password", { exact: true })).toBeFocused();
+    expect(sent).toEqual([]);
+  });
+
+  test("Show passwords reveals all three fields, and closing hides them again", async ({ page }) => {
+    await newMember(page);
+    await openPassword(page);
+    await fillPasswords(page, PASSWORD, NEW);
+    await dialog(page).getByRole("button", { name: "Show passwords" }).click();
+    for (const label of ["Current password", "New password again"]) await expect(dialog(page).getByLabel(label)).toHaveAttribute("type", "text");
+    await page.keyboard.press("Escape");
+    await openPassword(page);
+    await expect(dialog(page).getByLabel("Current password")).toHaveAttribute("type", "password");
+    await expect(dialog(page).getByLabel("Current password")).toHaveValue("");
+  });
+
+  test("a wrong current password says so, keeps the new ones, and stays signed in", async ({ page }, testInfo) => {
+    await newMember(page);
+    await openPassword(page);
+    await fillPasswords(page, WRONG, NEW);
+    await submitPassword(page, testInfo);
+    await expect(page.getByText("Your current password isn't right.")).toBeVisible();
+    await expect(dialog(page).getByLabel("Current password")).toBeFocused();
+    await expect(dialog(page).getByLabel("New password", { exact: true })).toHaveValue(NEW);
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(page.locator("#view")).toBeAttached();
+  });
+
+  test("a blocked address is told how long to wait, and stays signed in", async ({ page }, testInfo) => {
+    await newMember(page);
+    await openPassword(page);
+    for (let i = 0; i < 5; i++) {
+      await fillPasswords(page, WRONG, NEW);
+      await submitPassword(page, testInfo);
+      await expect(page.getByText("Your current password isn't right.")).toBeVisible();
+      await dialog(page).getByLabel("Current password").fill("");
+      await page.evaluate(() => { document.getElementById("password-status").textContent = ""; });
+    }
+    await fillPasswords(page, PASSWORD, NEW);
+    await submitPassword(page, testInfo);
+    await expect(page.getByText("Too many tries. Try again in 15 minutes.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(page.locator("#view")).toBeAttached();
   });
 });
 
@@ -160,6 +326,7 @@ test.describe("AC-001.4 signing out", () => {
     await expect(page.locator(SIGN_IN)).toBeVisible();
     expect(prompts).toEqual([]);   // a reload because of sign-out must never ask "leave site?"
     await expect(page.getByText(NOTICE)).toBeVisible();
+    await page.getByLabel("Username").fill("owner");
     await page.getByLabel("Password").fill(PASSWORD);
     await page.locator("#password").press("Enter");
     await expect(page).toHaveURL(new RegExp(`episode=${id}`));
@@ -201,6 +368,10 @@ test.describe("accessibility of the menu and the feed dialog", () => {
       expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([]);
       await page.getByRole("menuitem", { name: "Podcast feed" }).click();
       await expect(page.getByRole("dialog", { name: "Podcast feed" })).toBeVisible();
+      expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
+      await openPassword(page);
       expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([]);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("button", { name: "Account" })).toBeFocused();

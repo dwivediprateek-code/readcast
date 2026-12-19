@@ -1,5 +1,5 @@
 "use strict";
-/* The account menu (Podcast feed, Sign out) and what happens when the session ends under an open page.
+/* The account menu (who you are, Podcast feed, Change password, Sign out) and what happens when the session ends under an open page.
    Loaded after core.js and before app.js; it reads app.js state (ep, draft, dirty ...) only when called. */
 
 let leaving = false;          // set while signing out or going to sign in, so nothing else reacts
@@ -71,7 +71,20 @@ function closeMenu(returnFocus) {
   accountButton.setAttribute("aria-expanded", "false");
   if (returnFocus) accountButton.focus();
 }
+const whoName = $("who-name"), whoUsage = $("who-usage"), whoNote = $("who-note");
+/* Who is signed in, and (for members) the privacy note. Read when the page loads and again whenever the menu opens. */
+async function refreshAccount() {
+  try {
+    const info = await api("/api/account");
+    whoName.textContent = info.username;
+    whoNote.hidden = info.role === "owner";
+    $("password-user").value = info.username;
+  } catch (err) { /* the menu still works without it */ }
+}
+refreshAccount();
+
 function openMenu() {
+  refreshAccount();
   accountMenu.hidden = false;
   accountButton.setAttribute("aria-expanded", "true");
   menuItems()[0].focus();
@@ -91,6 +104,7 @@ document.addEventListener("pointerdown", (event) => {
 });
 $("menu-out").addEventListener("click", () => { closeMenu(false); signOut(); });
 $("menu-feed").addEventListener("click", () => { closeMenu(false); openFeed(); });
+$("menu-pass").addEventListener("click", () => { closeMenu(false); openPassword(); });
 
 /* ---------- the private feed ---------- */
 
