@@ -35,8 +35,7 @@ class MediaMixin:
         host = self.headers.get("Host") or f"127.0.0.1:{PORT}"
         if not re.fullmatch(r"[A-Za-z0-9.:_-]+", host):
             host = f"127.0.0.1:{PORT}"
-        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
-        scheme = "https" if proto == "https" else "http"
+        scheme = "https" if self._is_https() else "http"
         return f"{scheme}://{host}"
 
     def _feed(self) -> None:
@@ -61,8 +60,10 @@ class MediaMixin:
         self.send_response(200)
         self.send_header("Content-Type", "application/rss+xml; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def _cover(self, episode_id: str) -> None:
         from pdf_podcast.publish import write_cover
@@ -92,9 +93,14 @@ class MediaMixin:
         if content_type is None or not path.is_relative_to(STATIC):
             self._error(404, "Not found.")
             return
-        self._file(path, content_type)
+        self._file(path, content_type, public=True)
 
-    def _file(self, path: Path, content_type: str) -> None:
+    def _file_cache(self, path: Path, public: bool) -> str:
+        if public:  # /static/: the only thing that may be stored by anyone
+            return "max-age=31536000" if path.suffix == ".woff2" else "no-cache"
+        return "private, max-age=31536000" if path.suffix == ".png" else "private, no-cache"
+
+    def _file(self, path: Path, content_type: str, public: bool = False) -> None:
         if not path.exists():
             self._error(404, "Missing page.")
             return
@@ -102,7 +108,7 @@ class MediaMixin:
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "max-age=31536000" if path.suffix in (".woff2", ".png") else "no-cache")
+        self.send_header("Cache-Control", self._file_cache(path, public))
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -122,6 +128,7 @@ class MediaMixin:
         self.send_header("Content-Type", "audio/mpeg")
         self.send_header("Content-Length", str(length))
         self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "private")
         self.send_header("Content-Disposition", f'inline; filename="{filename}.mp3"')
         if span:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")

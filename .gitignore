@@ -22,3 +22,7 @@ test-results/
 !.env.example
 *.log
 .DS_Store
+
+# Browser tests
+node_modules/
+playwright-report/

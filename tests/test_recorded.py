@@ -3,28 +3,19 @@
 import os
 import shutil
 import tempfile
-import threading
 import unittest
-import urllib.error
-import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from pdf_podcast import store
 from pdf_podcast.publish import write_cover
-from pdf_podcast.server import Handler
+from tests.auth_helpers import ServerCase
 
 
 def _script(*lines):
     return {"title": "T", "dek": "", "turns": [{"speaker": s, "section": c, "text": t} for s, c, t in lines]}
 
 
-class QuietHandler(Handler):
-    def log_message(self, fmt, *args):
-        pass
-
-
-class RecordedTests(unittest.TestCase):
+class RecordedTests(ServerCase, unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="readout-test-"))
         os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
@@ -76,20 +67,15 @@ class RecordedTests(unittest.TestCase):
                 self.assertEqual(image.size, (1400, 1400))
 
     def test_static_stays_in_its_folder(self):
-        httpd = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        base = f"http://127.0.0.1:{httpd.server_port}"
+        self.start_auth_server()
         try:
-            with urllib.request.urlopen(base + "/static/app.js") as response:
-                self.assertIn("javascript", response.headers["Content-Type"])
+            reply = self.client.get("/static/app.js")
+            self.assertEqual(reply.status, 200)
+            self.assertIn("javascript", reply.headers["Content-Type"])
             for path in ("/static/../server.py", "/static/%2e%2e/server.py", "/static//etc/passwd", "/static/nope.js"):
-                with self.assertRaises(urllib.error.HTTPError) as caught:
-                    urllib.request.urlopen(base + path)
-                self.assertEqual(caught.exception.code, 404)
-                caught.exception.close()
+                self.assertEqual(self.client.get(path).status, 404, path)
         finally:
-            httpd.shutdown()
-            httpd.server_close()
+            self.stop_auth_server()
 
 
 if __name__ == "__main__":

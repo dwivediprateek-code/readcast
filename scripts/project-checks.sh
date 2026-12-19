@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Project checks for Readcast (Python + vanilla HTML/CSS/JS).
 # Run via scripts/check.sh, which runs spec-gate.sh and check-specs.mjs first.
-#   project-checks.sh                       full check (fast checks + full unittest suite)
+#   project-checks.sh                       full check (fast checks + full unittest suite + browser tests)
 #   project-checks.sh --fast                static checks only: syntax, secrets, tokens, file size
 #   project-checks.sh --feature <paths...>  --fast plus only the named unittest files
 set -euo pipefail
@@ -107,3 +107,9 @@ if [ "${1:-}" = --feature ]; then
 fi
 
 step "unit tests" $PYTHON -m unittest discover -s tests
+
+# Browser tests (phone and desktop). Full run only: not --fast, not --feature.
+if [ -f playwright.config.mjs ] && command -v node >/dev/null; then
+  [ -d node_modules ] || npm install --no-audit --no-fund --ignore-scripts >/dev/null 2>&1
+  step "browser tests" npx playwright test
+fi

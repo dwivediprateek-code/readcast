@@ -1,0 +1,214 @@
+"""The one gate every request passes, and the sign-in and sign-out responders.
+
+Order, for every method (spec 001, AC-001.1):
+  1. A request that changes things must come from this site: otherwise 403.
+  2. The private feed answers without a session (404 unless the secret matches).
+  3. Static files, GET /signin and POST /signin answer without a session.
+  4. No valid session: the app address shows the sign-in page, everything else is 401.
+  5. A valid session reaches the normal routes.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import sys
+import threading
+from http import HTTPStatus
+from urllib.parse import parse_qs, urlparse
+
+from pdf_podcast import auth
+from pdf_podcast.media import STATIC
+
+SIGNIN_BODY_LIMIT = 4096
+FEED_IN_LOG = re.compile(r"/feed/[^/\s?]+")
+_AUTH_LOCK = threading.Lock()
+
+
+class GateMixin:
+    """Mixed into the request handler, which supplies _route() and the media responders."""
+
+    _cookie_header: str | None = None
+
+    # ----- plumbing -----
+
+    def _auth(self) -> auth.Auth:
+        server = self.server
+        with _AUTH_LOCK:
+            if getattr(server, "auth", None) is None:
+                server.auth = auth.Auth()
+            return server.auth
+
+    def _peer(self) -> str:
+        return self.client_address[0]
+
+    def _local(self) -> str:
+        return self.connection.getsockname()[0]
+
+    def _is_https(self) -> bool:
+        return auth.request_is_https(self._peer(), self._local(), self.headers)
+
+    def log_message(self, fmt: str, *args) -> None:
+        text = FEED_IN_LOG.sub("/feed/***", fmt % args)
+        sys.stderr.write("%s %s\n" % (self.address_string(), text))
+
+    def end_headers(self) -> None:
+        if self._cookie_header:
+            self.send_header("Set-Cookie", self._cookie_header)
+        super().end_headers()
+
+    def send_error(self, code, message=None, explain=None) -> None:
+        """Malformed requests get the same plain answer as everything else, never a stock error page."""
+        try:
+            phrase = HTTPStatus(code).phrase
+        except ValueError:
+            phrase = "Error"
+        self.close_connection = True
+        self._json(code, {"error": phrase + "."})
+
+    def _json(self, code: int, payload) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store" if code >= 400 else "private")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _error(self, code: int, message: str) -> None:
+        self._json(code, {"error": message})
+
+    def _redirect(self, location: str) -> None:
+        self.send_response(303)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def __getattr__(self, name: str):
+        # Every method the client can name goes through the gate, so none can slip past it.
+        if name.startswith("do_"):
+            return lambda: self._dispatch(name[3:])
+        raise AttributeError(name)
+
+    # ----- the gate -----
+
+    def _dispatch(self, method: str) -> None:
+        self._cookie_header = None
+        path = urlparse(self.path).path
+        reading = method in ("GET", "HEAD")
+        try:
+            if not auth.same_origin(method, self.headers, self._base()):
+                self._error(403, "Blocked.")
+            elif reading and (path in ("/podcast.xml", "/feed") or path.startswith("/feed/")):
+                self._feed_request(path)
+            elif reading and path.startswith("/static/"):
+                self._static(path[len("/static/") :])
+            elif reading and path == "/signin":
+                self._redirect("/")
+            elif method == "POST" and path == "/signin":
+                self._sign_in()
+            elif not self._signed_in():
+                if reading and path in ("/", "/index.html"):
+                    state = "ready" if self._auth().is_set() else "unset"
+                    self._signin_page(200, state, self._return_target())
+                else:
+                    self._error(401, "Sign in required.")
+            elif method == "POST" and path == "/signout":
+                self._sign_out()
+            else:
+                self._route(method, path)
+        except (BrokenPipeError, ConnectionResetError):
+            raise
+        except Exception:
+            self._error(500, "Something went wrong.")
+
+    def _cookie_token(self) -> str | None:
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == auth.COOKIE and value:
+                return value
+        return None
+
+    def _cookie(self, token: str, max_age: int) -> str:
+        secure = "; Secure" if self._is_https() else ""
+        return f"{auth.COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}{secure}"
+
+    def _signed_in(self) -> bool:
+        token = self._cookie_token()
+        if not token:
+            return False
+        a = self._auth()
+        valid, refresh = a.sessions.check(token, a.generation())
+        if valid and refresh:
+            a.sessions.refresh(token)
+            self._cookie_header = self._cookie(token, auth.SESSION_DAYS * 86400)
+        return valid
+
+    # ----- the feed hook (task 4 fills it in) -----
+
+    def _feed_request(self, path: str) -> None:
+        self._error(404, "Not found.")
+
+    # ----- sign-in page -----
+
+    def _return_target(self) -> str:
+        parsed = urlparse(self.path)
+        target = "/" + ("?" + parsed.query if parsed.query else "")
+        return auth.safe_return_path(target)
+
+    def _signin_page(self, code: int, state: str, next_path: str, retry_after: int | None = None) -> None:
+        page = (STATIC / "signin.html").read_text(encoding="utf-8")
+        page = page.replace("{{STATE}}", html.escape(state, quote=True)).replace("{{NEXT}}", html.escape(next_path, quote=True))
+        body = page.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        if retry_after:
+            self.send_header("Retry-After", str(retry_after))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _sign_in(self) -> None:
+        length_text = self.headers.get("Content-Length") or "0"
+        if self.headers.get("Transfer-Encoding") or not length_text.isascii() or not length_text.isdigit():
+            self._error(400, "That request could not be read.")
+            return
+        if int(length_text) > SIGNIN_BODY_LIMIT:
+            self._error(413, "That request is too large.")
+            return
+        raw = self.rfile.read(int(length_text)) if int(length_text) else b""
+        form = parse_qs(raw.decode("utf-8", errors="replace"), keep_blank_values=True)
+        password = (form.get("password") or [""])[0]
+        next_path = auth.safe_return_path((form.get("next") or ["/"])[0])
+        a = self._auth()
+        if not a.is_set():
+            self._signin_page(503, "unset", next_path)
+            return
+        address = auth.client_address(self._peer(), self._local(), self.headers)
+        wait = a.limiter.blocked_for(address)
+        if wait:
+            self._signin_page(429, f"locked:{-(-wait // 60)}", next_path, retry_after=wait)
+            return
+        if not password.strip():
+            self._signin_page(401, "wrong", next_path)
+            return
+        if not a.check_password(password):
+            a.limiter.miss(address)
+            self._signin_page(401, "wrong", next_path)
+            return
+        a.limiter.success(address)
+        token = a.sessions.create(a.generation())
+        self._cookie_header = self._cookie(token, auth.SESSION_DAYS * 86400)
+        self._redirect(next_path)
+
+    def _sign_out(self) -> None:
+        self._auth().sessions.end(self._cookie_token())
+        self._cookie_header = self._cookie("", 0)
+        self.send_response(204)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -37,6 +36,7 @@ from pdf_podcast.store import (
     source_from_extract,
 )
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, VOICES, get_voice, voice_label
+from pdf_podcast.gate import GateMixin
 from pdf_podcast.jobs import (
     _BUSY,
     _BUSY_LOCK,
@@ -58,22 +58,8 @@ HOST = "127.0.0.1"
 MAX_PDF = 40_000_000
 
 
-class Handler(MediaMixin, BaseHTTPRequestHandler):
+class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
     server_version = "Readcast/0.1"
-
-    def log_message(self, fmt: str, *args) -> None:
-        sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
-
-    def _json(self, code: int, payload) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _error(self, code: int, message: str) -> None:
-        self._json(code, {"error": message})
 
     def _read_body(self, limit: int) -> bytes:
         length = int(self.headers.get("Content-Length") or 0)
@@ -90,23 +76,16 @@ class Handler(MediaMixin, BaseHTTPRequestHandler):
             raise ValueError("Expected a JSON object.")
         return data
 
-    def do_GET(self) -> None:
-        path = urlparse(self.path).path
+    def _get(self, path: str) -> None:
         try:
             if path in ("/", "/index.html"):
                 self._file(STATIC / "index.html", "text/html; charset=utf-8")
-                return
-            if path.startswith("/static/"):
-                self._static(path[len("/static/") :])
                 return
             if path == "/api/options":
                 self._json(200, {"models": list_models(), "voices": [{**v, "label": voice_label(v)} for v in VOICES], "default_model": DEFAULT_MODEL, "default_host": DEFAULT_HOST, "default_guest": DEFAULT_GUEST})
                 return
             if path == "/api/episodes":
                 self._json(200, {"episodes": list_episodes()})
-                return
-            if path == "/podcast.xml":
-                self._feed()
                 return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "":
@@ -136,22 +115,29 @@ class Handler(MediaMixin, BaseHTTPRequestHandler):
         except Exception as exc:
             self._error(500, str(exc))
 
+    def _route(self, method: str, path: str) -> None:
+        handler = {"GET": self._get, "HEAD": self._get, "POST": self._post, "PUT": self._put, "DELETE": self._delete}.get(method)
+        if handler is None:
+            self._error(405, "Not allowed.")
+            return
+        handler(path)
+
+    def do_GET(self) -> None:
+        self._dispatch("GET")
+
     def do_HEAD(self) -> None:
-        path = urlparse(self.path).path
-        try:
-            if path in ("/", "/index.html"):
-                self._file(STATIC / "index.html", "text/html; charset=utf-8")
-                return
-            episode_id, rest = _split_episode(path)
-            if episode_id and rest == "/audio":
-                self._audio(episode_id)
-                return
-            self.send_error(404)
-        except Exception:
-            self.send_error(500)
+        self._dispatch("HEAD")
 
     def do_POST(self) -> None:
-        path = urlparse(self.path).path
+        self._dispatch("POST")
+
+    def do_PUT(self) -> None:
+        self._dispatch("PUT")
+
+    def do_DELETE(self) -> None:
+        self._dispatch("DELETE")
+
+    def _post(self, path: str) -> None:
         try:
             if path == "/api/episodes":
                 self._create()
@@ -192,8 +178,7 @@ class Handler(MediaMixin, BaseHTTPRequestHandler):
         except Exception as exc:
             self._error(500, str(exc))
 
-    def do_PUT(self) -> None:
-        path = urlparse(self.path).path
+    def _put(self, path: str) -> None:
         try:
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "":
@@ -241,8 +226,7 @@ class Handler(MediaMixin, BaseHTTPRequestHandler):
         except Exception as exc:
             self._error(500, str(exc))
 
-    def do_DELETE(self) -> None:
-        path = urlparse(self.path).path
+    def _delete(self, path: str) -> None:
         try:
             episode_id, rest = _split_episode(path)
             if not episode_id or rest != "":

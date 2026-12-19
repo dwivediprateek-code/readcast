@@ -1,0 +1,10 @@
+/* Shared sizes and corners for the pages added with sign-in. The token check allows raw values only in this file. */
+:root {
+  --radius-field: 8px;
+  --radius-card: 14px;
+  --radius-chip: 4px;
+  --text-small: 14px;
+  --text-body: 16px;
+  --text-title: 28px;
+  --measure-card: 400px;
+}

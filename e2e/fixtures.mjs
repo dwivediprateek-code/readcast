@@ -1,0 +1,111 @@
+// Test plumbing: one real Readcast server per test file, with its own temp folders for episodes and sign-in files.
+import { test as base, expect } from "@playwright/test";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+export const PASSWORD = "correct horse battery";
+export const FAST = 16; // scrypt cost for tests only
+
+const ROOT = process.cwd();
+const PYTHON = process.env.PYTHON || (existsSync(join(ROOT, ".venv/bin/python")) ? join(ROOT, ".venv/bin/python") : "python3");
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+    probe.on("error", reject);
+  });
+}
+
+function py(code, env, args = []) {
+  const run = spawnSync(PYTHON, ["-c", code, ...args], { env: { ...process.env, ...env }, encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`python failed: ${run.stderr}`);
+  return run.stdout.trim();
+}
+
+export async function startServer({ password = PASSWORD } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "readcast-e2e-"));
+  const env = {
+    PDF_PODCAST_HOME: join(home, "episodes"),
+    READCAST_AUTH_DIR: join(home, "auth"),
+    READCAST_TESTING: "1",
+    PYTHONPATH: join(ROOT, "src"),
+  };
+  const setPassword = (value) =>
+    py("import sys; from pathlib import Path; from pdf_podcast import auth; auth.set_password(Path(sys.argv[1]), sys.argv[2], n=%d)".replace("%d", FAST), env, [env.READCAST_AUTH_DIR, value]);
+  if (password) setPassword(password);
+  const port = await freePort();
+  const child = spawn(PYTHON, ["-m", "pdf_podcast.server", "serve", "--port", String(port)], { env: { ...process.env, ...env }, stdio: "ignore" });
+  const url = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(url + "/static/icon.svg")).ok) break;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return {
+    url,
+    env,
+    setPassword,
+    /** An episode that is ready to listen to, for tests that need something on the shelf. */
+    seedEpisode(title = "Prep Room") {
+      return py(
+        "from pdf_podcast import store; i = store.new_id(); import sys\n" +
+          "store.save_meta(i, {'id': i, 'status': 'script_ready', 'title': sys.argv[1], 'created': '2026-01-01T00:00:00+00:00'})\n" +
+          "store.save_script(i, {'title': sys.argv[1], 'dek': '', 'mode': 'solo', 'words': 3, 'turns': [{'speaker': 'host', 'section': 'Open', 'text': 'One two three.'}]})\n" +
+          "print(i)",
+        env,
+        [title],
+      );
+    },
+    /** Delete every session on disk, as if they had all expired. */
+    endSessions() {
+      py("import sys, pathlib; pathlib.Path(sys.argv[1], 'sessions.json').write_text('{}')", env, [env.READCAST_AUTH_DIR]);
+    },
+    stop() {
+      child.kill("SIGTERM");
+      rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
+let current = null;
+let visitor = 0;
+
+/** Call once at the top of a spec file: starts a server before its tests and stops it after. */
+export function serverForFile(options) {
+  const holder = { server: null };
+  test.beforeAll(async () => {
+    holder.server = await startServer(options);
+    current = holder.server;
+  });
+  test.afterAll(() => {
+    holder.server?.stop();
+    current = null;
+  });
+  return holder;
+}
+
+export const test = base.extend({
+  baseURL: async ({}, use) => use(current?.url),
+  // Each test is a different visitor to the tunnel, so wrong-password counts never leak between tests.
+  context: async ({ context }, use) => {
+    visitor += 1;
+    await context.setExtraHTTPHeaders({ "CF-Connecting-IP": `198.51.100.${(visitor % 250) + 1}` });
+    await use(context);
+  },
+});
+
+export { expect };
+
+/** The way this device presses the main button: a tap on the phone, Enter on the desktop. */
+export async function submitLikeThisDevice(page, testInfo, selector = "#go") {
+  if (testInfo.project.name === "phone") await page.locator(selector).tap();
+  else await page.locator("#password").press("Enter");
+}
