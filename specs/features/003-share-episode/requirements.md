@@ -96,4 +96,3 @@ As the friend who gets the link, I want it to open straight into a calm player t
 
 Must be empty before approval.
 
-- Q1, Q2 and Q3 in the chat on 2026-12-20 (link expiry, whether members can share, and whether the listener reads along).

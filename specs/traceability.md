@@ -18,3 +18,8 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 | R-008 | 002-multi-user | AC-002.5 | `tests/test_limits.py`, `e2e/members.spec.mjs` | Validated |
 | R-007 | 002-multi-user | AC-002.6 | `tests/test_account_routes.py`, `e2e/account.spec.mjs` | Validated |
 | R-008 | 002-multi-user | AC-002.7 | `tests/test_migrate.py` | Validated |
+| R-009 | 003-share-episode | AC-003.1 | (planned) | Draft |
+| R-009, R-007 | 003-share-episode | AC-003.2 | (planned) | Draft |
+| R-009, R-007 | 003-share-episode | AC-003.3 | (planned) | Draft |
+| R-009 | 003-share-episode | AC-003.4 | (planned) | Draft |
+| R-009 | 003-share-episode | AC-003.5 | (planned) | Draft |

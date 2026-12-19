@@ -370,3 +370,55 @@ After the spec is frozen, change notes go here too.
 - **Why:** The owner replied "Go" to the plan with option A recommended.
 - **Date:** 2026-12-19
 - **Affects:** `specs/features/002-multi-user/plan.md`, ADR 0001, ADR 0002
+
+## D-038 · Change note · Costly to change
+
+- **Question:** How does feature `003-share-episode` change the frozen product spec?
+- **Answer:** Adds R-009 (share one episode by link). "Out of scope" narrows from "sharing episodes between accounts" to sharing with another account inside Readcast. "Privacy and data" says a shared episode is open to anyone with its link. Version v1.1. The feature also changes AC-001.1 (a new open route) and AC-002.1 (`list-users` column, `stop-sharing`).
+- **Decided by:** Owner (asked to "build 5 properly", sharing an episode by link, on 2026-12-20)
+- **Why:** Keep spec and code in sync before building.
+- **Date:** 2026-12-20
+- **Affects:** `specs/product/spec.md` R-009, Privacy and data, Out of scope; `specs/roadmap.md`; `specs/traceability.md`
+
+## D-039 · Share links do not expire · Cheap to change
+
+- **Question:** You send a link in a group chat. Does it still work in three months?
+- **Answer:** A. It works until its owner chooses Stop sharing. No expiry, no password, no play limit.
+- **Decided by:** Owner accepted the recommendation
+- **Why:** Links go to friends, and a dead link in an old chat feels broken. Stop sharing, deleting the episode and `readcast stop-sharing` cover mistakes. Revisit if links travel beyond people the sharer knows.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/003-share-episode/requirements.md` AC-003.3, Out of scope
+
+## D-040 · Members can share · Cheap to change
+
+- **Question:** Can a member share an episode publicly from the owner's domain?
+- **Answer:** A. Yes, the same as the owner. `readcast list-users` shows the number of shared episodes per account, and `readcast stop-sharing <username>` stops all of one person's links.
+- **Decided by:** Owner accepted the recommendation
+- **Why:** Members are a few people the owner invited; a kill switch on the machine covers mistakes without an admin screen.
+- **Date:** 2026-12-20
+- **Affects:** AC-003.5, Changes AC-002.1
+
+## D-041 · The listener reads along · Cheap to change
+
+- **Question:** Does the friend get the read-along transcript, or audio only?
+- **Answer:** A. Audio, the read-along transcript of the last recording, and chapters. Never sources, notes, the editor or versions.
+- **Decided by:** Owner accepted the recommendation
+- **Why:** The read-along is what sets Readcast apart, and the transcript only shows what the episode already says out loud.
+- **Date:** 2026-12-20
+- **Affects:** AC-003.2, AC-003.4
+
+## D-042 · Agent defaults for 003 · Cheap to change
+
+- **Question:** The smaller choices in the `003-share-episode` draft.
+- **Answer:**
+  - Only recorded episodes can be shared, and an episode has at most one link. Sharing again after stopping makes a new link.
+  - The link plays the last good recording and its recorded transcript, never unrecorded edits.
+  - Disabling an account stops its links; enabling it brings them back, the same as its feed.
+  - The share page has no download button, no analytics and no sign-in link. It sets `noindex` and no referrer, and the token is masked in the log.
+  - Phone uses the system share sheet where there is one, otherwise Copy.
+  - The owner's own interface shows a **Shared** label on the shelf and on the episode, nothing for other people's links.
+  - The owner, on the machine, said: "at any given time only the episode which is explicitly shared can be visible". Written into AC-003.2 as a rule with path-trick cases and tests.
+- **Decided by:** Agent default, except the last line (Owner)
+- **Why:** Smallest version that is safe to put on a public domain, consistent with how the private feed already behaves.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/003-share-episode/requirements.md`

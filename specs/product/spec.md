@@ -1,8 +1,8 @@
 # Product spec: Readcast
 
 Status: Frozen
-Version: v1
-Frozen on: 2026-12-19
+Version: v1.1
+Frozen on: 2026-12-19 (R-009 added 2026-12-20)
 
 ## One-page summary
 
@@ -59,12 +59,18 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Rules and limits:** No sign-up and no admin screen. Members get 5 AI scripts and 20 section rewrites a day, 1 heavy job at a time and 2 GB of episodes (changeable per member on the machine); the owner has no limits. Another person's episode answers `404`.
 - **Edge cases:** Disabling or removing a member signs them out and kills their feed at once; the owner account can't be removed. Detail in `specs/features/002-multi-user/requirements.md`; design in `docs/adr/0002-accounts-and-per-account-layout.md`.
 
+### R-009 Share one episode by link
+- **Requirement:** Anyone signed in can share one of their own recorded episodes by a private link. Whoever has the link can listen and read along without an account, and sees nothing else.
+- **Why:** The owner and members want to send a single episode to a friend without giving them an account.
+- **Rules and limits:** One link per episode, at least 128 random bits, working until its owner chooses Stop sharing. A link reaches only its own episode and only its last recording. Owner and members can both share; on the machine the owner sees counts per account and can stop all of one person's links.
+- **Edge cases:** Deleting the episode or disabling or removing the account stops its link at once. Detail in `specs/features/003-share-episode/requirements.md`.
+
 ## Privacy and data
 
 - Episode data (sources, notes, scripts, audio, covers, word timings) is stored locally under `episodes/` (excluded from git), separated by account.
 - Playback positions, theme, and highlight mode are stored in browser `localStorage`.
 - Deleting an episode removes its entire folder from disk.
-- Accounts behind username and password (R-007, R-008). Password hashes, session hashes and feed secrets stay on the machine, outside git. Members' episodes are private from other people in the app, but whoever runs the machine can read them on disk; members are told so.
+- Accounts behind username and password (R-007, R-008). Password hashes, session hashes and feed secrets stay on the machine, outside git. Members' episodes are private from other people in the app, but whoever runs the machine can read them on disk; members are told so. An episode someone chooses to share (R-009) can be heard and read by anyone with its link, until they stop sharing it.
 
 ## Non-functional requirements
 
@@ -80,6 +86,6 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 
 ## Out of scope for v1
 
-- Self sign-up, email invitations, an in-app admin screen, and sharing episodes between accounts.
+- Self sign-up, email invitations, an in-app admin screen, and sharing episodes with another account inside Readcast (sharing one episode by a public link is R-009).
 - Cloud storage or distributed workers.
 - Non-English Kokoro voice pipelines.
