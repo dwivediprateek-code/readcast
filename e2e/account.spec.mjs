@@ -68,6 +68,19 @@ test.describe("the account menu", () => {
     await expect(page.getByRole("menu")).toBeHidden();
     await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
   });
+
+  test("a browser that does not focus a pressed button (Safari, iPhone) still gets Sign out and Change password", async ({ page }) => {
+    await signIn(page);
+    // Safari lets go of focus when a button is pressed instead of moving it to the button. Do the same here.
+    await page.evaluate(() => document.addEventListener("mousedown", () => document.activeElement && document.activeElement.blur(), true));
+    await openMenu(page);
+    await page.getByRole("menuitem", { name: "Change password" }).click();
+    await expect(page.locator("#password")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await openMenu(page);
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.locator(SIGN_IN)).toBeVisible();
+  });
 });
 
 test.describe("who is signed in", () => {
