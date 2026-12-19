@@ -22,8 +22,9 @@ from pdf_podcast import auth
 from pdf_podcast.media import STATIC
 
 SIGNIN_BODY_LIMIT = 4096
-FEED_IN_LOG = re.compile(r"/feed/[^/\s?]+")
+FEED_IN_LOG = re.compile(r"/feed/[^\s?]+")  # everything after /feed/, however many slashes
 _AUTH_LOCK = threading.Lock()
+_HASHING = threading.BoundedSemaphore(2)  # scrypt uses real memory; never run more than two at once
 
 
 class GateMixin:
@@ -192,8 +193,11 @@ class GateMixin:
         if not password.strip():
             self._signin_page(401, "wrong", next_path)
             return
-        if not a.check_password(password):
-            a.limiter.miss(address)
+        # The try is counted before it is checked, so a burst of parallel guesses can't all slip past the limit.
+        a.limiter.miss(address)
+        with _HASHING:
+            ok = a.check_password(password)
+        if not ok:
             self._signin_page(401, "wrong", next_path)
             return
         a.limiter.success(address)

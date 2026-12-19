@@ -145,6 +145,24 @@ class ServerTests(ServerCase, unittest.TestCase):
         reply = self.client.form("/signin", {"password": PASSWORD}, headers={"X-Forwarded-Proto": "https", "Origin": f"https://127.0.0.1:{self.port}"})
         self.assertIn("Secure", reply.headers["Set-Cookie"])
 
+    def test_an_ipv6_address_in_the_host_header_signs_in(self):
+        host = f"[::1]:{self.port}"
+        reply = self.client.form("/signin", {"password": PASSWORD}, headers={"Host": host, "Origin": f"http://{host}"}, same_origin=False)
+        self.assertEqual(reply.status, 303)
+
+    def test_a_burst_of_parallel_guesses_is_still_limited_to_five(self):
+        results = []
+
+        def guess():
+            results.append(self.new_client().form("/signin", {"password": "wrong horse battery"}).status)
+
+        threads = [threading.Thread(target=guess) for _ in range(14)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(sorted(results), [401] * 5 + [429] * 9)
+
     def test_every_sign_in_gets_a_new_token(self):
         first, second = self.new_client(), self.new_client()
         first.sign_in()
@@ -320,6 +338,7 @@ class LogTests(ServerCase, unittest.TestCase):
     def test_logs_never_hold_the_feed_secret_cookie_or_password(self):
         captured = io.StringIO()
         with mock.patch("sys.stderr", captured):
+            self.client.get("/feed//SECRETVALUE123/podcast.xml")
             self.client.get("/feed/SECRETVALUE123/podcast.xml")
             self.client.get("/feed/SECRETVALUE123/episodes/abc/audio?x=1")
             self.client.form("/signin", {"password": PASSWORD})

@@ -1118,7 +1118,7 @@ async function flush() {
   if (!ok) toast(($("saved") && $("saved").textContent) || "The script was not saved.");
   return ok;
 }
-window.addEventListener("beforeunload", (event) => { if (dirty) event.preventDefault(); });
+window.addEventListener("beforeunload", (event) => { if (dirty && !leaving) event.preventDefault(); });  // leaving = signing in or out: a late save failure must not bring the prompt back
 
 async function rewrite(section) {
   try {
@@ -1249,7 +1249,7 @@ function drawListen(root) {
 /* ---------- keys, theme, start ---------- */
 
 window.addEventListener("keydown", (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey || $("voices").open) return;
+  if (event.metaKey || event.ctrlKey || event.altKey || $("voices").open || $("feed").open) return;
   if (event.target.closest("input, textarea, select, button, a, summary")) return;
   const e = now ? now.ep : ep && ep.audio ? ep : null;
   if (!e) return;

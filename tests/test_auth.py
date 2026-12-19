@@ -255,6 +255,12 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(auth.client_address(self.LOCAL, self.LOCAL, only_xff), "8.8.8.8")
         self.assertEqual(auth.client_address("127.0.0.1", self.LOCAL, headers()), "127.0.0.1")
 
+    def test_forwarded_for_split_over_several_headers_uses_the_last_entry(self):
+        h = Message()
+        h["X-Forwarded-For"] = "1.2.3.4"
+        h["X-Forwarded-For"] = "9.8.7.6"
+        self.assertEqual(auth.client_address(self.LOCAL, self.LOCAL, h), "9.8.7.6")
+
     def test_garbage_in_forwarding_headers_falls_back_to_the_peer(self):
         h = headers(CF_Connecting_IP="not-an-ip", X_Forwarded_For="also bad")
         self.assertEqual(auth.client_address("127.0.0.1", self.LOCAL, h), "127.0.0.1")

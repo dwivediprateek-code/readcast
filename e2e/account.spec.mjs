@@ -25,6 +25,11 @@ test.describe("the account menu", () => {
     await openMenu(page);
     await expect(page.getByRole("menuitem")).toHaveText(["Podcast feed", "Sign out"]);
     expect((await page.getByRole("menuitem").first().boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press("Escape");
+    for (const name of ["Account", "Auto"]) expect((await page.getByRole("button", { name: new RegExp(name) }).boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const [a, b] = [await page.locator("#account").boundingBox(), await page.locator("#theme").boundingBox()];
+    expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(8);
+    await openMenu(page);
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
     await page.keyboard.press("Escape");
@@ -44,6 +49,7 @@ test.describe("AC-001.5 the private feed", () => {
     const origin = new URL(page.url()).origin;
     await expect(link).toHaveValue(new RegExp(`^${origin}/feed/[A-Za-z0-9_-]{40,}/podcast\\.xml$`));
     await expect(page.getByText("Anyone with this link can listen.")).toBeVisible();
+    for (const box of [page.locator("#feed-close"), page.locator("#feed-reset"), page.locator("#feed-copy"), link]) expect((await box.boundingBox()).height).toBeGreaterThanOrEqual(44);
     if (testInfo.project.name === "phone") await page.getByRole("button", { name: "Copy" }).tap();
     else await page.getByRole("button", { name: "Copy" }).click();
     await expect(page.getByText("Copied.")).toBeVisible();
@@ -145,11 +151,14 @@ test.describe("AC-001.4 signing out", () => {
   });
 
   test("expiry mid-edit keeps the edit, says so, and saves it after signing back in", async ({ page }) => {
+    const prompts = [];
+    page.on("dialog", async (dialog) => { prompts.push(dialog.type()); await dialog.dismiss(); });
     const id = files.server.seedEpisode("Mid edit");
     await signIn(page, `/?episode=${id}&tab=script`);
     files.server.endSessions();
     await turn(page).fill("Kept through the sign-in.");
     await expect(page.locator(SIGN_IN)).toBeVisible();
+    expect(prompts).toEqual([]);   // a reload because of sign-out must never ask "leave site?"
     await expect(page.getByText(NOTICE)).toBeVisible();
     await page.getByLabel("Password").fill(PASSWORD);
     await page.locator("#password").press("Enter");

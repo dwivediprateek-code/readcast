@@ -54,7 +54,7 @@ def atomic_write(path: Path, data: str | bytes) -> None:
     """Write a file that only the owner can read, replacing any old one in one step."""
     path = Path(path)
     if not path.parent.exists():
-        path.parent.mkdir(parents=True, mode=0o700)
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         os.chmod(path.parent, 0o700)
     raw = data.encode() if isinstance(data, str) else data
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
@@ -144,8 +144,8 @@ class PasswordFile:
         self._lock = threading.Lock()
 
     def get(self) -> dict | None:
-        key = _stat_key(self.path)
         with self._lock:
+            key = _stat_key(self.path)
             if key != self._key or key is None:
                 record = _read_json(self.path) if key else None
                 valid = isinstance(record, dict) and "hash" in record and "salt" in record
@@ -340,7 +340,8 @@ def client_address(peer: str, local: str, headers) -> str:
     found = _valid_ip(headers.get("CF-Connecting-IP"))
     if found:
         return found
-    forwarded = (headers.get("X-Forwarded-For") or "").split(",")[-1]
+    lines = headers.get_all("X-Forwarded-For") if hasattr(headers, "get_all") else [headers.get("X-Forwarded-For")]
+    forwarded = ",".join(line for line in (lines or []) if line).split(",")[-1]
     return _valid_ip(forwarded) or peer
 
 

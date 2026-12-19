@@ -79,7 +79,9 @@ test.describe("AC-001.2 signing in", () => {
     await expect(toggle).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(field).toHaveAttribute("type", "password");
-    expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(40);
+    const [t, f] = [await toggle.boundingBox(), await field.boundingBox()];
+    expect(t.height).toBeGreaterThanOrEqual(44);
+    expect(t.x - (f.x + f.width)).toBeGreaterThanOrEqual(8);
   });
 });
 

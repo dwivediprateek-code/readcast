@@ -33,7 +33,7 @@ class MediaMixin:
 
     def _base(self) -> str:
         host = self.headers.get("Host") or f"127.0.0.1:{PORT}"
-        if not re.fullmatch(r"[A-Za-z0-9.:_-]+", host):
+        if not re.fullmatch(r"[A-Za-z0-9.:_\[\]-]+", host):
             host = f"127.0.0.1:{PORT}"
         scheme = "https" if self._is_https() else "http"
         return f"{scheme}://{host}"

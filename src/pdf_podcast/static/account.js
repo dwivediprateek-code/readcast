@@ -111,11 +111,11 @@ async function openFeed() {
     await showFeedLink((await api("/api/feed")).path);
   } catch (err) { toast(err.message); return; }
   feedBox.showModal();
-  feedLink.focus();
-  feedLink.select();
+  $("feed-copy").focus();
 }
 $("feed-close").addEventListener("click", () => feedBox.close());
 feedBox.addEventListener("close", () => accountButton.focus());
+feedBox.addEventListener("click", (event) => { if (event.target === feedBox) feedBox.close(); });
 
 $("feed-copy").addEventListener("click", async () => {
   try {
