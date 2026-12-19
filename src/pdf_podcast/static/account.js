@@ -118,8 +118,11 @@ accountMenu.addEventListener("keydown", (event) => {
   else if (event.key === "ArrowDown") { event.preventDefault(); items[(at + 1) % items.length].focus(); }
   else if (event.key === "ArrowUp") { event.preventDefault(); items[(at - 1 + items.length) % items.length].focus(); }
 });
+/* Tabbing away closes the menu. Focus going to nothing does not: Safari and iPhone let go of focus when a button is pressed,
+   and closing then would hide the item before the tap lands. Tapping outside is handled by the pointerdown below. */
 accountMenu.addEventListener("focusout", (event) => {
-  if (!accountMenu.hidden && !accountMenu.contains(event.relatedTarget) && event.relatedTarget !== accountButton) closeMenu(false);
+  const next = event.relatedTarget;
+  if (next && !accountMenu.hidden && !accountMenu.contains(next) && next !== accountButton) closeMenu(false);
 });
 document.addEventListener("pointerdown", (event) => {
   if (!accountMenu.hidden && !accountMenu.contains(event.target) && !accountButton.contains(event.target)) closeMenu(false);
