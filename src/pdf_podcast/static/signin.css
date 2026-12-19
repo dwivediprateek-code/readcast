@@ -1,0 +1,16 @@
+/* Sign-in page. Same inks and fonts as the app, one calm card. */
+.signin-body { display: grid; place-items: center; padding: 24px var(--gutter); }
+.signin { width: min(var(--measure-card), 100%); display: grid; gap: 24px; }
+.signin .mark { font-size: var(--text-title); justify-self: start; }
+.signin form { display: grid; gap: 4px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius-card); padding: 24px; }
+.signin .pw { display: flex; align-items: center; gap: 8px; }
+.signin input[type=password], .signin input[type=text]:not(.sr) { flex: 1; min-width: 0; font-size: var(--text-body); min-height: 44px; }
+.signin .pw .quiet { min-width: 64px; min-height: 44px; justify-content: center; }
+.signin .note { min-height: 3em; padding: 8px 0 12px; font-size: var(--text-small); color: var(--soft); }
+.signin .note.err { color: var(--ink); font-weight: 600; }
+.signin .note.err::before { content: "! "; display: inline-block; width: 1.4em; height: 1.4em; margin-right: 6px; border-radius: 50%; background: var(--ink); color: var(--sheet); text-align: center; line-height: 1.4em; font-weight: 800; }
+.signin .note.unset { min-height: 0; padding: 0; font-size: var(--text-body); color: var(--ink); }
+.signin code { font-family: ui-monospace, monospace; font-size: var(--text-small); background: var(--sunk); padding: 1px 6px; border-radius: var(--radius-chip); }
+.signin [aria-busy=true] { opacity: .7; }
+/* The username field exists for password managers only; it must not take space or cause a scroll. */
+.signin input.sr { position: absolute; left: 0; top: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; }

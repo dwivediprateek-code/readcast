@@ -5,420 +5,61 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 import threading
-import traceback
-from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from pdf_podcast.extract import extract_pdf
-from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, complete, list_models
-from pdf_podcast.script import (
-    JOBS,
-    SECTION_SCHEMA,
-    SECTION_SYSTEM,
-    canonical_section,
-    cast_for,
-    parse_script,
-    section_prompt,
-    splice_section,
-    validate_script,
-    write_script,
-)
+from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, list_models
+from pdf_podcast.script import JOBS, cast_for, validate_script
 from pdf_podcast.store import (
-    archive_script,
+    backfill_duration,
+    backfill_is_script,
     delete_episode,
     ensure_sources,
     episode_dir,
-    backfill_duration,
-    backfill_is_script,
     interrupt_stuck,
-    episode_shape,
     list_episodes,
     list_script_versions,
     load_cards,
     load_meta,
-    load_recorded,
     load_script,
     load_sources,
     new_id,
     public_view,
     restore_script,
-    save_cards,
     save_extract,
     save_meta,
-    save_recorded,
     save_script,
     save_sources,
     source_from_extract,
 )
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, VOICES, get_voice, voice_label
+from pdf_podcast.gate import GateMixin
+from pdf_podcast.jobs import (
+    _BUSY,
+    _BUSY_LOCK,
+    _CANCEL,
+    _audio_exists,
+    _claim,
+    _clear_cancel,
+    _import_script,
+    _now,
+    _release,
+    _run_render,
+    _run_script,
+    _run_section,
+    _update,
+)
+from pdf_podcast.media import COVER, PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
 
 HOST = "127.0.0.1"
-PORT = 8020
 MAX_PDF = 40_000_000
-_BUSY: set[str] = set()
-_CANCEL: set[str] = set()
-_BUSY_LOCK = threading.Lock()
-STATIC = Path(__file__).resolve().parent / "static"
-STATIC_TYPES = {
-    ".css": "text/css; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".woff2": "font/woff2",
-    ".svg": "image/svg+xml",
-}
-# The name changes when the cover design does, so older artwork is redrawn.
-COVER = "cover-2.png"
 
 
-class _Cancelled(Exception):
-    """Raised inside a worker when the episode was stopped on purpose."""
-
-
-def _audio_exists(episode_id: str) -> bool:
-    return (episode_dir(episode_id) / "episode.mp3").exists()
-
-
-def _raise_if_cancelled(episode_id: str) -> None:
-    with _BUSY_LOCK:
-        if episode_id in _CANCEL:
-            raise _Cancelled()
-
-
-def _clear_cancel(episode_id: str) -> None:
-    with _BUSY_LOCK:
-        _CANCEL.discard(episode_id)
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def _update(episode_id: str, **fields) -> None:
-    meta = load_meta(episode_id)
-    meta.update(fields)
-    save_meta(episode_id, meta)
-
-
-def _claim(episode_id: str) -> bool:
-    with _BUSY_LOCK:
-        if episode_id in _BUSY:
-            return False
-        _BUSY.add(episode_id)
-        return True
-
-
-def _release(episode_id: str) -> None:
-    with _BUSY_LOCK:
-        _BUSY.discard(episode_id)
-
-
-def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str, record: dict | None = None) -> None:
-    """Write the script. With record, go straight on to the audio under the same claim."""
-    recording = False
-    try:
-        sources = load_sources(episode_id)
-
-        def on_status(message: str) -> None:
-            _raise_if_cancelled(episode_id)
-            _update(episode_id, status="scripting", message=message, error="")
-
-        script, cards = write_script(
-            sources,
-            model,
-            job,
-            minutes,
-            focus,
-            f"ses_pdfpodcast_{episode_id}",
-            on_status,
-        )
-        save_cards(episode_id, cards)
-        archive_script(episode_id)
-        save_script(episode_id, script)
-        _update(
-            episode_id,
-            status="script_ready",
-            message=f"Script ready, {script['words']} spoken words.",
-            error="",
-            title=script["title"],
-            mode=script["mode"],
-            job=job,
-        )
-        if record is not None:
-            _raise_if_cancelled(episode_id)
-            recording = True
-    except _Cancelled:
-        if load_script(episode_id) is None:
-            status, note = "ready", "Stopped. Nothing was overwritten."
-        elif _audio_exists(episode_id):
-            status, note = "done", "Stopped. The old script and audio are untouched."
-        else:
-            status, note = "script_ready", "Stopped. The old script is untouched."
-        _update(episode_id, status=status, message=note, error="")
-    except Exception as exc:
-        if getattr(exc, "cards", None):
-            save_cards(episode_id, exc.cards)
-        _update(episode_id, status="error", message="", error=str(exc))
-        traceback.print_exc()
-    finally:
-        if not recording:
-            _release(episode_id)
-            _clear_cancel(episode_id)
-    if recording:
-        _run_render(episode_id, record["host_voice"], record["guest_voice"], record["speed"], record["music"])
-
-
-def _finish_audio(episode_id: str, script: dict, chapters: list[dict]):
-    """Cover art and ID3 tags. A failure here leaves the recording in place."""
-    from pdf_podcast.publish import tag_episode, write_cover
-
-    folder = episode_dir(episode_id)
-    kinds = []
-    for source in load_sources(episode_id):
-        kind = str(source.get("kind") or "")
-        if kind and kind not in kinds:
-            kinds.append(kind)
-    cover = folder / COVER
-    title = script.get("title") or "Readcast"
-    write_cover(cover, title, kinds, episode_shape(script), episode_id)
-    cues = []
-    clean = []
-    for chapter in chapters:
-        cues.extend(chapter.get("turns") or [])
-        clean.append({"title": chapter.get("title") or "Section", "start": chapter.get("start") or 0})
-    duration = float(cues[-1]["end"]) if cues else 0
-    tag_episode(folder / "episode.mp3", title, script.get("author") or "", clean, cover, duration)
-    return clean, cues, duration
-
-
-def _run_render(episode_id: str, host_voice: str, guest_voice: str, speed: float, music: bool = False) -> None:
-    try:
-        _update(
-            episode_id,
-            status="rendering",
-            message="Loading Kokoro.",
-            error="",
-            host_voice=host_voice,
-            guest_voice=guest_voice,
-            speed=speed,
-            music=music,
-            progress={},
-        )
-        script = load_script(episode_id)
-        if not script:
-            raise ProviderError("Write a script before rendering audio.")
-        included = [source for source in load_sources(episode_id) if source.get("included", True)]
-        script["author"] = next((source.get("author") or "" for source in included if source.get("author")), "")
-        folder = episode_dir(episode_id)
-
-        def on_turn(done: int, total: int) -> None:
-            _raise_if_cancelled(episode_id)
-            _update(
-                episode_id,
-                status="rendering",
-                message=f"Speaking turn {done} of {total}.",
-                error="",
-                progress={"done": done, "total": total},
-            )
-
-        from pdf_podcast.mix import render_episode
-        from pdf_podcast.timing import save_words
-
-        chapters = render_episode(
-            script,
-            host_voice,
-            guest_voice,
-            speed,
-            folder / "episode.wav",
-            folder / "episode.mp3",
-            on_turn,
-            music=music,
-            on_words=lambda cues, words: save_words(folder, cues, words),
-        )
-        save_recorded(episode_id, script)
-        try:
-            clean, cues, duration = _finish_audio(episode_id, script, chapters)
-        except Exception:
-            traceback.print_exc()
-            cues = []
-            clean = []
-            for chapter in chapters:
-                cues.extend(chapter.get("turns") or [])
-                clean.append({"title": chapter.get("title") or "Section", "start": chapter.get("start") or 0})
-            duration = float(cues[-1]["end"]) if cues else 0
-        _update(
-            episode_id,
-            status="done",
-            message="Episode is ready.",
-            error="",
-            chapters=clean,
-            cues=cues,
-            duration=duration,
-            music=music,
-            progress={},
-        )
-    except _Cancelled:
-        had_audio = _audio_exists(episode_id)
-        _update(
-            episode_id,
-            status="done" if had_audio else "script_ready",
-            message="Stopped. " + ("The last recording is still here." if had_audio else "No audio was written."),
-            error="",
-            progress={},
-        )
-    except Exception as exc:
-        _update(episode_id, status="error", message="", error=str(exc), progress={})
-        traceback.print_exc()
-    finally:
-        _release(episode_id)
-        _clear_cancel(episode_id)
-
-
-def _run_section(episode_id: str, section: str) -> None:
-    try:
-        script = load_script(episode_id)
-        cards = load_cards(episode_id)
-        if not script or not cards:
-            raise ProviderError("Write the script first, so the notes exist.")
-        section = canonical_section(section)
-        current = [turn for turn in script["turns"] if canonical_section(turn["section"]) == section]
-        if not current:
-            raise ProviderError(f"No turns belong to {section!r}.")
-
-        def on_status(message: str) -> None:
-            _raise_if_cancelled(episode_id)
-            _update(episode_id, status="scripting", message=message, error="")
-
-        on_status(f"Rewriting {section}.")
-        meta = load_meta(episode_id)
-        user = section_prompt(
-            script.get("job") or "deep",
-            script.get("mode") or "solo",
-            script.get("minutes") or 14,
-            meta.get("focus") or "",
-            section,
-            cards,
-            current,
-        )
-
-        def _shape(data):
-            if isinstance(data.get("turns"), list):
-                return data["turns"]
-            if data.get("text") and data.get("speaker"):
-                return [data]
-            raise ProviderError('Return one JSON object with a single key "turns", an array of turn objects.')
-
-        new_turns = _complete_json_retry(
-            script.get("model") or DEFAULT_MODEL,
-            SECTION_SYSTEM,
-            user,
-            SECTION_SCHEMA,
-            f"ses_pdfpodcast_{episode_id}_section",
-            validate=_shape,
-        )
-        updated = splice_section(script, section, new_turns, script.get("mode") or "solo")
-        archive_script(episode_id)
-        save_script(episode_id, updated)
-        has_audio = _audio_exists(episode_id)
-        _update(
-            episode_id,
-            title=updated["title"],
-            status="done" if has_audio else "script_ready",
-            message=f"{section} rewritten. Record again to hear it." if has_audio else f"{section} rewritten.",
-            error="",
-        )
-    except _Cancelled:
-        if load_script(episode_id) is None:
-            status, note = "ready", "Stopped. Nothing was overwritten."
-        elif _audio_exists(episode_id):
-            status, note = "done", "Stopped. The old script and audio are untouched."
-        else:
-            status, note = "script_ready", "Stopped. The old script is untouched."
-        _update(episode_id, status=status, message=note, error="")
-    except Exception as exc:
-        _update(episode_id, status="error", message="", error=str(exc))
-        traceback.print_exc()
-    finally:
-        _release(episode_id)
-        _clear_cancel(episode_id)
-
-
-def _import_script(episode_id: str, source: dict) -> None:
-    """Make this source the script, word for word. The script it replaces is kept."""
-    from pdf_podcast.import_script import read_aloud, read_script
-
-    fallback = str(source.get("title") or "")
-    if ":" in fallback[:30]:
-        fallback = ""  # a pasted script is titled by its first line, which is somebody talking
-    text = str(source.get("text") or "")
-    labelled = read_script(text, fallback)
-    script = labelled or read_aloud(text, fallback)
-    if script is None:
-        raise ValueError("There are no words to read in that source.")
-    extra = script.pop("extra_speakers")
-    script["minutes"] = max(1, round(script["words"] / 150))
-    script["job"] = "discussion" if script["mode"] == "duo" else "deep"
-    archive_script(episode_id)
-    save_script(episode_id, script)
-    names = " and ".join(script["names"][role] for role in ("host", "guest") if role in script["names"])
-    message = f"Read as a finished script: {names}, {len(script['turns'])} lines."
-    if labelled is None:
-        message = f"Set to be read word for word, {len(script['turns'])} lines."
-    if extra:
-        message += f" Only two voices are available, so {', '.join(extra)} will share the second one."
-    _update(
-        episode_id,
-        title=script["title"],
-        mode=script["mode"],
-        job=script["job"],
-        status="done" if _audio_exists(episode_id) else "script_ready",
-        message=message,
-        error="",
-    )
-
-
-def _complete_json_retry(
-    model_id: str,
-    system: str,
-    user: str,
-    schema: dict,
-    session_id: str,
-    validate=None,
-) -> dict:
-    last_error: Exception | None = None
-    for attempt in range(2):
-        prompt = user
-        if last_error is not None:
-            prompt += f"\n\nYour previous reply was rejected: {last_error}\nReturn only the JSON object."
-        raw = complete(model_id, system, prompt, schema, session_id)
-        try:
-            data = parse_script(raw)
-            return validate(data) if validate is not None else data
-        except ProviderError as exc:
-            last_error = exc
-            if attempt == 1:
-                raise
-    raise ProviderError("The model did not return usable JSON.")
-
-
-class Handler(BaseHTTPRequestHandler):
+class Handler(GateMixin, MediaMixin, BaseHTTPRequestHandler):
     server_version = "Readcast/0.1"
-
-    def log_message(self, fmt: str, *args) -> None:
-        sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
-
-    def _json(self, code: int, payload) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _error(self, code: int, message: str) -> None:
-        self._json(code, {"error": message})
 
     def _read_body(self, limit: int) -> bytes:
         length = int(self.headers.get("Content-Length") or 0)
@@ -435,14 +76,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Expected a JSON object.")
         return data
 
-    def do_GET(self) -> None:
-        path = urlparse(self.path).path
+    def _get(self, path: str) -> None:
         try:
             if path in ("/", "/index.html"):
                 self._file(STATIC / "index.html", "text/html; charset=utf-8")
-                return
-            if path.startswith("/static/"):
-                self._static(path[len("/static/") :])
                 return
             if path == "/api/options":
                 self._json(200, {"models": list_models(), "voices": [{**v, "label": voice_label(v)} for v in VOICES], "default_model": DEFAULT_MODEL, "default_host": DEFAULT_HOST, "default_guest": DEFAULT_GUEST})
@@ -450,8 +87,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/episodes":
                 self._json(200, {"episodes": list_episodes()})
                 return
-            if path == "/podcast.xml":
-                self._feed()
+            if path == "/api/feed":
+                self._feed_link(self._auth().feed.get())
                 return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "":
@@ -481,22 +118,29 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._error(500, str(exc))
 
+    def _route(self, method: str, path: str) -> None:
+        handler = {"GET": self._get, "HEAD": self._get, "POST": self._post, "PUT": self._put, "DELETE": self._delete}.get(method)
+        if handler is None:
+            self._error(405, "Not allowed.")
+            return
+        handler(path)
+
+    def do_GET(self) -> None:
+        self._dispatch("GET")
+
     def do_HEAD(self) -> None:
-        path = urlparse(self.path).path
-        try:
-            if path in ("/", "/index.html"):
-                self._file(STATIC / "index.html", "text/html; charset=utf-8")
-                return
-            episode_id, rest = _split_episode(path)
-            if episode_id and rest == "/audio":
-                self._audio(episode_id)
-                return
-            self.send_error(404)
-        except Exception:
-            self.send_error(500)
+        self._dispatch("HEAD")
 
     def do_POST(self) -> None:
-        path = urlparse(self.path).path
+        self._dispatch("POST")
+
+    def do_PUT(self) -> None:
+        self._dispatch("PUT")
+
+    def do_DELETE(self) -> None:
+        self._dispatch("DELETE")
+
+    def _post(self, path: str) -> None:
         try:
             if path == "/api/episodes":
                 self._create()
@@ -506,6 +150,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/preview-voice":
                 self._preview_voice()
+                return
+            if path == "/api/feed/reset":
+                self._feed_link(self._auth().feed.reset())
                 return
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "/script":
@@ -537,8 +184,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._error(500, str(exc))
 
-    def do_PUT(self) -> None:
-        path = urlparse(self.path).path
+    def _put(self, path: str) -> None:
         try:
             episode_id, rest = _split_episode(path)
             if episode_id and rest == "":
@@ -586,8 +232,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._error(500, str(exc))
 
-    def do_DELETE(self) -> None:
-        path = urlparse(self.path).path
+    def _delete(self, path: str) -> None:
         try:
             episode_id, rest = _split_episode(path)
             if not episode_id or rest != "":
@@ -603,6 +248,12 @@ class Handler(BaseHTTPRequestHandler):
             self._error(404, str(exc))
         except Exception as exc:
             self._error(500, str(exc))
+
+    def _feed_link(self, secret: str | None) -> None:
+        if not secret:
+            self._error(409, "Set a password first.")
+            return
+        self._json(200, {"path": f"/feed/{secret}/podcast.xml"})
 
     def _new_episode(self, extract: dict, filename: str) -> None:
         episode_id = new_id()
@@ -923,6 +574,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "audio/wav")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private")
         self.end_headers()
         self.wfile.write(data)
 
@@ -955,151 +607,6 @@ class Handler(BaseHTTPRequestHandler):
             script["title"] = title
             save_script(episode_id, script)
         self._json(200, public_view(episode_id))
-
-    def _base(self) -> str:
-        import re
-
-        host = self.headers.get("Host") or f"127.0.0.1:{PORT}"
-        if not re.fullmatch(r"[A-Za-z0-9.:_-]+", host):
-            host = f"127.0.0.1:{PORT}"
-        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
-        scheme = "https" if proto == "https" else "http"
-        return f"{scheme}://{host}"
-
-    def _feed(self) -> None:
-        from pdf_podcast.publish import rss_xml
-
-        rows = []
-        for row in list_episodes():
-            if not row.get("audio"):
-                continue
-            script = load_script(row["id"]) or {}
-            audio = episode_dir(row["id"]) / "episode.mp3"
-            rows.append(
-                {
-                    "id": row["id"],
-                    "title": script.get("title") or row.get("title") or "Untitled",
-                    "description": script.get("dek") or "",
-                    "created": row.get("created") or "",
-                    "bytes": audio.stat().st_size,
-                }
-            )
-        body = rss_xml(self._base(), rows).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/rss+xml; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _cover(self, episode_id: str) -> None:
-        from pdf_podcast.publish import write_cover
-
-        meta = load_meta(episode_id)
-        path = episode_dir(episode_id) / COVER
-        if not path.exists():
-            script = load_script(episode_id) or {}
-            kinds = []
-            for source in load_sources(episode_id):
-                kind = str(source.get("kind") or "")
-                if kind and kind not in kinds:
-                    kinds.append(kind)
-            title = script.get("title") or meta.get("title") or "Readcast"
-            write_cover(path, title, kinds, episode_shape(load_recorded(episode_id)), episode_id)
-        self._file(path, "image/png")
-
-    def _chapters(self, episode_id: str) -> None:
-        from pdf_podcast.publish import chapters_document
-
-        meta = load_meta(episode_id)
-        self._json(200, chapters_document(meta.get("chapters") or []))
-
-    def _static(self, name: str) -> None:
-        path = (STATIC / unquote(name)).resolve()
-        content_type = STATIC_TYPES.get(path.suffix)
-        if content_type is None or not path.is_relative_to(STATIC):
-            self._error(404, "Not found.")
-            return
-        self._file(path, content_type)
-
-    def _file(self, path: Path, content_type: str) -> None:
-        if not path.exists():
-            self._error(404, "Missing page.")
-            return
-        data = path.read_bytes()
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "max-age=31536000" if path.suffix in (".woff2", ".png") else "no-cache")
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
-
-    def _audio(self, episode_id: str) -> None:
-        path = episode_dir(episode_id) / "episode.mp3"
-        if not path.exists():
-            self._error(404, "No audio yet.")
-            return
-        size = path.stat().st_size
-        span = parse_range(self.headers.get("Range"), size)
-        title = (load_script(episode_id) or {}).get("title") or "episode"
-        filename = "".join(ch if ch.isalnum() or ch in " -_" else "-" for ch in title).strip() or "episode"
-        start, end = span if span else (0, size - 1)
-        length = max(0, end - start + 1)
-        self.send_response(206 if span else 200)
-        self.send_header("Content-Type", "audio/mpeg")
-        self.send_header("Content-Length", str(length))
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Disposition", f'inline; filename="{filename}.mp3"')
-        if span:
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.end_headers()
-        if self.command == "HEAD":
-            return
-        with path.open("rb") as handle:
-            handle.seek(start)
-            remaining = length
-            while remaining > 0:
-                block = handle.read(min(65_536, remaining))
-                if not block:
-                    break
-                self.wfile.write(block)
-                remaining -= len(block)
-
-
-def _split_episode(path: str) -> tuple[str | None, str]:
-    prefix = "/api/episodes/"
-    if not path.startswith(prefix):
-        return None, ""
-    rest = path[len(prefix) :]
-    episode_id, _, tail = rest.partition("/")
-    return episode_id, ("/" + tail) if tail else ""
-
-
-def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
-    """Inclusive (start, end) for one satisfiable bytes range. None means serve the whole file."""
-    spec = (header or "").strip()
-    if not spec.startswith("bytes="):
-        return None
-    body = spec[len("bytes=") :]
-    start_text, sep, end_text = body.partition("-")
-    if not sep or "," in body:
-        return None
-    try:
-        if not start_text:
-            if not end_text:
-                return None
-            suffix = int(end_text)
-            if suffix <= 0:
-                return None
-            return (max(0, size - suffix), size - 1)
-        start = int(start_text)
-        end = int(end_text) if end_text else size - 1
-    except ValueError:
-        return None
-    end = min(end, size - 1)
-    if start > end:
-        return None
-    return (start, end)
 
 
 def _ensure_espeak_path() -> None:
@@ -1136,7 +643,12 @@ def main() -> None:
     server.add_argument("--port", type=int, default=PORT)
     extract = sub.add_parser("extract", help="Print cleaned text stats for a PDF")
     extract.add_argument("pdf")
+    sub.add_parser("set-password", help="Set or change the sign-in password")
     args = parser.parse_args()
+    if args.cmd == "set-password":
+        from pdf_podcast.auth import cli_set_password
+
+        raise SystemExit(cli_set_password())
     if args.cmd == "extract":
         result = extract_pdf(Path(args.pdf))
         print(f"{result['title']}  {result['word_count']} words  labels={','.join(result['labels'])}")

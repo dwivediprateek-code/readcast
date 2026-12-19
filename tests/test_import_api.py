@@ -1,47 +1,33 @@
 """Scripts that arrive finished, over HTTP."""
 
-import json
 import os
 import shutil
 import tempfile
-import threading
 import unittest
-import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from tests.auth_helpers import ServerCase
 from pdf_podcast import store
-from pdf_podcast.server import Handler
 
 SCRIPT = "# Prep Room\n\nHosts: NINA and SAM\n\n" + "\n\n".join(
     ["NINA: Welcome to the show, it is good to have you here.", "SAM: Good to be here, as it is every single week.", "NINA: Shall we get going with it?", "SAM: Yes, let us begin at the beginning."]
 )
 
 
-class QuietHandler(Handler):
-    def log_message(self, fmt, *args):
-        pass
-
-
-class ImportApiTests(unittest.TestCase):
+class ImportApiTests(ServerCase, unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="readout-test-"))
         os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.start_auth_server()
+        self.client.sign_in()
 
     def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
+        self.stop_auth_server()
         os.environ.pop("PDF_PODCAST_HOME", None)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def call(self, method, path, body):
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{self.httpd.server_port}{path}", json.dumps(body).encode(), {"Content-Type": "application/json"}, method=method
-        )
-        with urllib.request.urlopen(request) as response:
-            return json.load(response)
+        return self.client.call(method, path, body)
 
     def test_a_pasted_script_is_ready_to_record(self):
         view = self.call("POST", "/api/episodes", {"text": SCRIPT, "title": "Prep Room"})

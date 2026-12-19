@@ -1,0 +1,209 @@
+// AC-001.4 sign out and expired sessions, AC-001.5 the private feed, and the in-page part of AC-001.6.
+import AxeBuilder from "@axe-core/playwright";
+import { PASSWORD, expect, serverForFile, signIn, test } from "./fixtures.mjs";
+
+const files = serverForFile();
+const SIGN_IN = "form[action='/signin']";
+const NOTICE = "You were signed out. Sign in again to keep working.";
+
+async function openMenu(page) {
+  await page.getByRole("button", { name: "Account" }).click();
+  await expect(page.getByRole("menu", { name: "Account" })).toBeVisible();
+}
+async function openFeed(page) {
+  await openMenu(page);
+  await page.getByRole("menuitem", { name: "Podcast feed" }).click();
+  await expect(page.getByRole("dialog", { name: "Podcast feed" })).toBeVisible();
+}
+const turn = (page) => page.getByLabel("Host, line 1");
+
+test.describe("the account menu", () => {
+  test("one menu button holds Podcast feed and Sign out, and the old RSS link is gone", async ({ page }) => {
+    await signIn(page);
+    await expect(page.getByRole("link", { name: "RSS feed" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Account" })).toHaveCount(1);
+    await openMenu(page);
+    await expect(page.getByRole("menuitem")).toHaveText(["Podcast feed", "Sign out"]);
+    expect((await page.getByRole("menuitem").first().boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press("Escape");
+    for (const name of ["Account", "Auto"]) expect((await page.getByRole("button", { name: new RegExp(name) }).boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const [a, b] = [await page.locator("#account").boundingBox(), await page.locator("#theme").boundingBox()];
+    expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(8);
+    await openMenu(page);
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
+  });
+});
+
+test.describe("AC-001.5 the private feed", () => {
+  test("the dialog shows the full link, and Copy works by tap and by click", async ({ page, context }, testInfo) => {
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { window.__copied = text; } } });
+    });
+    await signIn(page);
+    await openFeed(page);
+    const link = page.getByLabel("Private feed link");
+    const origin = new URL(page.url()).origin;
+    await expect(link).toHaveValue(new RegExp(`^${origin}/feed/[A-Za-z0-9_-]{40,}/podcast\\.xml$`));
+    await expect(page.getByText("Anyone with this link can listen.")).toBeVisible();
+    for (const box of [page.locator("#feed-close"), page.locator("#feed-reset"), page.locator("#feed-copy"), link]) expect((await box.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    if (testInfo.project.name === "phone") await page.getByRole("button", { name: "Copy" }).tap();
+    else await page.getByRole("button", { name: "Copy" }).click();
+    await expect(page.getByText("Copied.")).toBeVisible();
+    expect(await page.evaluate(() => window.__copied)).toBe(await link.inputValue());
+    // the link itself works without signing in
+    const anonymous = await page.context().browser().newContext();
+    expect((await anonymous.request.get(await link.inputValue())).status()).toBe(200);
+    await anonymous.close();
+  });
+
+  test("when copying is not allowed, the link is selected instead, with a hint for this device", async ({ page, context }, testInfo) => {
+    await context.addInitScript(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }));
+    await signIn(page);
+    await openFeed(page);
+    await page.getByRole("button", { name: "Copy" }).click();
+    const picked = await page.getByLabel("Private feed link").evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd) === el.value && el.value.length > 40);
+    expect(picked).toBe(true);
+    const hint = testInfo.project.name === "phone" ? /Tap Copy in the menu that appears/ : /Press Ctrl\+C/;
+    await expect(page.getByRole("status").filter({ hasText: "Link selected." })).toContainText(hint);
+  });
+
+  test("Reset link asks first, then the old link and its episode links stop working", async ({ page }, testInfo) => {
+    files.server.seedEpisode("Heard", { audio: true });
+    await signIn(page);
+    await openFeed(page);
+    const link = page.getByLabel("Private feed link");
+    const old = await link.inputValue();
+    const oldAudio = (await (await page.request.get(old)).text()).match(/url="([^"]+\/audio)"/)[1];
+    expect((await page.request.get(oldAudio)).status()).toBe(200);
+    const press = (name) => (testInfo.project.name === "phone" ? page.getByRole("button", { name, exact: true }).tap() : page.getByRole("button", { name, exact: true }).click());
+    await press("Reset link");
+    await expect(page.getByText("Reset the link?")).toBeVisible();
+    await press("Keep link");
+    await expect(link).toHaveValue(old);
+    await press("Reset link");
+    await page.locator("#feed-sure").click();
+    await expect(page.getByText("New link ready.")).toBeVisible();
+    const fresh = await link.inputValue();
+    expect(fresh).not.toBe(old);
+    expect((await page.request.get(old)).status()).toBe(404);
+    expect((await page.request.get(oldAudio)).status()).toBe(404);
+    expect((await page.request.get(fresh)).status()).toBe(200);
+  });
+});
+
+test.describe("AC-001.4 signing out", () => {
+  test("Sign out with an unsaved edit: no prompt, playback stops, lock screen cleared, sign-in appears", async ({ page }) => {
+    const id = files.server.seedEpisode("Heard", { audio: true });
+    const prompts = [];
+    page.on("dialog", async (dialog) => { prompts.push(dialog.type()); await dialog.dismiss(); });
+    await signIn(page, `/?episode=${id}&tab=listen`);
+    await page.getByRole("button", { name: /^Play Heard/ }).first().click();
+    expect(await page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe("Heard");
+    await page.getByRole("tab", { name: "Script" }).click();
+    await page.route(/\/script$/, (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+    await turn(page).fill("An edit that was never saved.");
+    let seen;
+    await page.route("**/signout", async (route) => {
+      seen = await page.evaluate(() => ({ meta: navigator.mediaSession.metadata, title: document.title, src: document.getElementById("player").getAttribute("src"), paused: document.getElementById("player").paused }));
+      await route.continue();
+    });
+    await openMenu(page);
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.locator(SIGN_IN)).toBeVisible();
+    expect(seen).toEqual({ meta: null, title: "Readcast", src: null, paused: true });
+    expect(prompts).toEqual([]);
+    await expect(page.getByText(NOTICE)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+    // nothing of the edit comes back after signing in again
+    await signIn(page, `/?episode=${id}&tab=script`);
+    await expect(turn(page)).toHaveValue("One two three.");
+  });
+
+  test("another tab of that session shows sign-in on its next action", async ({ context, page }) => {
+    const id = files.server.seedEpisode("Two tabs");
+    await signIn(page, `/?episode=${id}&tab=script`);
+    const other = await context.newPage();
+    await other.goto(`/?episode=${id}&tab=script`);
+    await expect(turn(other)).toBeVisible();
+    await openMenu(page);
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.locator(SIGN_IN)).toBeVisible();
+    await turn(other).fill("Typed after the session ended.");   // the autosave is the next action
+    await expect(other.locator(SIGN_IN)).toBeVisible();
+  });
+
+  test("a background check and a voice preview also find the signed-out state", async ({ context, page }) => {
+    await signIn(page);
+    const checks = await context.newPage();
+    const previews = await context.newPage();
+    await checks.goto("/");
+    await previews.goto("/");
+    await expect(checks.locator("#view")).toBeAttached();
+    files.server.endSessions();
+    await checks.evaluate(() => api("/api/episodes").catch(() => {}));
+    await expect(checks.locator(SIGN_IN)).toBeVisible();
+    await previews.evaluate(() => request("/api/preview-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {}));
+    await expect(previews.locator(SIGN_IN)).toBeVisible();
+  });
+
+  test("expiry mid-edit keeps the edit, says so, and saves it after signing back in", async ({ page }) => {
+    const prompts = [];
+    page.on("dialog", async (dialog) => { prompts.push(dialog.type()); await dialog.dismiss(); });
+    const id = files.server.seedEpisode("Mid edit");
+    await signIn(page, `/?episode=${id}&tab=script`);
+    files.server.endSessions();
+    await turn(page).fill("Kept through the sign-in.");
+    await expect(page.locator(SIGN_IN)).toBeVisible();
+    expect(prompts).toEqual([]);   // a reload because of sign-out must never ask "leave site?"
+    await expect(page.getByText(NOTICE)).toBeVisible();
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.locator("#password").press("Enter");
+    await expect(page).toHaveURL(new RegExp(`episode=${id}`));
+    await expect(turn(page)).toHaveValue("Kept through the sign-in.");
+    await expect.poll(async () => (await (await page.request.get(`/api/episodes/${id}`)).json()).script.turns[0].text).toBe("Kept through the sign-in.");
+  });
+
+  test("Play and Download on a signed-out Listen tab show sign-in, not a failure", async ({ context, page }) => {
+    const id = files.server.seedEpisode("Listen out", { audio: true });
+    await signIn(page, `/?episode=${id}&tab=listen`);
+    const second = await context.newPage();
+    await second.goto(`/?episode=${id}&tab=listen`);
+    await expect(second.getByRole("link", { name: "Download" })).toBeVisible();
+    files.server.endSessions();
+    await page.getByRole("button", { name: /^Play Listen out/ }).first().click();
+    await expect(page.locator(SIGN_IN)).toBeVisible();
+    await second.getByRole("link", { name: "Download" }).click();
+    await expect(second.locator(SIGN_IN)).toBeVisible();
+  });
+});
+
+test.describe("AC-001.6 a password change, seen from an open page", () => {
+  test("the next action in the page shows sign-in", async ({ page }) => {
+    const id = files.server.seedEpisode("Changed");
+    await signIn(page, `/?episode=${id}&tab=script`);
+    files.server.setPassword("a brand new password");
+    await turn(page).fill("Typed after the password changed.");
+    await expect(page.locator(SIGN_IN)).toBeVisible();
+    files.server.setPassword(PASSWORD);
+  });
+});
+
+test.describe("accessibility of the menu and the feed dialog", () => {
+  for (const scheme of ["light", "dark"]) {
+    test(`no axe violations, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await signIn(page);
+      await openMenu(page);
+      expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([]);
+      await page.getByRole("menuitem", { name: "Podcast feed" }).click();
+      await expect(page.getByRole("dialog", { name: "Podcast feed" })).toBeVisible();
+      expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
+    });
+  }
+});

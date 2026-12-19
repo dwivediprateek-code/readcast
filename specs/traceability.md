@@ -5,9 +5,9 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 
 | Requirement | Feature | Acceptance criterion | Test | Status |
 |---|---|---|---|---|
-| R-007 | 001-user-login | AC-001.1 | | Approved |
-| R-007 | 001-user-login | AC-001.2 | | Approved |
-| R-007 | 001-user-login | AC-001.3 | | Approved |
-| R-007 | 001-user-login | AC-001.4 | | Approved |
-| R-005, R-007 | 001-user-login | AC-001.5 | | Approved |
-| R-007 | 001-user-login | AC-001.6 | | Approved |
+| R-007 | 001-user-login | AC-001.1 | `tests/test_auth_routes.py`, `e2e/signin.spec.mjs` | Validated |
+| R-007 | 001-user-login | AC-001.2 | `tests/test_auth_routes.py`, `e2e/signin.spec.mjs` | Validated |
+| R-007 | 001-user-login | AC-001.3 | `tests/test_auth.py`, `tests/test_auth_routes.py`, `e2e/signin.spec.mjs` | Validated |
+| R-007 | 001-user-login | AC-001.4 | `tests/test_auth_routes.py`, `e2e/account.spec.mjs` | Validated |
+| R-005, R-007 | 001-user-login | AC-001.5 | `tests/test_feed_routes.py`, `tests/test_phase35.py`, `e2e/account.spec.mjs` | Validated |
+| R-007 | 001-user-login | AC-001.6 | `tests/test_auth.py`, `tests/test_auth_routes.py`, `e2e/signin.spec.mjs`, `e2e/account.spec.mjs` | Validated |

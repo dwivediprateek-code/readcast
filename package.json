@@ -1,0 +1,14 @@
+{
+  "name": "readcast-browser-tests",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Development-only browser tests for Readcast. Nothing here ships to the browser.",
+  "license": "MIT",
+  "scripts": {
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1"
+  }
+}

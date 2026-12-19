@@ -1,0 +1,203 @@
+"""Serving files: the page, static assets, audio with ranges, covers, chapters and the feed."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from urllib.parse import unquote
+
+from pdf_podcast.store import (
+    episode_dir,
+    episode_shape,
+    list_episodes,
+    load_meta,
+    load_recorded,
+    load_script,
+    load_sources,
+)
+
+PORT = 8020
+STATIC = Path(__file__).resolve().parent / "static"
+STATIC_TYPES = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".woff2": "font/woff2",
+    ".svg": "image/svg+xml",
+}
+# The name changes when the cover design does, so older artwork is redrawn.
+COVER = "cover-2.png"
+
+
+class MediaMixin:
+    """File and feed responders. Mixed into the request handler, which supplies _json, _error and the HTTP plumbing."""
+
+    def _base(self) -> str:
+        host = self.headers.get("Host") or f"127.0.0.1:{PORT}"
+        if not re.fullmatch(r"[A-Za-z0-9.:_\[\]-]+", host):
+            host = f"127.0.0.1:{PORT}"
+        scheme = "https" if self._is_https() else "http"
+        return f"{scheme}://{host}"
+
+    def _feed_request(self, path: str) -> None:
+        """/feed/<secret>/...: answers without a session, and with 404 for anything that is not exactly right."""
+        parts = path.split("/")  # "", "feed", secret, ...
+        try:
+            if path == "/podcast.xml" or len(parts) < 4 or parts[1] != "feed" or not self._auth().feed.matches(parts[2]):
+                raise LookupError
+            tail = parts[3:]
+            if tail == ["podcast.xml"]:
+                self._feed(parts[2])
+                return
+            if len(tail) == 3 and tail[0] == "episodes" and tail[2] in ("audio", "cover", "chapters.json"):
+                episode_id, kind = tail[1], tail[2]
+                if not (episode_dir(episode_id) / "episode.mp3").exists():
+                    raise LookupError
+                {"audio": self._audio, "cover": self._cover, "chapters.json": self._chapters}[kind](episode_id)
+                return
+            raise LookupError
+        except (LookupError, ValueError):
+            self._error(404, "Not found.")
+
+    def _feed(self, secret: str) -> None:
+        from pdf_podcast.publish import rss_xml
+
+        rows = []
+        for row in list_episodes():
+            if not row.get("audio"):
+                continue
+            script = load_script(row["id"]) or {}
+            audio = episode_dir(row["id"]) / "episode.mp3"
+            rows.append(
+                {
+                    "id": row["id"],
+                    "title": script.get("title") or row.get("title") or "Untitled",
+                    "description": script.get("dek") or "",
+                    "created": row.get("created") or "",
+                    "bytes": audio.stat().st_size,
+                }
+            )
+        origin = self._base()
+        body = rss_xml(origin, f"{origin}/feed/{secret}", rows).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/rss+xml; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _cover(self, episode_id: str) -> None:
+        from pdf_podcast.publish import write_cover
+
+        meta = load_meta(episode_id)
+        path = episode_dir(episode_id) / COVER
+        if not path.exists():
+            script = load_script(episode_id) or {}
+            kinds = []
+            for source in load_sources(episode_id):
+                kind = str(source.get("kind") or "")
+                if kind and kind not in kinds:
+                    kinds.append(kind)
+            title = script.get("title") or meta.get("title") or "Readcast"
+            write_cover(path, title, kinds, episode_shape(load_recorded(episode_id)), episode_id)
+        self._file(path, "image/png")
+
+    def _chapters(self, episode_id: str) -> None:
+        from pdf_podcast.publish import chapters_document
+
+        meta = load_meta(episode_id)
+        self._json(200, chapters_document(meta.get("chapters") or []))
+
+    def _static(self, name: str) -> None:
+        path = (STATIC / unquote(name)).resolve()
+        content_type = STATIC_TYPES.get(path.suffix)
+        if content_type is None or not path.is_relative_to(STATIC):
+            self._error(404, "Not found.")
+            return
+        self._file(path, content_type, public=True)
+
+    def _file_cache(self, path: Path, public: bool) -> str:
+        if public:  # /static/: the only thing that may be stored by anyone
+            return "max-age=31536000" if path.suffix == ".woff2" else "no-cache"
+        return "private, max-age=31536000" if path.suffix == ".png" else "private, no-cache"
+
+    def _file(self, path: Path, content_type: str, public: bool = False) -> None:
+        if not path.exists():
+            self._error(404, "Missing page.")
+            return
+        data = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", self._file_cache(path, public))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def _audio(self, episode_id: str) -> None:
+        path = episode_dir(episode_id) / "episode.mp3"
+        if not path.exists():
+            self._error(404, "No audio yet.")
+            return
+        size = path.stat().st_size
+        span = parse_range(self.headers.get("Range"), size)
+        title = (load_script(episode_id) or {}).get("title") or "episode"
+        filename = "".join(ch if ch.isalnum() or ch in " -_" else "-" for ch in title).strip() or "episode"
+        start, end = span if span else (0, size - 1)
+        length = max(0, end - start + 1)
+        self.send_response(206 if span else 200)
+        self.send_header("Content-Type", "audio/mpeg")
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "private")
+        self.send_header("Content-Disposition", f'inline; filename="{filename}.mp3"')
+        if span:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        with path.open("rb") as handle:
+            handle.seek(start)
+            remaining = length
+            while remaining > 0:
+                block = handle.read(min(65_536, remaining))
+                if not block:
+                    break
+                self.wfile.write(block)
+                remaining -= len(block)
+
+
+def _split_episode(path: str) -> tuple[str | None, str]:
+    prefix = "/api/episodes/"
+    if not path.startswith(prefix):
+        return None, ""
+    rest = path[len(prefix) :]
+    episode_id, _, tail = rest.partition("/")
+    return episode_id, ("/" + tail) if tail else ""
+
+
+def parse_range(header: str | None, size: int) -> tuple[int, int] | None:
+    """Inclusive (start, end) for one satisfiable bytes range. None means serve the whole file."""
+    spec = (header or "").strip()
+    if not spec.startswith("bytes="):
+        return None
+    body = spec[len("bytes=") :]
+    start_text, sep, end_text = body.partition("-")
+    if not sep or "," in body:
+        return None
+    try:
+        if not start_text:
+            if not end_text:
+                return None
+            suffix = int(end_text)
+            if suffix <= 0:
+                return None
+            return (max(0, size - suffix), size - 1)
+        start = int(start_text)
+        end = int(end_text) if end_text else size - 1
+    except ValueError:
+        return None
+    end = min(end, size - 1)
+    if start > end:
+        return None
+    return (start, end)

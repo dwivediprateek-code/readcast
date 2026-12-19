@@ -6,7 +6,9 @@
   <title>Readcast</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/tokens.css">
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/account.css">
   <script>
     try {
       const mode = localStorage.getItem("readcast-theme") || localStorage.getItem("readout-theme");
@@ -18,7 +20,13 @@
   <header class="top">
     <a class="mark" href="/" id="home"><svg viewBox="0 0 28 20" aria-hidden="true"><rect x="0" y="0" width="17" height="8" rx="1.5"/><rect class="g" x="11" y="12" width="17" height="8" rx="1.5"/></svg>Readcast</a>
     <div class="top-end">
-      <a class="quiet" href="/podcast.xml">RSS feed</a>
+      <div class="menu">
+        <button class="quiet" id="account" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">Account</button>
+        <div class="menu-list" id="account-menu" role="menu" aria-label="Account" hidden>
+          <button type="button" role="menuitem" id="menu-feed">Podcast feed</button>
+          <button type="button" role="menuitem" id="menu-out">Sign out</button>
+        </div>
+      </div>
       <button class="quiet" id="theme" type="button"></button>
     </div>
   </header>
@@ -26,9 +34,24 @@
   <div id="bar" class="bar" hidden role="region" aria-label="Player"></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <dialog id="voices" class="voices" aria-labelledby="voices-title"></dialog>
+  <dialog id="feed" class="feed" aria-labelledby="feed-title">
+    <div class="body">
+      <header><h2 id="feed-title">Podcast feed</h2><button class="quiet" id="feed-close" type="button">Close</button></header>
+      <p class="soft small">Add this link in your podcast app. Anyone with this link can listen.</p>
+      <input class="link" id="feed-link" type="text" readonly aria-label="Private feed link" spellcheck="false" autocomplete="off">
+      <div class="row"><button class="btn main" id="feed-copy" type="button">Copy</button><button class="quiet danger" id="feed-reset" type="button">Reset link</button></div>
+      <div class="ask" id="feed-ask" hidden>
+        <p class="small">Reset the link? The old link stops working in every podcast app, and you will need to add the new one.</p>
+        <div class="row"><button class="btn" id="feed-sure" type="button">Reset link</button><button class="btn main" id="feed-keep" type="button">Keep link</button></div>
+      </div>
+      <p class="status" id="feed-status" role="status"></p>
+    </div>
+  </dialog>
   <input id="file" type="file" multiple hidden accept="application/pdf,.pdf,.txt,.md,.markdown,.epub,.docx,.json,text/plain">
   <audio id="player" preload="metadata"></audio>
   <div id="dropzone" hidden><p></p></div>
+  <script src="/static/core.js"></script>
+  <script src="/static/account.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -2,7 +2,6 @@
 /* Readcast. One page, two places: the shelf (/) and an episode (/?episode=id&tab=sources|script|listen).
    The <audio> element lives outside both, so moving around never stops playback. */
 
-const $ = (id) => document.getElementById(id);
 const audio = $("player");
 const view = $("view");
 const RATES = [1, 1.25, 1.5, 1.75, 2];
@@ -24,49 +23,13 @@ let pollTimer = null;
 let saveTimer = null;
 let saving = null;
 let dirty = false;         // the draft has changes the server has not taken
+let revision = 0;         // counts edits, so a save knows whether more came in while it was away
 let heardVersion = 0;     // the recording that existed when this job started
 let clock = null;         // for the time-left estimate
 let visit = 0;            // guards against a slow response landing on a newer view
 let follow = true;
 
 /* ---------- helpers ---------- */
-
-function h(tag, props, ...kids) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props || {})) {
-    if (value === undefined || value === null || value === false) continue;
-    if (key === "class") el.className = value;
-    else if (key === "html") el.innerHTML = value;           // only ever our own icons
-    else if (key === "style") el.style.cssText = value;
-    else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
-    else if (key in el && !key.startsWith("aria")) el[key] = value;
-    else el.setAttribute(key, value === true ? "" : value);
-  }
-  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
-  return el;
-}
-
-const store = {
-  get(key) { try { return localStorage.getItem("readcast-" + key) ?? localStorage.getItem("readout-" + key); } catch (err) { return null; } },
-  set(key, value) { try { localStorage.setItem("readcast-" + key, value); } catch (err) { /* private window */ } },
-};
-
-async function api(path, method, body, type) {
-  const init = { method: method || "GET" };
-  if (body !== undefined) {
-    init.body = type ? body : JSON.stringify(body);
-    init.headers = { "Content-Type": type || "application/json" };
-  }
-  let response;
-  try {
-    response = await fetch(path, init);
-  } catch (err) {
-    throw new Error("Readcast is not answering. Check that it is still running.");
-  }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "That did not work (" + response.status + ").");
-  return data;
-}
 
 function time(seconds) {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -515,6 +478,7 @@ function adopt(data, wanted) {
   ep = data;
   dirty = false;
   draft = data.script ? structuredClone(data.script) : null;
+  restoreHeldDraft(data);
   form = formFor(data);
   clock = null;
   heardVersion = data.status === "rendering" ? 0 : data.audio_version;
@@ -831,7 +795,7 @@ async function hear(id, button) {
   button.classList.add("busy");
   button.disabled = true;
   try {
-    const response = await fetch("/api/preview-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: id, speed: form.speed }) });
+    const response = await request("/api/preview-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: id, speed: form.speed }) });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Could not play that voice.");
     const url = URL.createObjectURL(await response.blob());
     sample = new Audio(url);
@@ -1124,6 +1088,7 @@ function say(text, bad) { const el = $("saved"); if (el) { el.textContent = text
 function touched() {
   say("");
   dirty = true;
+  revision++;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveTimer = null; saving = save(); }, 800);
 }
@@ -1133,11 +1098,11 @@ async function save() {
   if (!ep || !draft) return true;
   if (!draft.title.trim()) { say("Not saved: the episode needs a title.", true); return false; }
   if (draft.turns.some((t) => !t.text.trim())) { say("Not saved: one line is empty.", true); return false; }
-  const id = ep.id;
-  dirty = false;
+  const id = ep.id, sent = revision;
   say("Saving…");
   try {
     const data = await api("/api/episodes/" + id + "/script", "PUT", draft);
+    if (revision === sent) dirty = false;   // stays dirty until the server has it, so a signed-out page can keep the edit
     if (ep && ep.id === id) { ep = data; if (!saveTimer) say(ep.stale ? "Saved. Record again to hear the changes." : "Saved."); }
     return true;
   } catch (err) { dirty = true; say("Not saved: " + err.message, true); return false; }
@@ -1153,7 +1118,7 @@ async function flush() {
   if (!ok) toast(($("saved") && $("saved").textContent) || "The script was not saved.");
   return ok;
 }
-window.addEventListener("beforeunload", (event) => { if (dirty) event.preventDefault(); });
+window.addEventListener("beforeunload", (event) => { if (dirty && !leaving) event.preventDefault(); });  // leaving = signing in or out: a late save failure must not bring the prompt back
 
 async function rewrite(section) {
   try {
@@ -1206,7 +1171,7 @@ function drawListen(root) {
             readAlong(true);
             bringUp((read.words[read.index] || read.words[0]).el);
           } }, "Read along"),
-          h("a", { class: "quiet", href: "/api/episodes/" + e.id + "/audio", download: e.title + ".mp3" }, "Download")))),
+          h("a", { class: "quiet", href: "/api/episodes/" + e.id + "/audio", download: e.title + ".mp3", onclick: checkedDownload }, "Download")))),
     h("div", { class: "hero-strip" }, grand,
       h("div", { class: "marks" }, chapters.map((c) => h("button", {
         type: "button", title: c.title, tabIndex: -1, "data-chapter": c.section, onclick: () => jump(c.start),
@@ -1284,7 +1249,7 @@ function drawListen(root) {
 /* ---------- keys, theme, start ---------- */
 
 window.addEventListener("keydown", (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey || $("voices").open) return;
+  if (event.metaKey || event.ctrlKey || event.altKey || $("voices").open || $("feed").open) return;
   if (event.target.closest("input, textarea, select, button, a, summary")) return;
   const e = now ? now.ep : ep && ep.audio ? ep : null;
   if (!e) return;

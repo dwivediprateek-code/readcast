@@ -1,0 +1,18 @@
+/* Account menu and the private feed dialog. */
+.menu { position: relative; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: grid; min-width: 200px; padding: 6px; background: var(--sheet); border: 1px solid var(--edge); border-radius: var(--radius-card); }
+.menu-list button { min-height: 44px; padding: 8px 14px; border: 0; border-radius: var(--radius-field); background: none; text-align: left; font-weight: 500; }
+.menu-list button:hover { background: var(--tint); }
+
+dialog.feed { width: min(480px, calc(100vw - 24px)); padding: 0; border: 0; border-radius: var(--radius-card); background: var(--sheet); color: var(--ink); }
+.feed form, .feed .body { display: grid; gap: 14px; padding: 20px 24px 24px; }
+.feed header { display: flex; justify-content: space-between; align-items: center; }
+.feed h2 { font-size: var(--text-heading); }
+.feed .link { width: 100%; font-size: var(--text-small); }
+.feed .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.feed .status { min-height: 1.5em; font-size: var(--text-small); color: var(--soft); }
+.feed .ask { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--edge); border-radius: var(--radius-field); }
+.top-end { gap: 8px; }
+.top-end .quiet { min-height: 44px; }
+.feed .quiet { min-height: 44px; }
+.feed .link { min-height: 44px; }
