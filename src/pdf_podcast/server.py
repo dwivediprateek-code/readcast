@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -15,14 +14,17 @@ from pdf_podcast.episode_create import MAX_PDF, EpisodeCreateMixin  # noqa: F401
 from pdf_podcast.episode_jobs import EpisodeJobsMixin
 from pdf_podcast.extract import extract_pdf
 from pdf_podcast.gate import GateMixin
-from pdf_podcast.jobs import _BUSY, _BUSY_LOCK, _audio_exists, _update
+from pdf_podcast.jobs import _audio_exists, _update, is_busy, spawn
 from pdf_podcast.media import COVER, PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, list_models
 from pdf_podcast.script import validate_script
 from pdf_podcast.store import (
+    account_scope,
     backfill_duration,
     backfill_is_script,
     delete_episode,
+    episode_dir,
+    episodes_dir,
     interrupt_stuck,
     list_episodes,
     list_script_versions,
@@ -101,7 +103,21 @@ class Handler(EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseH
         if handler is None:
             self._error(405, "Not allowed.")
             return
+        if not self._is_theirs(path):
+            self._error(404, "Not found.")
+            return
         handler(path)
+
+    def _is_theirs(self, path: str) -> bool:
+        """Any /api/episodes/<id>... request has to name an episode of the person asking. This runs before
+        anything is read or checked, so an episode that isn't theirs looks exactly like one that doesn't exist."""
+        episode_id, _rest = _split_episode(path)
+        if episode_id is None or path == "/api/episodes/link":
+            return True
+        try:
+            return (episode_dir(episode_id) / "meta.json").is_file()
+        except ValueError:
+            return False
 
     def do_GET(self) -> None:
         self._dispatch("GET")
@@ -176,9 +192,7 @@ class Handler(EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseH
                 return
             body = self._read_json()
             meta = load_meta(episode_id)
-            with _BUSY_LOCK:
-                busy = episode_id in _BUSY
-            if busy:
+            if is_busy(episode_id):
                 self._error(409, "This episode is working. Edit the script when it finishes.")
                 return
             script = validate_script(body, meta.get("mode") or "duo")
@@ -216,10 +230,9 @@ class Handler(EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseH
             if not episode_id or rest != "":
                 self._error(404, "Not found.")
                 return
-            with _BUSY_LOCK:
-                if episode_id in _BUSY:
-                    self._error(409, "Stop this episode before deleting it.")
-                    return
+            if is_busy(episode_id):
+                self._error(409, "Stop this episode before deleting it.")
+                return
             delete_episode(episode_id)
             self._json(200, {"deleted": episode_id})
         except ValueError as exc:
@@ -254,20 +267,30 @@ def _ensure_espeak_path() -> None:
         os.environ["PATH"] = str(local_bin) + os.pathsep + os.environ.get("PATH", "")
 
 
-def serve(host: str, port: int) -> None:
-    _ensure_espeak_path()
-    stuck = interrupt_stuck()
-    if stuck:
-        print(f"Recovered {len(stuck)} episode(s) interrupted by an earlier restart.", flush=True)
-    backfill_is_script()
-    filled = backfill_duration()
-    if filled:
-        print(f"Filled duration for {len(filled)} episode(s).", flush=True)
+def _start_up_passes(accounts) -> None:
+    """Tidy each account's episodes after a restart, one account at a time and only inside its own folder."""
     from pdf_podcast.timing import time_everything
 
-    threading.Thread(target=time_everything, daemon=True).start()
+    for account in accounts.all():
+        with account_scope(account["id"]):
+            if not episodes_dir().is_dir():
+                continue
+            name = account["username"]
+            stuck = interrupt_stuck()
+            if stuck:
+                print(f"Recovered {len(stuck)} episode(s) of {name} interrupted by an earlier restart.", flush=True)
+            backfill_is_script()
+            filled = backfill_duration()
+            if filled:
+                print(f"Filled duration for {len(filled)} episode(s) of {name}.", flush=True)
+            spawn(time_everything)
+
+
+def serve(host: str, port: int) -> None:
+    _ensure_espeak_path()
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.auth = AccountsAuth()
+    _start_up_passes(httpd.auth.accounts)
     print(f"Readcast is at http://{host}:{port}", flush=True)
     try:
         httpd.serve_forever()

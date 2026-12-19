@@ -7,6 +7,8 @@ from email.utils import format_datetime
 from datetime import datetime
 from pathlib import Path
 
+from pdf_podcast.store import ensure_parent
+
 
 # Each cover: the sheet, the host's ink, and the second host's ink.
 COVER_INKS = [
@@ -76,7 +78,7 @@ def write_cover(
             draw.rectangle((1400 - width, bar[0], 1400, bar[1]), fill=second)
         else:
             draw.rectangle((0, bar[0], width, bar[1]), fill=ink)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_parent(path)
     image.save(path, "PNG")
 
 

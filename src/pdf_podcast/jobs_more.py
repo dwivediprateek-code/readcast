@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import traceback
 
-from pdf_podcast.jobs import _audio_exists, _Cancelled, _clear_cancel, _raise_if_cancelled, _release, _update
+from pdf_podcast.jobs import _audio_exists, _Cancelled, _finish, _raise_if_cancelled, _say, _update
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, complete
 from pdf_podcast.script import (
     SECTION_SCHEMA,
@@ -15,6 +15,7 @@ from pdf_podcast.script import (
     splice_section,
 )
 from pdf_podcast.store import (
+    AccountGone,
     archive_script,
     load_cards,
     load_meta,
@@ -76,6 +77,8 @@ def _run_section(episode_id: str, section: str) -> None:
             message=f"{section} rewritten. Record again to hear it." if has_audio else f"{section} rewritten.",
             error="",
         )
+    except AccountGone:
+        pass
     except _Cancelled:
         if load_script(episode_id) is None:
             status, note = "ready", "Stopped. Nothing was overwritten."
@@ -83,13 +86,12 @@ def _run_section(episode_id: str, section: str) -> None:
             status, note = "done", "Stopped. The old script and audio are untouched."
         else:
             status, note = "script_ready", "Stopped. The old script is untouched."
-        _update(episode_id, status=status, message=note, error="")
+        _say(episode_id, status=status, message=note, error="")
     except Exception as exc:
-        _update(episode_id, status="error", message="", error=str(exc))
+        _say(episode_id, status="error", message="", error=str(exc))
         traceback.print_exc()
     finally:
-        _release(episode_id)
-        _clear_cancel(episode_id)
+        _finish(episode_id)
 
 
 def _import_script(episode_id: str, source: dict) -> None:

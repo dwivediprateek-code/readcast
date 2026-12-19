@@ -188,7 +188,7 @@ Each task is one commit on `feat/002-multi-user` that leaves `bash scripts/check
   - `cli_accounts.py` with the commands above, wired into `server.py` `main()`. The prompting commands use `getpass` and need a TTY.
   - Tests: `tests/test_accounts.py` (store rules, lock race between two processes via `multiprocessing`, `0600`/`0700`, reload within the same mtime tick, dummy-hash path, `remove` pruning sessions and usage). Rewrite `tests/test_auth.py` for the new session and accounts API, keeping its limiter, network-rule and hashing cases. `tests/test_cli_accounts.py` covers every command, every exit-`1` path, no change on failure, piped `list-users`, refusing on a 001 state, and owner protections.
   - (AC-002.1; rules for AC-002.2, AC-002.6)
-- [ ] 3. **Per-account requests, isolation and feeds (server side).**
+- [x] 3. **Per-account requests, isolation and feeds (server side).**
   - In `store.py`: `current_account`, `account_scope`, `NoAccount`, `AccountGone`, `ensure_account_root`, `new_episode_dir`, `ensure_parent`. Replace every `mkdir` site listed in Approach 2, and `episodes_dir()` no longer creates anything.
   - `timing.py`: the pass over episodes filters by `ID_RE` and stops quietly on `AccountGone`.
   - `jobs.py`:

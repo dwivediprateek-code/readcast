@@ -13,6 +13,7 @@ import re
 import secrets
 import shutil
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -231,8 +232,15 @@ class Accounts:
 
         gone = self.update(go)
         folder = store.account_root(gone["id"])
-        if folder.exists():
-            shutil.rmtree(folder)
+        for attempt in range(5):  # a stopping job may still be closing a file in there
+            try:
+                if folder.exists():
+                    shutil.rmtree(folder)
+                break
+            except OSError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.2)
         return gone
 
     # ----- signing in -----
@@ -257,6 +265,17 @@ class Accounts:
 
     def server_running(self) -> bool:
         return server_running(self.dir)
+
+
+_SHARED: dict[str, Accounts] = {}
+_SHARED_GUARD = threading.Lock()
+
+
+def shared(directory: Path | None = None) -> Accounts:
+    """One Accounts reader per sign-in folder in this process, for code that only needs to ask whether an account exists."""
+    folder = Path(directory) if directory else auth_dir()
+    with _SHARED_GUARD:
+        return _SHARED.setdefault(str(folder.absolute()), Accounts(folder))
 
 
 class AccountsAuth:

@@ -18,7 +18,7 @@
     form.hidden = true;
     document.getElementById("unset").hidden = false;
   } else if (state === "wrong") {
-    say("That password isn't right.", true);
+    say("That username or password isn't right.", true);
     field.value = "";
     field.focus();
   } else if (state.startsWith("locked:")) {

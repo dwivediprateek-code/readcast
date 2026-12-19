@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-import threading
-
 from pdf_podcast.jobs import (
-    _BUSY,
-    _BUSY_LOCK,
-    _CANCEL,
     _audio_exists,
-    _claim,
-    _clear_cancel,
     _import_script,
-    _release,
     _run_render,
     _run_script,
     _run_section,
     _update,
+    cancel,
+    claim,
+    clear_cancel,
+    release,
+    spawn,
 )
 from pdf_podcast.media import COVER
 from pdf_podcast.providers import DEFAULT_MODEL
@@ -58,10 +55,10 @@ class EpisodeJobsMixin:
             record = None
         load_meta(episode_id)
         mode = cast_for(job, load_sources(episode_id))
-        if not _claim(episode_id):
+        if not claim(episode_id):
             self._error(409, "This episode is already working.")
             return
-        _clear_cancel(episode_id)
+        clear_cancel(episode_id)
         try:
             _update(
                 episode_id,
@@ -74,13 +71,9 @@ class EpisodeJobsMixin:
                 focus=focus,
                 minutes=minutes,
             )
-            threading.Thread(
-                target=_run_script,
-                args=(episode_id, model, job, minutes, focus, record),
-                daemon=True,
-            ).start()
+            spawn(_run_script, episode_id, model, job, minutes, focus, record)
         except Exception:
-            _release(episode_id)
+            release(episode_id)
             raise
         self._json(202, public_view(episode_id))
 
@@ -92,10 +85,10 @@ class EpisodeJobsMixin:
         music = bool(body.get("music"))
         if load_script(episode_id) is None:
             raise ValueError("Write a script before rendering audio.")
-        if not _claim(episode_id):
+        if not claim(episode_id):
             self._error(409, "This episode is already working.")
             return
-        _clear_cancel(episode_id)
+        clear_cancel(episode_id)
         try:
             _update(
                 episode_id,
@@ -108,13 +101,9 @@ class EpisodeJobsMixin:
                 music=music,
                 progress={},
             )
-            threading.Thread(
-                target=_run_render,
-                args=(episode_id, host_voice, guest_voice, speed, music),
-                daemon=True,
-            ).start()
+            spawn(_run_render, episode_id, host_voice, guest_voice, speed, music)
         except Exception:
-            _release(episode_id)
+            release(episode_id)
             raise
         self._json(202, public_view(episode_id))
 
@@ -124,13 +113,13 @@ class EpisodeJobsMixin:
         source = next((item for item in ensure_sources(episode_id) if item.get("id") == source_id), None)
         if source is None:
             raise ValueError("Unknown source.")
-        if not _claim(episode_id):
+        if not claim(episode_id):
             self._error(409, "This episode is already working.")
             return
         try:
             _import_script(episode_id, source)
         finally:
-            _release(episode_id)
+            release(episode_id)
         self._json(200, public_view(episode_id))
 
     def _start_section(self, episode_id: str) -> None:
@@ -141,19 +130,15 @@ class EpisodeJobsMixin:
             raise ValueError("Write a script before rewriting a section.")
         if not load_cards(episode_id):
             raise ValueError("The notes are missing. Write the script again first.")
-        if not _claim(episode_id):
+        if not claim(episode_id):
             self._error(409, "This episode is already working.")
             return
-        _clear_cancel(episode_id)
+        clear_cancel(episode_id)
         try:
             _update(episode_id, status="scripting", message=f"Rewriting {section}.", error="")
-            threading.Thread(
-                target=_run_section,
-                args=(episode_id, section),
-                daemon=True,
-            ).start()
+            spawn(_run_section, episode_id, section)
         except Exception:
-            _release(episode_id)
+            release(episode_id)
             raise
         self._json(202, public_view(episode_id))
 
@@ -200,11 +185,9 @@ class EpisodeJobsMixin:
 
     def _cancel(self, episode_id: str) -> None:
         load_meta(episode_id)
-        with _BUSY_LOCK:
-            if episode_id not in _BUSY:
-                self._error(409, "Nothing is running for this episode.")
-                return
-            _CANCEL.add(episode_id)
+        if not cancel(episode_id):
+            self._error(409, "Nothing is running for this episode.")
+            return
         _update(episode_id, message="Stopping after the current step.")
         self._json(200, public_view(episode_id))
 

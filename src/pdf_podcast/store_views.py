@@ -23,7 +23,8 @@ from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST
 
 def list_episodes() -> list[dict]:
     rows = []
-    for path in episodes_dir().iterdir():
+    root = episodes_dir()
+    for path in root.iterdir() if root.is_dir() else ():
         if not path.is_dir() or not ID_RE.match(path.name):
             continue
         meta_path = path / "meta.json"

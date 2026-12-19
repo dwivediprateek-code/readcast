@@ -19,6 +19,7 @@ class ImportApiTests(ServerCase, unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="readout-test-"))
         os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
         self.start_auth_server()
+        self.enter_scope()
         self.client.sign_in()
 
     def tearDown(self):

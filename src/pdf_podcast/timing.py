@@ -16,7 +16,7 @@ import soundfile as sf
 
 from pdf_podcast.mix import gap_seconds
 from pdf_podcast.speak import measure, spoken_tokens, word_times
-from pdf_podcast.store import episode_dir, episodes_dir, load_meta, load_recorded
+from pdf_podcast.store import ID_RE, AccountGone, episode_dir, episodes_dir, load_meta, load_recorded
 
 _LOCK = threading.Lock()
 # How turns were spaced before the cues were stored: (between turns, between sections).
@@ -129,9 +129,16 @@ def load_words(episode_id: str) -> dict:
 
 
 def time_everything() -> None:
-    """Measure older recordings in the background, so opening one is instant."""
-    for path in sorted(episodes_dir().iterdir(), reverse=True):
+    """Measure older recordings in the background, so opening one is instant. Runs for the current account."""
+    root = episodes_dir()
+    if not root.is_dir():
+        return
+    for path in sorted(root.iterdir(), reverse=True):
+        if not ID_RE.match(path.name):
+            continue
         try:
             load_words(path.name)
+        except AccountGone:
+            return  # the account was removed meanwhile
         except Exception as exc:
             print(f"Could not time {path.name}: {exc}", flush=True)

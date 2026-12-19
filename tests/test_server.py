@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from pdf_podcast import store
+from tests.scope import enter_account
 from pdf_podcast.server import parse_range
 
 
@@ -40,14 +41,14 @@ class StoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="readout-test-"))
         os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
+        enter_account(self)
 
     def tearDown(self):
         os.environ.pop("PDF_PODCAST_HOME", None)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _make(self, episode_id, meta):
-        folder = self.tmp / "episodes" / episode_id
-        folder.mkdir(parents=True)
+        folder = store.new_episode_dir(episode_id)
         (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
         return folder
 
@@ -78,10 +79,10 @@ class StoreTests(unittest.TestCase):
         touched = store.interrupt_stuck()
         self.assertEqual(sorted(touched), sorted([stuck_a, stuck_b]))
         for episode_id in (stuck_a, stuck_b):
-            meta = json.loads((self.tmp / "episodes" / episode_id / "meta.json").read_text())
+            meta = json.loads((store.episode_dir(episode_id) / "meta.json").read_text())
             self.assertEqual(meta["status"], "error")
             self.assertIn("restarted", meta["error"])
-        meta = json.loads((self.tmp / "episodes" / done / "meta.json").read_text())
+        meta = json.loads((store.episode_dir(done) / "meta.json").read_text())
         self.assertEqual(meta["status"], "done")
 
     def test_recovery_is_quiet_when_nothing_is_stuck(self):

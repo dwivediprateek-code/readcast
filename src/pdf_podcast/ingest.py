@@ -189,7 +189,6 @@ def ingest_upload(filename: str, data: bytes, pdf_path: Path | None = None) -> d
                 path = Path(tmp) / "source.pdf"
                 path.write_bytes(data)
                 return extract_pdf_file(path)
-        pdf_path.parent.mkdir(parents=True, exist_ok=True)
         pdf_path.write_bytes(data)
         return extract_pdf_file(pdf_path)
     if lower.endswith(".epub"):

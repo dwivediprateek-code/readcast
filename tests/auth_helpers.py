@@ -6,12 +6,13 @@ import os
 import shutil
 import tempfile
 import threading
+from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 os.environ["READCAST_TESTING"] = "1"  # the real ~/.config/readcast is off limits to tests
 
-from pdf_podcast import auth  # noqa: E402
+from pdf_podcast import auth, store  # noqa: E402
 from pdf_podcast.accounts import Accounts  # noqa: E402
 from pdf_podcast.server import Handler  # noqa: E402
 
@@ -87,8 +88,8 @@ class Client:
         head = {"Content-Type": "application/x-www-form-urlencoded", **(headers or {})}
         return self.request("POST", path, raw=urlencode(fields).encode(), headers=head, **kw)
 
-    def sign_in(self, password=PASSWORD, next_path="/"):
-        reply = self.form("/signin", {"password": password, "next": next_path})
+    def sign_in(self, password=PASSWORD, next_path="/", username="owner"):
+        reply = self.form("/signin", {"username": username, "password": password, "next": next_path})
         assert reply.status == 303, reply.status
         return reply
 
@@ -108,8 +109,7 @@ class ServerCase:
         self.auth_dir = Path(tempfile.mkdtemp(prefix="readcast-auth-test-")) / "readcast"
         self._old_env = os.environ.get("READCAST_AUTH_DIR")
         os.environ["READCAST_AUTH_DIR"] = str(self.auth_dir)
-        if self.set_password:
-            seed_account(self.auth_dir, role="owner")
+        self.account = seed_account(self.auth_dir, role="owner") if self.set_password else None
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.port = self.httpd.server_port
@@ -126,6 +126,22 @@ class ServerCase:
 
     def new_client(self, **kw):
         return Client(self.port, **kw)
+
+    @contextmanager
+    def in_scope(self, account=None):
+        """Call the store as this account (the owner by default), the way a request would."""
+        account = account or self.account
+        with store.account_scope(account["id"]):
+            store.ensure_account_root()
+            yield account
+
+    def enter_scope(self, account=None):
+        """Act as this account (the owner by default) for the rest of the test."""
+        account = account or self.account
+        token = store.current_account.set(account["id"])
+        self.addCleanup(store.current_account.reset, token)
+        store.ensure_account_root(account["id"])
+        return account
 
     def change_password(self, password, username=None):
         """What `readcast set-password [username]` does, from outside the running server."""

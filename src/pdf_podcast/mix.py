@@ -13,6 +13,7 @@ import soundfile as sf
 
 from pdf_podcast.music import arrange
 from pdf_podcast.speak import SAMPLE_RATE, measure, silence, synthesize_timed
+from pdf_podcast.store import ensure_dir, ensure_parent
 
 
 def gap_seconds(previous: str | None, current: str) -> float:
@@ -47,7 +48,7 @@ def render_episode(
     re-records in seconds. Returns chapter marks. on_words receives [start, end] for
     every word of every turn, counted from the start of its turn."""
     cache_dir = wav_path.parent / "turns"
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    ensure_dir(cache_dir)
     segments: list[tuple[str, np.ndarray]] = []
     used: set[str] = set()
     words: list[list] = []
@@ -71,7 +72,7 @@ def render_episode(
         words.append(json.loads(timed.read_text(encoding="utf-8")))
         segments.append((turn.get("section") or "", audio))
     audio, chapters = arrange(segments, music=music) if segments else (silence(0.2), [])
-    wav_path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_parent(wav_path)
     sf.write(str(wav_path), audio, SAMPLE_RATE)
     _to_mp3(wav_path, mp3_path, script.get("title") or "Podcast", script.get("author") or "")
     for path in cache_dir.iterdir():

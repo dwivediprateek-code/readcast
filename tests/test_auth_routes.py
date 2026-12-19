@@ -122,7 +122,7 @@ class ServerTests(ServerCase, unittest.TestCase):
     def test_every_route_in_the_source_is_in_the_table(self):
         known = {literal for _, _, literal in ROUTES + OPEN if literal} | {"/", "/index.html", "/podcast.xml", "/feed", "/feed/", "/static/", "/signin", "/restore"}
         seen = set()
-        for name in ("server.py", "media.py", "gate.py"):
+        for name in ("server.py", "media.py", "gate.py", "episode_create.py", "episode_jobs.py"):
             text = (SRC / name).read_text()
             for match in re.finditer(r'(?:path|rest)\s*(?:==|\.startswith\(|in \()\s*([^:\n]*)', text):
                 seen.update(re.findall(r'"(/[^"]*)"', match.group(1)))
@@ -131,7 +131,7 @@ class ServerTests(ServerCase, unittest.TestCase):
     # ----- signing in -----
 
     def test_sign_in_sets_a_cookie_and_returns_to_the_asked_address(self):
-        reply = self.client.form("/signin", {"password": PASSWORD, "next": "/?episode=abc&tab=script"})
+        reply = self.client.form("/signin", {"username": "owner", "password": PASSWORD, "next": "/?episode=abc&tab=script"})
         self.assertEqual((reply.status, reply.headers["Location"]), (303, "/?episode=abc&tab=script"))
         cookie = reply.headers["Set-Cookie"]
         for part in ("HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=2592000"):
@@ -142,19 +142,19 @@ class ServerTests(ServerCase, unittest.TestCase):
         self.assertIn("Loading your episodes", self.client.get("/").text())
 
     def test_cookie_is_secure_when_the_tunnel_says_https(self):
-        reply = self.client.form("/signin", {"password": PASSWORD}, headers={"X-Forwarded-Proto": "https", "Origin": f"https://127.0.0.1:{self.port}"})
+        reply = self.client.form("/signin", {"username": "owner", "password": PASSWORD}, headers={"X-Forwarded-Proto": "https", "Origin": f"https://127.0.0.1:{self.port}"})
         self.assertIn("Secure", reply.headers["Set-Cookie"])
 
     def test_an_ipv6_address_in_the_host_header_signs_in(self):
         host = f"[::1]:{self.port}"
-        reply = self.client.form("/signin", {"password": PASSWORD}, headers={"Host": host, "Origin": f"http://{host}"}, same_origin=False)
+        reply = self.client.form("/signin", {"username": "owner", "password": PASSWORD}, headers={"Host": host, "Origin": f"http://{host}"}, same_origin=False)
         self.assertEqual(reply.status, 303)
 
     def test_a_burst_of_parallel_guesses_is_still_limited_to_five(self):
         results = []
 
         def guess():
-            results.append(self.new_client().form("/signin", {"password": "wrong horse battery"}).status)
+            results.append(self.new_client().form("/signin", {"username": "owner", "password": "wrong horse battery"}).status)
 
         threads = [threading.Thread(target=guess) for _ in range(14)]
         for t in threads:
@@ -172,11 +172,11 @@ class ServerTests(ServerCase, unittest.TestCase):
     def test_unsafe_return_paths_land_on_the_library(self):
         for bad in ("//evil.com", "https://evil.com", "/\\evil.com", ""):
             client = self.new_client()
-            reply = client.form("/signin", {"password": PASSWORD, "next": bad})
+            reply = client.form("/signin", {"username": "owner", "password": PASSWORD, "next": bad})
             self.assertEqual(reply.headers["Location"], "/", bad)
 
     def test_wrong_password_shows_the_page_and_no_session(self):
-        reply = self.client.form("/signin", {"password": "wrong horse battery", "next": "/?episode=abc"})
+        reply = self.client.form("/signin", {"username": "owner", "password": "wrong horse battery", "next": "/?episode=abc"})
         self.assertEqual(reply.status, 401)
         self.assertIn('data-state="wrong"', reply.text())
         self.assertIn('value="/?episode=abc"', reply.text())
@@ -186,14 +186,14 @@ class ServerTests(ServerCase, unittest.TestCase):
 
     def test_empty_and_spaces_only_are_wrong_without_counting(self):
         for _ in range(8):
-            self.assertEqual(self.client.form("/signin", {"password": "   "}).status, 401)
+            self.assertEqual(self.client.form("/signin", {"username": "owner", "password": "   "}).status, 401)
         self.assertEqual(self.client.form("/signin", {}).status, 401)
         self.client.sign_in()
 
     def test_five_wrong_tries_lock_that_address_only(self):
         for _ in range(5):
-            self.assertEqual(self.client.form("/signin", {"password": "wrong horse battery"}).status, 401)
-        locked = self.client.form("/signin", {"password": PASSWORD})
+            self.assertEqual(self.client.form("/signin", {"username": "owner", "password": "wrong horse battery"}).status, 401)
+        locked = self.client.form("/signin", {"username": "owner", "password": PASSWORD})
         self.assertEqual(locked.status, 429)
         self.assertEqual(locked.headers["Retry-After"], "900")
         self.assertIn('data-state="locked:15"', locked.text())
@@ -207,14 +207,14 @@ class ServerTests(ServerCase, unittest.TestCase):
         self.set_password = False
         self.start_auth_server()
         self.assertIn('data-state="unset"', self.client.get("/").text())
-        reply = self.client.form("/signin", {"password": PASSWORD})
+        reply = self.client.form("/signin", {"username": "owner", "password": PASSWORD})
         self.assertEqual(reply.status, 503)
         self.assertIn('data-state="unset"', reply.text())
         self.assertEqual(self.client.get("/api/episodes").status, 401)
         self.assertFalse((self.auth_dir / "accounts.json").exists())
 
     def test_odd_sign_in_bodies_get_a_generic_refusal(self):
-        big = self.client.form("/signin", {"password": "x" * 5000})
+        big = self.client.form("/signin", {"username": "owner", "password": "x" * 5000})
         self.assertEqual(big.status, 413)
         for length in ("abc", "-5", "1e3"):
             reply = self.client.request("POST", "/signin", headers={"Content-Length": length}, raw=b"")
@@ -243,7 +243,7 @@ class ServerTests(ServerCase, unittest.TestCase):
         self.assertEqual(self.client.get("/api/episodes").status, 200)
         self.change_password("another long password")
         self.assertEqual(self.client.get("/api/episodes").status, 401)
-        self.assertEqual(self.client.form("/signin", {"password": PASSWORD}).status, 401)
+        self.assertEqual(self.client.form("/signin", {"username": "owner", "password": PASSWORD}).status, 401)
         self.client.sign_in("another long password")
         self.assertEqual(self.client.get("/api/episodes").status, 200)
 
@@ -282,6 +282,7 @@ class ServerTests(ServerCase, unittest.TestCase):
     # ----- cache headers -----
 
     def test_cache_headers(self):
+        self.enter_scope()
         episode = store.new_id()
         store.save_meta(episode, {"id": episode, "status": "done", "title": "T"})
         store.save_script(episode, {"title": "T", "dek": "", "turns": [{"speaker": "host", "section": "Open", "text": "One two."}]})
@@ -305,6 +306,7 @@ class ServerTests(ServerCase, unittest.TestCase):
     # ----- jobs keep running -----
 
     def test_a_running_job_finishes_after_sign_out_and_a_password_change(self):
+        self.enter_scope()
         self.client.sign_in()
         view = self.client.call("POST", "/api/episodes", {"text": "One paragraph here.\n\nAnother paragraph there.", "title": "Essay"})
         release = threading.Event()
@@ -341,7 +343,7 @@ class LogTests(ServerCase, unittest.TestCase):
             self.client.get("/feed//SECRETVALUE123/podcast.xml")
             self.client.get("/feed/SECRETVALUE123/podcast.xml")
             self.client.get("/feed/SECRETVALUE123/episodes/abc/audio?x=1")
-            self.client.form("/signin", {"password": PASSWORD})
+            self.client.form("/signin", {"username": "owner", "password": PASSWORD})
             self.client.get("/api/episodes")
             self.client.get("/nope")
         log = captured.getvalue()

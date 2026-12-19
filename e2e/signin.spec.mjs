@@ -90,7 +90,7 @@ test.describe("AC-001.3 wrong password and guessing", () => {
     await page.goto("/?episode=abc");
     await page.getByLabel("Password").fill(WRONG);
     await submitLikeThisDevice(page, testInfo);
-    await expect(page.getByText("That password isn't right.")).toBeVisible();
+    await expect(page.getByText("That username or password isn't right.")).toBeVisible();
     await expect(page.getByLabel("Password")).toHaveValue("");
     await expect(page.getByLabel("Password")).toBeFocused();
     await expect(page).toHaveURL(/\/\?episode=abc$/);
@@ -126,7 +126,7 @@ test.describe("AC-001.3 wrong password and guessing", () => {
     for (let i = 0; i < 5; i++) {
       await page.getByLabel("Password").fill(WRONG);
       await submitLikeThisDevice(page, testInfo);
-      await expect(page.getByText("That password isn't right.")).toBeVisible();
+      await expect(page.getByText("That username or password isn't right.")).toBeVisible();
     }
     await page.getByLabel("Password").fill(PASSWORD);
     await submitLikeThisDevice(page, testInfo);
@@ -150,7 +150,7 @@ test.describe("AC-001.6 a password change takes effect at once", () => {
     await expect(page.locator("form[action='/signin']")).toBeVisible();
     await page.getByLabel("Password").fill(PASSWORD);
     await submitLikeThisDevice(page, testInfo);
-    await expect(page.getByText("That password isn't right.")).toBeVisible();
+    await expect(page.getByText("That username or password isn't right.")).toBeVisible();
     await page.getByLabel("Password").fill("a brand new password");
     await submitLikeThisDevice(page, testInfo);
     await expect(page.locator("#view")).toBeAttached();
@@ -171,7 +171,7 @@ test.describe("accessibility of the sign-in page", () => {
     await page.goto("/");
     await page.getByLabel("Password").fill(WRONG);
     await submitLikeThisDevice(page, testInfo);
-    await expect(page.getByText("That password isn't right.")).toBeVisible();
+    await expect(page.getByText("That username or password isn't right.")).toBeVisible();
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
     expect(fits).toBe(true);
     const result = await new AxeBuilder({ page }).analyze();

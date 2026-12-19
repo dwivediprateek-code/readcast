@@ -12,6 +12,7 @@ from pdf_podcast.store import (
     episode_dir,
     load_meta,
     load_sources,
+    new_episode_dir,
     new_id,
     public_view,
     save_extract,
@@ -29,7 +30,7 @@ class EpisodeCreateMixin:
 
     def _new_episode(self, extract: dict, filename: str) -> None:
         episode_id = new_id()
-        episode_dir(episode_id).mkdir(parents=True, exist_ok=True)
+        new_episode_dir(episode_id)
         save_extract(episode_id, extract)
         save_sources(episode_id, [source_from_extract(extract, filename)])
         save_meta(
@@ -76,8 +77,7 @@ class EpisodeCreateMixin:
         filename = os.path.basename(unquote((query.get("name") or ["document.pdf"])[0])) or "document.pdf"
         data = self._read_body(MAX_PDF)
         episode_id = new_id()
-        folder = episode_dir(episode_id)
-        folder.mkdir(parents=True, exist_ok=True)
+        folder = new_episode_dir(episode_id)
         pdf_path = folder / "source.pdf" if filename.lower().endswith(".pdf") or data.startswith(b"%PDF") else None
         try:
             extract = ingest_upload(filename, data, pdf_path)
@@ -116,7 +116,7 @@ class EpisodeCreateMixin:
         body = self._read_json()
         extract = fetch_source(str(body.get("url") or ""))
         episode_id = new_id()
-        episode_dir(episode_id).mkdir(parents=True, exist_ok=True)
+        new_episode_dir(episode_id)
         save_extract(episode_id, extract)
         source = extract.get("source") or ""
         save_sources(episode_id, [source_from_extract(extract, source)])

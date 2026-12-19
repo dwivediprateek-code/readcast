@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 from pdf_podcast import auth, store
-from tests.auth_helpers import ServerCase
+from pdf_podcast.accounts import Accounts
+from tests.auth_helpers import FAST, ServerCase, seed_account
 
 
 class FeedTests(ServerCase, unittest.TestCase):
@@ -17,6 +18,7 @@ class FeedTests(ServerCase, unittest.TestCase):
         os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
         self.addCleanup(self.cleanup)
         self.start_auth_server()
+        self.enter_scope()
         self.published = self.episode("Heard", audio=True)
         self.unfinished = self.episode("Not recorded", audio=False)
         self.client.sign_in()
@@ -115,6 +117,94 @@ class FeedTests(ServerCase, unittest.TestCase):
         self.assertEqual(self.anon.get(self.link).status, 200)
         self.client.sign_in("another long password")
         self.assertEqual(self.client.call("GET", "/api/feed")["path"], self.link)
+
+
+class PerAccountFeedTests(ServerCase, unittest.TestCase):
+    """Every account has its own feed link, and a link reaches only that account's episodes."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="readout-test-"))
+        os.environ["PDF_PODCAST_HOME"] = str(self.tmp)
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(os.environ.pop, "PDF_PODCAST_HOME", None)
+        self.start_auth_server()
+        self.addCleanup(self.stop_auth_server)
+        self.sam = seed_account(self.auth_dir, "sam")
+        self.owner_heard = self.episode(self.account, "Owner heard")
+        self.sam_heard = self.episode(self.sam, "Sam heard")
+        self.owner = self.client
+        self.owner.sign_in()
+        self.member = self.new_client()
+        self.member.sign_in(username="sam")
+        self.anon = self.new_client()
+        self.owner_link = self.owner.call("GET", "/api/feed")["path"]
+        self.sam_link = self.member.call("GET", "/api/feed")["path"]
+
+    def episode(self, account, title):
+        with self.in_scope(account):
+            episode = store.new_id()
+            store.new_episode_dir(episode)
+            store.save_meta(episode, {"id": episode, "status": "done", "title": title, "created": "2026-01-01T00:00:00+00:00"})
+            store.save_script(episode, {"title": title, "dek": "", "turns": [{"speaker": "host", "section": "Open", "text": "One two."}]})
+            (store.episode_dir(episode) / "episode.mp3").write_bytes(bytes(range(256)) * 4)
+        return episode
+
+    def secret(self, link):
+        return link.split("/")[2]
+
+    def test_each_person_gets_a_different_link_listing_only_their_own(self):
+        self.assertNotEqual(self.owner_link, self.sam_link)
+        owner_xml, sam_xml = self.anon.get(self.owner_link).text(), self.anon.get(self.sam_link).text()
+        self.assertIn("Owner heard", owner_xml)
+        self.assertNotIn("Sam heard", owner_xml)
+        self.assertIn("Sam heard", sam_xml)
+        self.assertNotIn("Owner heard", sam_xml)
+
+    def test_the_owners_link_is_the_one_the_account_was_created_with(self):
+        self.assertEqual(self.secret(self.owner_link), self.account["feed"])
+
+    def test_another_persons_episode_through_your_secret_is_404(self):
+        mine, theirs = self.secret(self.owner_link), self.secret(self.sam_link)
+        self.assertEqual(self.anon.get(f"/feed/{mine}/episodes/{self.owner_heard}/audio").status, 200)
+        for kind in ("audio", "cover", "chapters.json"):
+            for secret, foreign in ((mine, self.sam_heard), (theirs, self.owner_heard)):
+                reply = self.anon.get(f"/feed/{secret}/episodes/{foreign}/{kind}")
+                self.assertEqual(reply.status, 404, (kind, secret == mine))
+                self.assertEqual(reply.headers["Cache-Control"], "no-store")
+
+    def test_a_disabled_persons_feed_is_404_and_comes_back_unchanged_when_enabled(self):
+        Accounts(self.auth_dir, n=FAST).set_active("sam", False)
+        for path in (self.sam_link, f"/feed/{self.secret(self.sam_link)}/episodes/{self.sam_heard}/audio"):
+            reply = self.anon.get(path)
+            self.assertEqual(reply.status, 404, path)
+            self.assertEqual(reply.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.anon.get(self.owner_link).status, 200)
+        Accounts(self.auth_dir, n=FAST).set_active("sam", True)
+        self.assertEqual(self.anon.get(self.sam_link).status, 200)
+
+    def test_a_removed_persons_feed_is_404(self):
+        Accounts(self.auth_dir, n=FAST).remove("sam")
+        self.assertEqual(self.anon.get(self.sam_link).status, 404)
+        self.assertEqual(self.anon.get(self.owner_link).status, 200)
+
+    def test_resetting_changes_only_your_own_link(self):
+        new = self.member.call("POST", "/api/feed/reset")["path"]
+        self.assertNotEqual(new, self.sam_link)
+        self.assertEqual(self.anon.get(self.sam_link).status, 404)
+        self.assertEqual(self.anon.get(new).status, 200)
+        self.assertEqual(self.anon.get(self.owner_link).status, 200)
+        self.assertEqual(self.owner.call("GET", "/api/feed")["path"], self.owner_link)
+        self.assertEqual(self.member.call("GET", "/api/feed")["path"], new)
+
+    def test_the_feed_never_creates_a_folder(self):
+        newcomer = seed_account(self.auth_dir, "kim")
+        client = self.new_client()
+        client.sign_in(username="kim")
+        link = client.call("GET", "/api/feed")["path"]
+        reply = self.anon.get(link)
+        self.assertEqual(reply.status, 200)
+        self.assertNotIn("<item>", reply.text())
+        self.assertFalse(store.account_root(newcomer["id"]).exists())
 
 
 class FeedBeforeAPasswordTests(ServerCase, unittest.TestCase):

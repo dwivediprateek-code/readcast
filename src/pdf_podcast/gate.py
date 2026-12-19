@@ -19,8 +19,9 @@ from http import HTTPStatus
 from urllib.parse import parse_qs, urlparse
 
 from pdf_podcast import auth
-from pdf_podcast.accounts import OWNER_NAME, AccountsAuth
+from pdf_podcast.accounts import AccountsAuth
 from pdf_podcast.media import STATIC, versioned
+from pdf_podcast.store import account_scope
 
 SIGNIN_BODY_LIMIT = 4096
 FEED_IN_LOG = re.compile(r"/feed/[^\s?]+")  # everything after /feed/, however many slashes
@@ -122,7 +123,8 @@ class GateMixin:
             elif method == "POST" and path == "/signout":
                 self._sign_out()
             else:
-                self._route(method, path)
+                with account_scope(self._account):
+                    self._route(method, path)
         except (BrokenPipeError, ConnectionResetError):
             raise
         except Exception:
@@ -159,9 +161,9 @@ class GateMixin:
         target = "/" + ("?" + parsed.query if parsed.query else "")
         return auth.safe_return_path(target)
 
-    def _signin_page(self, code: int, state: str, next_path: str, retry_after: int | None = None) -> None:
+    def _signin_page(self, code: int, state: str, next_path: str, retry_after: int | None = None, username: str = "") -> None:
         page = (STATIC / "signin.html").read_text(encoding="utf-8")
-        page = versioned(page).replace("{{STATE}}", html.escape(state, quote=True)).replace("{{NEXT}}", html.escape(next_path, quote=True))
+        page = versioned(page).replace("{{STATE}}", html.escape(state, quote=True)).replace("{{NEXT}}", html.escape(next_path, quote=True)).replace("{{USERNAME}}", html.escape(username, quote=True))
         body = page.encode()
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -184,7 +186,7 @@ class GateMixin:
         raw = self.rfile.read(int(length_text)) if int(length_text) else b""
         form = parse_qs(raw.decode("utf-8", errors="replace"), keep_blank_values=True)
         password = (form.get("password") or [""])[0]
-        username = (form.get("username") or [OWNER_NAME])[0]  # until the sign-in page asks for one, everyone is the owner
+        username = (form.get("username") or [""])[0]
         next_path = auth.safe_return_path((form.get("next") or ["/"])[0])
         a = self._auth()
         if not a.accounts.has_accounts():
@@ -193,16 +195,16 @@ class GateMixin:
         address = auth.client_address(self._peer(), self._local(), self.headers)
         wait = a.limiter.blocked_for(address)
         if wait:
-            self._signin_page(429, f"locked:{-(-wait // 60)}", next_path, retry_after=wait)
+            self._signin_page(429, f"locked:{-(-wait // 60)}", next_path, retry_after=wait, username=username)
             return
         if not password.strip() or not username.strip():
-            self._signin_page(401, "wrong", next_path)
+            self._signin_page(401, "wrong", next_path, username=username)
             return
         # The try is counted before it is checked, so a burst of parallel guesses can't all slip past the limit.
         a.limiter.miss(address)
         account = a.accounts.verify(username, password)
         if account is None:
-            self._signin_page(401, "wrong", next_path)
+            self._signin_page(401, "wrong", next_path, username=username)
             return
         a.limiter.success(address)
         token = a.sessions.create(account["id"], account["generation"])

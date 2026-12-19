@@ -118,6 +118,8 @@ def interrupt_stuck() -> list[str]:
     """Mark episodes that a restart left mid-flight as stopped, so the page is not stuck."""
     touched: list[str] = []
     root = episodes_dir()
+    if not root.is_dir():
+        return touched
     for path in root.iterdir():
         if not path.is_dir() or not ID_RE.match(path.name):
             continue

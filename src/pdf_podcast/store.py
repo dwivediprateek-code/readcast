@@ -1,4 +1,8 @@
-"""Episode files on disk."""
+"""Episode files on disk.
+
+Every episode lives in its account's own folder, episodes/acct-<account id>/<episode id>/. Which account is
+set by `account_scope()` (one per request, one per background job). With no account set, any path lookup
+fails instead of falling back to a shared folder, so work can't reach another person's episodes."""
 
 from __future__ import annotations
 
@@ -7,6 +11,8 @@ import os
 import re
 import shutil
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 ID_RE = re.compile(r"^[a-f0-9]{32}$")
@@ -23,15 +29,64 @@ def project_root() -> Path:
     return Path.cwd()
 
 
+class NoAccount(RuntimeError):
+    """Episode files were asked for with no account set."""
+
+
+class AccountGone(RuntimeError):
+    """The account's folder is gone (the account was removed). Work for it stops quietly."""
+
+
+current_account: ContextVar[str | None] = ContextVar("current_account", default=None)
+
+
+@contextmanager
+def account_scope(account_id: str):
+    """Run a block of work as one account. Always put back what was set before."""
+    token = current_account.set(account_id)
+    try:
+        yield
+    finally:
+        current_account.reset(token)
+
+
 def account_root(account_id: str) -> Path:
     """Where one account's episodes live. Never created here."""
     return project_root() / "episodes" / f"acct-{account_id}"
 
 
 def episodes_dir() -> Path:
-    path = project_root() / "episodes"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    """The current account's folder. It is never created here, and it may not exist yet."""
+    account_id = current_account.get()
+    if account_id is None:
+        raise NoAccount("No account is set for this work.")
+    return account_root(account_id)
+
+
+def ensure_account_root(account_id: str | None = None) -> Path:
+    """The only place an account folder is made: a new episode, or the migration."""
+    root = account_root(account_id) if account_id else episodes_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def ensure_dir(folder: Path) -> None:
+    """Make a folder inside an episode, but only while the account's folder still exists."""
+    if not episodes_dir().is_dir():
+        raise AccountGone("The account is gone.")
+    Path(folder).mkdir(parents=True, exist_ok=True)
+
+
+def ensure_parent(path: Path) -> None:
+    """Make the folder a file is about to go in (see ensure_dir)."""
+    ensure_dir(Path(path).parent)
+
+
+def new_episode_dir(episode_id: str) -> Path:
+    folder = episode_dir(episode_id)
+    ensure_account_root()
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def new_id() -> str:
@@ -51,7 +106,7 @@ def _read(path: Path, default):
 
 
 def _write(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_parent(path)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
