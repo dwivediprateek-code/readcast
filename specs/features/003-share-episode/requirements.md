@@ -35,6 +35,11 @@ As the friend who gets the link, I want it to open straight into a calm player t
 - **And** a link pasted into a chat app shows the episode's title and cover as its preview.
 - **And** it works by touch on a phone, upright and sideways, and by keyboard and mouse on desktop (`Space` plays and pauses, `←`/`→` skip). Audio streams with `Range` (`206`), so it can seek.
 - **And** the page never shows the sources, the notes, the script editor, versions, other episodes, the owner's username, or the private feed link.
+- **And** a link reaches exactly one episode: the one that was shared, and only while it is shared. Nothing else is shared by it:
+  - no other episode of the same person, whether shared or not, and no episode of anyone else,
+  - no list, search, count or title of other episodes, and no episode ids other than its own,
+  - no way round by changing the path, adding `..`, putting another episode's id after the token, or using a token with another route.
+  - Every such attempt gets the same `404` page as a wrong token.
 - **And** it does not sign the visitor in: every other page and API still answers as for a stranger (the sign-in page or `401`).
 - **And** the page tells search engines not to index it, sends no referrer, and does not keep the token in the server log.
 
@@ -75,7 +80,7 @@ As the friend who gets the link, I want it to open straight into a calm player t
 
 - A share link opens to a playable page in under 1 second on the local network, the same as an episode page for a signed-in person.
 - No new dependencies. The page is plain HTML, CSS and JS, sharing the read-along code with the main app rather than copying it.
-- A public page is a new way into the machine: every share route is in the route-table test, and the isolation tests prove that a token reaches only its own episode.
+- A public page is a new way into the machine: every share route is in the route-table test, and the isolation tests try every share route with another episode's id, the person's other episodes, other accounts' episodes and path tricks, and prove each gets `404`.
 - The share page passes the same automated accessibility check as the other pages, in light and dark mode.
 
 ## Out of scope
