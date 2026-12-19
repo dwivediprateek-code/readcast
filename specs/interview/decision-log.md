@@ -443,3 +443,17 @@ After the spec is frozen, change notes go here too.
 - **Why:** Each was a real ambiguity that would let two teams build different products, three of them unsafe on a public page.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/003-share-episode/requirements.md`, AC-002.7
+
+## D-044 · Spec review round 2 (Gemini Neon) · Cheap to change
+
+- **Question:** What was left after round 1 of the `003-share-episode` review?
+- **Answer:** 5 findings, all real, settled as agent defaults in the spec:
+  1. Methods other than `GET` and `HEAD` on `/s/...`: the gate's same-origin check still comes first (`403`), any other gets `405`. Keeps AC-001.1 and its tests true.
+  2. Title and one-line summary follow the current saved values; the cover is redrawn whenever the title changes by any route (today only one route clears it).
+  3. Making a link is idempotent (a second tab or a retry gets the same link). The server refuses a link for an episode with no finished recording (`409`).
+  4. Speed and highlight mode on the share page live in its own storage, like its place, so the signed-in app's settings never change.
+  5. `stop-sharing` with no links asks nothing, prints one line and exits `0`.
+- **Decided by:** Agent default
+- **Why:** Each left room for two different builds; none needed the owner's taste. Nothing material remained after this round.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/003-share-episode/requirements.md`

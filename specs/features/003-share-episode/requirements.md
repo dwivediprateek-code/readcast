@@ -23,8 +23,8 @@ As the friend who gets the link, I want it to open straight into a calm player t
   - The token is random and URL-safe, with at least 128 bits.
   - The public address is the one set on the machine for public use (`READCAST_PUBLIC_URL`, for example `https://readcast.prateekdwivedi.com`). If none is set, the address in the browser is used. If that address is private (localhost, a LAN or Tailscale address, or plain `http`), the dialog adds: "This link only works on your own network."
 - **And** on a touch device whose browser has a share sheet, the main button is **Share…**, which opens it, and **Copy** sits beside it. Elsewhere, including desktop Safari, the only button is **Copy**. Copy falls back to selecting the text, as the feed dialog does.
-- **And** opening the dialog again shows the same link and **Stop sharing**. An episode has at most one link.
-- **And** an episode with no recording yet has no Share button.
+- **And** opening the dialog again shows the same link and **Stop sharing**. An episode has at most one link: asking for a link when one exists (a second tab, a retry) returns the same link, never a new one.
+- **And** an episode with no finished recording has no Share button, and the server refuses to make a link for it with one plain sentence (`409`).
 - **And** Share and Stop sharing keep working while a script or recording job runs on the episode.
 - **And** making a link counts towards no AI limit and no storage.
 
@@ -45,11 +45,11 @@ As the friend who gets the link, I want it to open straight into a calm player t
 - **And** a link reaches exactly one episode: the one that was shared, and only while it is shared. Nothing else is shared by it:
   - no other episode of the same person, whether shared or not, and no episode of anyone else,
   - no list, search, count or title of other episodes, and no episode id at all: not in its addresses, its page or its data. Its own files are reached through the token only (`/s/<token>`, `/s/<token>/audio`, `/s/<token>/cover`, `/s/<token>/transcript`),
-  - no way round by changing the path, adding `..`, adding an episode id, or using any other method than `GET` and `HEAD`.
-  - Every such attempt gets the same `404` page as a wrong token, and so does `/s` or `/s/` with no token.
+  - no way round by changing the path, adding `..` or adding an episode id. Every such attempt gets the same `404` page as a wrong token, and so does `/s` or `/s/` with no token.
+  - Only `GET` and `HEAD` are served. Any other method never reaches the episode: a cross-site request gets `403`, as everywhere in Readcast, and any other gets `405`.
 - **And** it does not sign the visitor in: every other page and API still answers as for a stranger (the sign-in page or `401`).
 - **And** the page and everything under the link are sent with `noindex` (`X-Robots-Tag`), `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. The token never appears in the server log.
-- **And** the page keeps the listener's place for that link only, in storage that the signed-in app never reads. Opening a share link in a browser where someone is signed in changes nothing in their account or their saved places.
+- **And** the page keeps the listener's place for that link, and their speed and highlight mode, in storage of its own that the signed-in app never reads or writes. Opening a share link in a browser where someone is signed in changes nothing in their account, their saved places or their settings.
 
 ### AC-003.3 Stop sharing
 
@@ -66,7 +66,7 @@ As the friend who gets the link, I want it to open straight into a calm player t
 - **Given** a shared episode
 - **When** its owner edits the script without recording again
 - **Then** the listener still hears and reads the last recording, with its matching transcript and chapters (the recorded snapshot), not the edits.
-  - The title and cover follow the episode's current title, so a rename shows at once.
+  - The title and one-line summary follow the episode's current saved ones, so a rename shows at once, and the cover is drawn again whenever the title changes, however it was changed.
 - **When** the owner records again and the recording finishes
 - **Then** the same link plays the new recording and its transcript.
 - **When** a recording is running, has been stopped, or has failed
@@ -79,7 +79,7 @@ As the friend who gets the link, I want it to open straight into a calm player t
 - **Then** the episode shows a small **Shared** label: on the shelf next to its title, and on the episode page next to the Share button. This works on phone and desktop.
 - **And** they never see anyone else's links or labels. The owner can't see or stop members' links in the app. The episode list says only whether an episode is shared. The link itself comes only from that episode's own Share request.
 - **And** on the machine, `readcast list-users` gains a **Shared** column with each account's number of shared episodes, including those of a disabled account.
-- **And** `readcast stop-sharing <username>` deletes every link of that account, the owner included, after the username is typed again. It needs a terminal, as `remove-user` does. With no links it says "<username> has no shared episodes." and changes nothing. It works with the server running, and the links stop at once.
+- **And** `readcast stop-sharing <username>` deletes every link of that account, the owner included, after the username is typed again. It needs a terminal, as `remove-user` does. With no links it asks nothing, prints "<username> has no shared episodes." and exits `0`. It works with the server running, and the links stop at once.
 
 ## Changes to existing behaviour
 
