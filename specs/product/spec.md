@@ -6,7 +6,7 @@ Frozen on: 2026-12-19
 
 ## One-page summary
 
-Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.com` / `http://127.0.0.1:8020`) that turns documents, web pages, YouTube videos, and finished scripts into solo or two-host spoken podcast episodes. Scripts are drafted via OpenCode Go or Grok CLI (or imported verbatim with no LLM call), synthesized locally with Kokoro-82M, published with deterministic cover art, ID3 chapters, and a local RSS feed (`/podcast.xml`), and played with synchronized sentence-and-word read-along highlighting on desktop and mobile.
+Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.com` / `http://127.0.0.1:8020`) that turns documents, web pages, YouTube videos, and finished scripts into solo or two-host spoken podcast episodes. Scripts are drafted via OpenCode Go or Grok CLI (or imported verbatim with no LLM call), synthesized locally with Kokoro-82M, published with deterministic cover art, ID3 chapters, and a private RSS feed link, and played with synchronized sentence-and-word read-along highlighting on desktop and mobile.
 
 ## Requirements
 
@@ -35,10 +35,11 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Edge cases:** Editing is blocked with `409 Conflict` while a generation or render job is running.
 
 ### R-005 Local speech synthesis, caching, and publishing
-- **Requirement:** Users can preview and choose from 28 graded Kokoro-82M English voices, adjust speaking pace (`0.8×–1.3×`), toggle optional music cues, and render an MP3 with deterministic `1400×1400` cover art, ID3 chapter marks, `/chapters.json`, and `/podcast.xml` RSS feed.
+- **Requirement:** Users can preview and choose from 28 graded Kokoro-82M English voices, adjust speaking pace (`0.8×–1.3×`), toggle optional music cues, and render an MP3 with deterministic `1400×1400` cover art, ID3 chapter marks, `/chapters.json`, and an RSS feed (private link since R-007).
 - **Why:** Zero per-episode speech cost and compatibility with standard podcast players.
 - **Rules and limits:** Spoken turns are cached by text, voice, and pace; RSS feed respects `X-Forwarded-Proto: https` when served behind a reverse proxy/tunnel.
 - **Edge cases:** Interrupted jobs recover cleanly as stopped on server restart.
+- **Change (001-user-login):** The feed moves to a private link, `/feed/<secret>/podcast.xml`, whose audio, cover and chapter links carry the same secret; `/podcast.xml` is retired (see R-007).
 
 ### R-006 Synchronized read-along playback
 - **Requirement:** The Listen view highlights the active sentence, slides an underline beneath the active word using exact Kokoro durations (`words.json`, with Whisper fallback for legacy recordings), supports three highlight modes (`Sentence and word`, `Sentence only`, `Word only`) remembered per device, supports tap-to-seek, smart auto-scroll, persistent bottom playback bar, `1×–2×` playback speed, and keyboard shortcuts (`Space`, `←`/`→`).
@@ -46,12 +47,18 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Rules and limits:** Works by touch at phone size and by keyboard/mouse at desktop size.
 - **Edge cases:** Scrolling away pauses auto-scroll until the user returns or presses "Back to what is playing".
 
+### R-007 Owner sign-in and private feed
+- **Requirement:** Every page and API needs the owner's password, on every address (public hostname, Tailscale, LAN, localhost). The podcast feed works only through a private, resettable link.
+- **Why:** The app is reachable at `readcast.prateekdwivedi.com`; without sign-in anyone could read episodes, spend LLM quota or delete work.
+- **Rules and limits:** One owner account; password set with `readcast set-password` on the machine; sessions last 30 days from last visit; 5 wrong tries per address in 15 minutes.
+- **Edge cases:** No password set means nobody can sign in; changing the password signs out every device. Detail in `specs/features/001-user-login/requirements.md`.
+
 ## Privacy and data
 
 - Episode data (sources, notes, scripts, audio, covers, word timings) is stored locally under `episodes/` (excluded from git).
 - Playback positions, theme, and highlight mode are stored in browser `localStorage`.
 - Deleting an episode removes its entire folder from disk.
-- Currently single-tenant with no authentication; multi-user login and per-user data isolation are planned as the next feature.
+- Single owner account behind a password (R-007). The password hash, session hashes and feed secret stay on the machine, outside git. Multi-user accounts and per-user data isolation are planned in `002-multi-user`.
 
 ## Non-functional requirements
 
@@ -67,6 +74,6 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 
 ## Out of scope for v1
 
-- User accounts, login, and multi-tenant episode isolation (planned next in `001-user-login`).
+- More than one account, invitations and per-user episode isolation (planned in `002-multi-user`; owner sign-in arrives in `001-user-login`).
 - Cloud storage or distributed workers.
 - Non-English Kokoro voice pipelines.

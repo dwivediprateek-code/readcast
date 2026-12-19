@@ -1,0 +1,175 @@
+# Decision log
+
+Newest last. Never rewrite an old entry: add a new one and mark the old one "Superseded by D-NNN".
+After the spec is frozen, change notes go here too.
+
+## D-001 · Change note · Cheap
+
+- **Question:** How does feature `001-user-login` change the frozen product spec?
+- **Answer:** Adds R-007 (owner sign-in, private feed). R-005's public `/podcast.xml` becomes a private `/feed/<secret>/podcast.xml`. "Privacy and data" and "Out of scope" now point multi-user accounts and per-user isolation to `002-multi-user` (D-002).
+- **Decided by:** Agent default (follows D-002 and D-003)
+- **Why:** Keep spec and code in sync before building.
+- **Date:** 2026-12-19
+- **Affects:** `specs/product/spec.md` R-005, R-007, Privacy and data, Out of scope; `specs/roadmap.md`
+
+## D-002 · Scope · Costly to change
+
+- **Question:** Should 001 be a single owner sign-in, or full multi-user accounts with per-user episode isolation?
+- **Answer:** Owner-only sign-in now; invited users and per-user isolation become `002-multi-user`.
+- **Decided by:** Owner accepted the recommendation (Q1, 2026-12-19)
+- **Why:** The urgent risk is the public hostname: anyone can read, generate (spending LLM quota) and delete today. A password gate closes that in a small feature. Real isolation touches every route, the on-disk layout (`episodes/<id>`), the shared voice cache and the feed, and needs a migration of existing episodes — a separate, larger feature. The frozen spec's "Out of scope" line put isolation in 001, so this is a change the owner must accept.
+- **Date:** 2026-12-19
+- **Affects:** `001-user-login` scope, `specs/roadmap.md`, `specs/mission.md` principle 4
+
+## D-003 · Podcast feed · Costly to change
+
+- **Question:** Podcast apps can't sign in. What happens to `/podcast.xml`?
+- **Answer:** A private feed link with a secret in the path, copyable in the app and resettable. The old `/podcast.xml` stops working, so podcast apps must re-subscribe once.
+- **Decided by:** Owner accepted the recommendation (Q2, 2026-12-19)
+- **Why:** Leaving the feed public would expose every episode's audio and defeat the sign-in. Requiring sign-in breaks every podcast app. Private feed links are the common industry pattern for paid and private podcasts.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.5, R-005
+
+## D-004 · Local access · One-way door (security)
+
+- **Question:** Should `127.0.0.1`, LAN or Tailscale visitors skip sign-in?
+- **Answer:** No. Sign-in is required on every address.
+- **Decided by:** Agent default
+- **Why:** The public hostname reaches Readcast through a tunnel, so public requests arrive from `127.0.0.1`. Any "local skips login" rule would open the public site. A 30-day session (D-006) keeps the owner's own devices low-friction.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.1
+
+## D-005 · Sign-in method · Cheap
+
+- **Question:** Password, email magic link or passkey? How is the password created?
+- **Answer:** Password only (min 12 characters), set or reset with `readcast set-password` on the machine. No first-visit setup page in the browser.
+- **Decided by:** Agent default
+- **Why:** Free, no email service, works with phone password managers. A browser setup page on a public host could be claimed by whoever opens it first. Passkeys can be added later without changing data.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.1, AC-001.6
+
+## D-006 · Session length · Cheap
+
+- **Question:** How long does a sign-in last?
+- **Answer:** 30 days from the last visit on that device; changing the password signs out everywhere.
+- **Decided by:** Agent default
+- **Why:** Daily listening on a phone should not ask for the password often; a lost device stops working within a month of no use, or immediately after a password change.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.2, AC-001.6
+
+## D-007 · Guess limiting · Cheap
+
+- **Question:** How are password guesses limited without locking the owner out?
+- **Answer:** 5 wrong tries per client address in 15 minutes, then that address waits 15 minutes. Other addresses are unaffected. Forwarded client-address headers are trusted only from the local tunnel.
+- **Decided by:** Agent default
+- **Why:** A global lockout would let a stranger lock the owner out; per-address limits stop guessing without that.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.3
+
+## D-008 · Dependencies · Cheap
+
+- **Question:** Which libraries for hashing and sessions?
+- **Answer:** Python standard library only (`hashlib.scrypt`, `secrets`, `hmac`).
+- **Decided by:** Agent default
+- **Why:** Free first, no new dependency to vet; scrypt is on the security checklist's approved list.
+- **Date:** 2026-12-19
+- **Affects:** `001-user-login` non-functional requirements
+
+## D-009 · Feed secret placement · Cheap
+
+- **Question:** Secret in the feed path or in a `?key=` query?
+- **Answer:** In the path: `/feed/<secret>/podcast.xml` and `/feed/<secret>/…` for audio and covers.
+- **Decided by:** Agent default
+- **Why:** Some podcast apps and proxies drop or rewrite query strings (common industry pattern, from memory); a path survives.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.5
+
+## D-010 · Spec review round 1 · Cheap
+
+- **Question:** What did the independent review (Gemini Neon, 17 findings) change?
+- **Answer:** All 17 findings were valid; none needed the owner. Settled as D-011 to D-017 and written into `001-user-login`: sign-in page delivery and open routes, `401` vs `404` ordering, unsaved edits on expiry, live password change, cross-site checks, proxy-header trust, feed `HEAD`/`Range`/secret lifecycle, cookie and cache headers, guess-limiter details, password bounds, menu placement, running jobs, log masking. The product spec's R-005 summary also now says chapter links carry the secret.
+- **Decided by:** Agent default
+- **Why:** Two teams could otherwise build different products; each gap is now one reading.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.1 to AC-001.6, non-functional requirements, `specs/product/spec.md` R-005
+
+## D-011 · Sign-in page and open routes · Cheap
+
+- **Question:** Is sign-in an overlay inside the app, or a separate server page?
+- **Answer:** The server returns a standalone sign-in page at the app address when there is no session, with a real HTML form posting to `/signin`. Open without a session: that page, `POST /signin`, `/static/`, and `/feed/`. Everything else, including unknown paths and `HEAD`, answers `401`. The return address is a same-site path only.
+- **Decided by:** Agent default
+- **Why:** A real form is what makes phone password managers save and autofill reliably, and serving it server-side means no episode chrome ever reaches a stranger. Same-site-only return paths avoid an open redirect.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.1, AC-001.2
+
+## D-012 · Signed out mid-task · Cheap
+
+- **Question:** What happens to unsaved script edits and playback when the session ends mid-task?
+- **Answer:** Expiry keeps the unsaved edit in that tab and saves it after sign-in, returning to the same view. Explicit sign-out stops playback, clears the lock-screen and tab title, clears held drafts and goes to `/`. Background requests count as "next request". Running server jobs finish. Theme, highlight mode and playback positions stay in the browser.
+- **Decided by:** Agent default
+- **Why:** Losing a script edit to an expired cookie is the worst surprise; an explicit sign-out should leave nothing on screen. With one owner, browser preferences hold nothing private.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.4
+
+## D-013 · Cookies, proxy headers and cross-site checks · Costly
+
+- **Question:** How do `Secure` cookies, forwarded headers and cross-site checks work with HTTPS via the tunnel and plain HTTP over Tailscale or LAN?
+- **Answer:** `Secure` cookie only when the request came over HTTPS; forwarded headers trusted only from `127.0.0.1`/`::1`; client address from `CF-Connecting-IP` else rightmost `X-Forwarded-For`; every non-`GET`/`HEAD` request needs `Sec-Fetch-Site: same-origin` or a matching `Origin`, else `403`.
+- **Decided by:** Agent default
+- **Why:** Browsers drop `Secure` cookies on plain HTTP, so always-`Secure` would lock the owner out on Tailscale and LAN; Tailscale traffic is encrypted anyway. This is a documented exception to `docs/sdd/security-rules.md` §1. Trusting forwarded headers from anyone would let a stranger dodge guess limits or spoof HTTPS.
+- **Date:** 2026-12-19
+- **Affects:** Non-functional requirements; existing feed base-address logic
+
+## D-014 · Live password change · Cheap
+
+- **Question:** Does `readcast set-password` take effect on a running server?
+- **Answer:** Yes. The CLI writes the password file atomically with a bumped generation number; the server notices on its next request and rejects all older sessions. Only the server writes the session file. Secrets live in `~/.config/readcast/` (env override for tests), mode `0600`.
+- **Decided by:** Agent default
+- **Why:** Changing the password after losing a phone must cut that phone off immediately; one writer per file avoids corruption.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.6
+
+## D-015 · Feed details · Cheap
+
+- **Question:** How do feed links behave for podcast apps?
+- **Answer:** Feed sub-links answer `GET` and `HEAD` with `Range`; the copied link is a full address based on the address in use; the secret is created with the first password and kept across password changes; covers and audio send `Cache-Control: private`; any `/feed/` path segment is masked in logs.
+- **Decided by:** Agent default
+- **Why:** Podcast apps probe audio with `HEAD`; rotating the secret on password change would silently break subscriptions; the CDN must not keep covers after a reset.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.5
+
+## D-016 · Guess limiter and password bounds · Cheap
+
+- **Question:** Exact limiter and password rules?
+- **Answer:** Per address (IPv6 by `/64`), fixed 15-minute wait, `429` with `Retry-After`, refused tries don't run the hash, bounded in-memory table reset on restart, cleared on success. Passwords 12–1,024 characters, never trimmed, spaces-only refused; sign-in body capped at 4 KB; scrypt parameters stored with the hash.
+- **Decided by:** Agent default
+- **Why:** Stops guessing and hash-based CPU or memory abuse without risking an owner lockout.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.3, AC-001.6
+
+## D-017 · Account menu · Cheap
+
+- **Question:** Where do Sign out and Podcast feed live?
+- **Answer:** One account menu button in the header, the same on phone and desktop, holding **Podcast feed** and **Sign out**. It replaces the header's "RSS feed" link; Theme stays where it is.
+- **Decided by:** Agent default
+- **Why:** The owner prefers removing to adding: one button replaces one link, and the same layout on both sizes is simpler. Reversible during the build if samples look wrong.
+- **Date:** 2026-12-19
+- **Affects:** AC-001.4, AC-001.5
+
+## D-018 · Mission principle 4 · Cheap
+
+- **Question:** Does owner-only sign-in satisfy "per-user data isolation and rate/resource bounds" in `specs/mission.md`?
+- **Answer:** Yes for now: there is one account, so isolation holds trivially; guess limits bound the only open write (`/signin`). `002-multi-user` must meet the principle in full.
+- **Decided by:** Agent default
+- **Why:** Records why the principle isn't broken by splitting the work (D-002).
+- **Date:** 2026-12-19
+- **Affects:** `specs/mission.md` principle 4, `002-multi-user`
+
+## D-019 · Approval · Cheap
+
+- **Question:** Is the `001-user-login` feature spec approved?
+- **Answer:** Yes, after review round 1 (D-010 to D-018).
+- **Decided by:** Owner
+- **Why:** Owner replied "approve".
+- **Date:** 2026-12-19
+- **Affects:** `specs/features/001-user-login/requirements.md`
