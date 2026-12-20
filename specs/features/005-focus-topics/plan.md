@@ -53,7 +53,7 @@ Spec: [requirements.md](requirements.md). Neon reviewed this plan on 2026-12-20;
 
 Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>` green.
 
-- [ ] 1. **Make room, no behaviour change (Boy Scout).** First, add `tests/test_prompt_golden.py`, which saves today's exact card, script and section prompts for a fixed fixture (two sources, one long enough to chunk, with Focus and without) as golden strings. Then:
+- [x] 1. **Make room, no behaviour change (Boy Scout).** First, add `tests/test_prompt_golden.py`, which saves today's exact card, script and section prompts for a fixed fixture (two sources, one long enough to chunk, with Focus and without) as golden strings. Then:
   - Move the notes code from `script.py` into a new `src/pdf_podcast/notes.py`: `CARD_SYSTEM`, `CARD_SCHEMA`, `align_cards`, `_clean_status`, `text_chunks`, `merge_chunk_cards`, `_source_block`, `_card_prompt`, `_cards_call`, `write_cards`, `has_disagreement`, `build_show_notes`. `script.py` re-imports what it and the tests use.
   - Move `drawSources` and `useScript` from `app.js` into a new `static/sources.js`, loaded before `app.js` in `index.html` with `?v={{V}}`.
   - Don't touch `scripts/baselines/file-size.json` yet; Task 6 lowers it to the final sizes.
