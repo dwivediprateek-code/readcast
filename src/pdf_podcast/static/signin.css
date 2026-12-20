@@ -6,9 +6,8 @@
 .signin .pw { display: flex; align-items: center; gap: 8px; }
 .signin input[type=password], .signin input[type=text] { flex: 1; min-width: 0; font-size: var(--text-body); min-height: 44px; }
 .signin .pw .quiet { min-width: 64px; min-height: 44px; justify-content: center; }
-.signin .note { min-height: 3em; padding: 8px 0 12px; font-size: var(--text-small); color: var(--soft); }
-.signin .note.err { color: var(--ink); font-weight: 600; }
-.signin .note.err::before { content: "! "; display: inline-block; width: 1.4em; height: 1.4em; margin-right: 6px; border-radius: 50%; background: var(--ink); color: var(--sheet); text-align: center; line-height: 1.4em; font-weight: 800; }
+.signin .note { min-height: calc(3em + 12px); padding: 4px 0 8px; font-size: var(--text-small); color: var(--soft); }   /* two lines are always reserved, so an error never moves the button */
+.signin .note.fail { color: var(--ink); }
 .signin .note.unset { min-height: 0; padding: 0; font-size: var(--text-body); color: var(--ink); }
 .signin code { font-family: ui-monospace, monospace; font-size: var(--text-small); background: var(--sunk); padding: 1px 6px; border-radius: var(--radius-chip); }
 .signin [aria-busy=true] { opacity: .7; }

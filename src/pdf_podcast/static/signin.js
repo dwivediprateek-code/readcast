@@ -12,7 +12,7 @@
   const next = form.elements.next.value;
   let submitting = false;
 
-  const say = (text, bad) => { note.textContent = text; note.classList.toggle("err", Boolean(bad)); };
+  const say = (text, bad) => { note.textContent = text; note.classList.toggle("err", Boolean(bad)); note.classList.toggle("fail", Boolean(bad)); };
   const minutes = (n) => (n === 1 ? "1 minute" : n + " minutes");
 
   if (state === "unset") {
