@@ -88,7 +88,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - everything disabled while `busy(ep)`; a failed save reverts the chip and shows the usual toast; the shelf shows `Finding topics` when `work === "topics"`
 
   Add an `e2e/fixtures.mjs` helper `seedTopics` and `e2e/topics.spec.mjs`. (AC-005.1, AC-005.2, AC-005.4, AC-005.5)
-- [ ] 6. **Docs and the whole check.** Lower `scripts/baselines/file-size.json` for `script.py` and `app.js` to their final sizes (they must end no bigger than today: 639 and 1026). Update `specs/architecture.md` (`notes.py`, `topics.py`, `sources.js`, `topics.js`) and the README's feature list; refresh visual snapshots if the Sources screen has one. Then run `bash scripts/check.sh` in full.
+- [x] 6. **Docs and the whole check.** Lower `scripts/baselines/file-size.json` for `script.py` and `app.js` to their final sizes (they must end no bigger than today: 639 and 1026). Update `specs/architecture.md` (`notes.py`, `topics.py`, `sources.js`, `topics.js`) and the README's feature list; refresh visual snapshots if the Sources screen has one. Then run `bash scripts/check.sh` in full.
 
 ## Test strategy
 
