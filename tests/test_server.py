@@ -90,10 +90,6 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.interrupt_stuck(), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class BurstOfConnectionsTests(unittest.TestCase):
     def test_fifteen_people_arriving_at_the_same_moment_are_all_let_in(self):
         """A burst must be answered, never reset: the listen queue holds a whole burst, not the stdlib's five."""
@@ -113,3 +109,7 @@ class BurstOfConnectionsTests(unittest.TestCase):
                 sock.connect(("127.0.0.1", httpd.server_port))
             except OSError as exc:
                 self.fail(f"arrival {n + 1} of 15 was not let in: {exc!r}")
+
+
+if __name__ == "__main__":
+    unittest.main()
