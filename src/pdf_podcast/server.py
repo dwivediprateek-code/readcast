@@ -300,7 +300,7 @@ def serve(host: str, port: int) -> None:
         raise SystemExit(str(exc)) from exc
     _ensure_espeak_path()
     warn_if_public_url_is_bad()
-    httpd = ThreadingHTTPServer((host, port), Handler)
+    httpd = ReadcastServer((host, port), Handler)
     httpd.auth = AccountsAuth()
     _start_up_passes(httpd.auth.accounts)
     print(f"Readcast is at http://{host}:{port}", flush=True)
@@ -308,6 +308,15 @@ def serve(host: str, port: int) -> None:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.", flush=True)
+
+
+class ReadcastServer(ThreadingHTTPServer):
+    """The server Readcast runs (and the tests run), so both listen the same way.
+
+    The stdlib waits-in-line size is 5: a burst past that gets its connections reset instead of an answer. Raised so a burst
+    of sign-in tries is answered (and refused by the guess limit) rather than dropped."""
+
+    request_queue_size = 128
 
 
 def main() -> None:

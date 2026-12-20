@@ -7,14 +7,13 @@ import shutil
 import tempfile
 import threading
 from contextlib import contextmanager
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 os.environ["READCAST_TESTING"] = "1"  # the real ~/.config/readcast is off limits to tests
 
 from pdf_podcast import auth, store  # noqa: E402
 from pdf_podcast.accounts import Accounts  # noqa: E402
-from pdf_podcast.server import Handler  # noqa: E402
+from pdf_podcast.server import Handler, ReadcastServer  # noqa: E402
 
 PASSWORD = "correct horse battery"
 FAST = 2**4  # scrypt cost for tests only
@@ -110,7 +109,7 @@ class ServerCase:
         self._old_env = os.environ.get("READCAST_AUTH_DIR")
         os.environ["READCAST_AUTH_DIR"] = str(self.auth_dir)
         self.account = seed_account(self.auth_dir, role="owner") if self.set_password else None
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.httpd = ReadcastServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.port = self.httpd.server_port
         self.client = Client(self.port)
