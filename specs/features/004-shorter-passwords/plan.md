@@ -71,7 +71,7 @@ The feature is small, so it has three tasks rather than the usual 4–6. Each ta
     - Add a happy path on a throwaway account from `newMember(page)`, never `owner`: change to an 8-character password, sign out, sign in with it.
   - Check: `bash scripts/check.sh --feature tests/test_password_limits.py tests/test_static_versions.py` (`--feature` runs Python tests only), then full `bash scripts/check.sh` before committing, because browser tests run only in the full check.
 
-- [ ] 3. **Docs and full check** (AC-004.4)
+- [x] 3. **Docs and full check** (AC-004.4)
   - `README.md:165`: "8 to 1,024 characters".
   - `grep -rn "12 to 1,024\|12–1,024" src README.md docs` finds nothing outside the feature folders' history.
     - `specs/capabilities/access.md` is left to `sdd-replan` at merge.
