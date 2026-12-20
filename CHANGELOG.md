@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 005 Focus topics
+
+- **Suggest topics**: On the Sources screen, **Suggest topics** reads a skim of your sources and shows the topics they cover, plus a few angles the episode could take. Nothing runs until you press it, so writing without it is exactly as before.
+- **More or Leave out with a tap**: Tap a topic chip (or use Tab and Enter) to ask for more of it or leave it out. Left-out topics are kept out of the notes, so the script can't mention them. Choices are saved and show on your other devices.
+- **Angles into Focus**: Tap a suggested angle to add it to your Focus text, then edit it as you like.
+
 ### 004 Shorter passwords
 
 - **8-character minimum password**: New passwords set with `readcast set-password`, `readcast add-user`, or **Account → Change password** can now be 8 to 1,024 characters (down from 12). Existing 12+ character passwords and sign-in rate limiting are unchanged.

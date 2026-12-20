@@ -1,7 +1,7 @@
 # Writing
 
 Covers: Turning included sources into notes and a script: format, length, focus, section rewrites
-Last changed by: none yet (R-002 predates the workflow)
+Last changed by: 005-focus-topics
 
 How this part of the product behaves today. Read this, not old feature folders, to learn current behaviour. Feature folders keep the history; this file keeps the present.
 
@@ -9,4 +9,34 @@ How this part of the product behaves today. Read this, not old feature folders, 
 
 ## Rules
 
-No criteria yet. Current behaviour is described by R-002 and R-004 in `specs/product/spec.md`. `005-focus-topics` adds the first rules here when it merges.
+Rules from before the workflow (formats, length, the notes-first rule, section rewrites, versions) are still described only by R-002 and R-004 in `specs/product/spec.md`.
+
+### Suggest topics, only when asked
+
+On the Sources screen, **Suggest topics** next to the Focus label makes exactly one model call, using the chosen writing model and a skim of the included sources (title, headings and paragraph openings, up to 6,000 characters a source and 24,000 in all). It runs as a background job: the banner says `Finding topics` with **Stop**, the page scrolls so the banner is in view, and when it finishes a toast says `Found N topics.` and 3 to 10 chips appear, with up to 3 angles under them. Nothing else ever calls the model for topics. The button is disabled, with the tooltip `Tick a source with text first.`, when no included source has text. On a failure, the episode keeps its status, Focus and earlier topics, and the banner reads `Couldn't find topics in these sources. Try again, or type a focus.` (members see the same words). **Stop** saves nothing, even if it is pressed while the model is answering. For members, each press counts as one section rewrite and takes the one heavy-job slot. The owner has no limits.
+
+From: AC-005.1
+
+### Choose topics
+
+A chip cycles neutral → **More** (plus mark) → **Leave out** (minus mark, struck text) → neutral, by tap, or by Tab then Enter or Space. Its accessible name says the label and the choice. A hint line under the chips shows what the last tapped, focused or hovered topic covers and which source(s) it comes from. Chips are at least 44×44 px on a phone and wrap without sideways scrolling. Each choice is saved on the server at once, in tap order, so a reload or another device shows the same choices. A failed save reverts the chip only if no newer tap followed. Chips are disabled while the episode is working.
+
+From: AC-005.2
+
+### Writing follows the choices
+
+**Write the script** waits for any chip still saving, then reads the choices from the server. The note-taker is told to take no notes on Leave out topics and fuller notes on More topics, and the script is told to spend more time on More topics. Because the script may only use the notes, left-out topics stay out. **Rewrite section** gets both kinds of line too, on top of the notes the last script used. Choices are sent next to the typed Focus (still up to 500 characters) and don't use it up. With no topics, or only neutral ones, every prompt is byte for byte what it was before topics existed (a golden test guards this).
+
+From: AC-005.3
+
+### Use an angle
+
+Tapping or pressing Enter on an angle puts it in an empty Focus box, or adds it on a new line, and saves it like typing. If that would pass 500 characters, nothing changes and a toast says `Focus is full. Shorten it first.` Angles are disabled while the episode is working.
+
+From: AC-005.4
+
+### Topics stay true to the sources
+
+The server keeps only topics that name an included source, with at most 40-character labels, 140-character descriptions and 200-character angles. If fewer than 3 survive, the suggestion fails. Adding, ticking or unticking a source clears the topics, choices and angles in the same locked save, and a suggestion that finishes after its sources changed saves nothing. **Suggest again** replaces the topics, clears their choices and keeps Focus. Labels, descriptions and angles are always shown as plain text. Episodes without topics behave as before, and the share page and the feed never show topics, angles or Focus.
+
+From: AC-005.5

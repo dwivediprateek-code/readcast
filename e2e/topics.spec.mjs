@@ -1,4 +1,5 @@
 // Focus topics on the Sources screen (feature 005): suggest on demand, choose with a tap or a key, use an angle.
+// Criteria: AC-005.1, AC-005.2, AC-005.4, AC-005.5 (AC-005.3 is server-side, in tests/test_topics_routes.py).
 // The model is never called: the Suggest press is answered by the test, and chips come from a seeded episode.
 import { expect, serverForFile, signIn, test } from "./fixtures.mjs";
 
