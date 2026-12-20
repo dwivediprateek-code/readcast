@@ -122,6 +122,47 @@ test("Stop sharing, after a confirm, clears the label on the episode and the she
   expect((await page.request.get(new URL(url).pathname)).status()).toBe(404);
 });
 
+test("closing in the middle of Stop sharing and reopening brings Copy and Stop sharing back", async ({ page }, testInfo) => {
+  await setup(page);
+  await press(shareButton(page), testInfo);
+  await press(page.getByRole("button", { name: "Create link" }), testInfo);
+  await press(dialog(page).getByRole("button", { name: "Stop sharing" }), testInfo);
+  await expect(page.locator("#share-sure")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  await press(shareButton(page), testInfo);
+  await expect(dialog(page).getByRole("button", { name: "Copy" })).toBeVisible();
+  await expect(dialog(page).getByRole("button", { name: "Stop sharing" })).toBeVisible();
+  await expect(page.locator("#share-ask")).toBeHidden();
+});
+
+test("on a phone the shared episode's top row fits at 390 and 320 wide, with every button inside", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "phone layout");
+  await setup(page);
+  await press(shareButton(page), testInfo);
+  await press(page.getByRole("button", { name: "Create link" }), testInfo);
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await expect(page.locator(".ep-tools .shared-tag")).toBeVisible();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const fit = await page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, height: r.height }; };
+      const root = document.documentElement;
+      return {
+        over: root.scrollWidth - root.clientWidth, width: root.clientWidth,
+        parts: [...document.querySelectorAll(".ep-top button, .ep-tools .shared-tag")].map((el) => ({ name: el.textContent.trim(), ...box(el) })),
+      };
+    });
+    expect(fit.over, `overflow at ${width}`).toBeLessThanOrEqual(0);
+    expect(fit.parts.map((p) => p.name)).toEqual(expect.arrayContaining(["Shared", "Share", "Delete"]));
+    for (const part of fit.parts) {
+      expect(part.left, `${part.name} left at ${width}`).toBeGreaterThanOrEqual(0);
+      expect(part.right, `${part.name} right at ${width}`).toBeLessThanOrEqual(fit.width);
+      if (part.name === "Share" || part.name === "Delete") expect(part.height, `${part.name} height`).toBeGreaterThanOrEqual(40);
+    }
+  }
+});
+
 test("another person never sees a label for someone else's shared episode", async ({ page, browser }, testInfo) => {
   const { id } = await setup(page);
   await press(shareButton(page), testInfo);

@@ -254,20 +254,6 @@ class Handler(AccountApiMixin, ShareApiMixin, SharePageMixin, EpisodeCreateMixin
         self._json(200, {"path": f"/feed/{secret}/podcast.xml"})
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def _ensure_espeak_path() -> None:
     local_bin = Path.home() / ".local" / "bin"
     if (local_bin / "espeak-ng").exists():

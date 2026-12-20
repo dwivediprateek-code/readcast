@@ -94,9 +94,12 @@ function gone() {
   audio.pause();
   audio.removeAttribute("src");
   data = null;
+  if (heroWatch) { heroWatch.disconnect(); heroWatch = null; }   // else removing the page makes it "scrolled away" and brings the bar back
   bar.hidden = true;
   document.body.classList.remove("has-bar");
-  view.replaceChildren(h("div", { class: "gone" }, h("h1", {}, "Link not working"), h("p", {}, "This link doesn't work any more. Ask the person who sent it for a new one.")));
+  document.body.classList.add("gone");   // the same look as the page the server sends for a dead link
+  document.title = "Link not working";
+  view.replaceChildren(h("h1", {}, "Link not working"), h("p", {}, "This link doesn't work any more. Ask the person who sent it for a new one."));
 }
 
 /* An audio error: ask the server once. The link may have been stopped, or a new recording may have replaced this one. */
@@ -121,6 +124,8 @@ audio.addEventListener("error", recover);
 
 function show(next, resume, playing) {
   data = next;
+  document.body.classList.remove("gone");
+  document.title = data.title;
   const e = { audio: true, title: data.title, duration: data.duration, cues: data.cues, chapters: data.chapters, recorded: { turns: data.turns } };
   const turns = timeline(e);
   data.chapterList = chaptersOf(turns);

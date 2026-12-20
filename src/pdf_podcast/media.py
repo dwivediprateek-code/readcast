@@ -174,7 +174,7 @@ class MediaMixin:
         """Stream an open MP3 with ranges, then close it. The caller has already checked who may hear it."""
         with handle:
             span = parse_range(self.headers.get("Range"), size)
-            filename = "".join(ch if ch.isalnum() or ch in " -_" else "-" for ch in title or "episode").strip() or "episode"
+            filename = "".join(ch if ch.isascii() and ch.isalnum() or ch in " -_" else "-" for ch in title or "episode").strip() or "episode"
             start, end = span if span else (0, size - 1)
             length = max(0, end - start + 1)
             self.send_response(206 if span else 200)

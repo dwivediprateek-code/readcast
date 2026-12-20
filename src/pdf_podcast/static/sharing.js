@@ -30,6 +30,7 @@ function drawShare(link) {
   $("share-make").hidden = on;
   $("share-have").hidden = !on;
   $("share-ask").hidden = true;
+  $("share-have").querySelector(".row").hidden = false;   // closing in the middle of "Stop sharing?" must not leave the buttons hidden
   $("share-status").textContent = "";
   if (!on) return;
   $("share-link").value = link.url;
@@ -39,6 +40,8 @@ function drawShare(link) {
   $("share-copy").classList.toggle("main", !send);
 }
 
+const focusLink = () => ($("share-send").hidden ? $("share-copy") : $("share-send")).focus();
+
 async function openShare(e) {
   sharedNow = e;
   $("share-status").textContent = "";
@@ -47,7 +50,7 @@ async function openShare(e) {
     drawShare(link.shared ? link : null);
   } catch (err) { toast(err.message); return; }
   shareBox.showModal();
-  ($("share-make").hidden ? $("share-copy") : $("share-create")).focus();
+  if ($("share-make").hidden) focusLink(); else $("share-create").focus();
 }
 
 function closeShare() { shareBox.close(); }
@@ -59,12 +62,15 @@ $("share-close").addEventListener("click", closeShare);
 shareBox.addEventListener("click", (event) => { if (event.target === shareBox) closeShare(); });
 
 $("share-create").addEventListener("click", async () => {
+  const button = $("share-create");
+  if (button.disabled) return;
+  button.disabled = true;   // one tap, one request
   try {
     const link = await api("/api/episodes/" + sharedNow.id + "/share", "POST");
     markShared(sharedNow, true);
     drawShare(link);
-    $("share-copy").focus();
-  } catch (err) { $("share-status").textContent = err.message; }
+    focusLink();
+  } catch (err) { $("share-status").textContent = err.message; } finally { button.disabled = false; }
 });
 
 $("share-copy").addEventListener("click", async () => {
@@ -88,6 +94,9 @@ $("share-send").addEventListener("click", async () => {
 $("share-stop").addEventListener("click", () => { $("share-have").querySelector(".row").hidden = true; $("share-ask").hidden = false; $("share-sure").focus(); });
 $("share-keep").addEventListener("click", () => { $("share-ask").hidden = true; $("share-have").querySelector(".row").hidden = false; $("share-stop").focus(); });
 $("share-sure").addEventListener("click", async () => {
+  const button = $("share-sure");
+  if (button.disabled) return;
+  button.disabled = true;
   try {
     await api("/api/episodes/" + sharedNow.id + "/share", "DELETE");
     markShared(sharedNow, false);
@@ -95,5 +104,5 @@ $("share-sure").addEventListener("click", async () => {
     drawShare(null);
     $("share-status").textContent = "Sharing stopped. The old link no longer works.";
     $("share-create").focus();
-  } catch (err) { $("share-status").textContent = err.message; }
+  } catch (err) { $("share-status").textContent = err.message; } finally { button.disabled = false; }
 });

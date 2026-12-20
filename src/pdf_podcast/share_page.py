@@ -21,6 +21,7 @@ DUMMY = "A" * 32  # a malformed token still goes through the same lookup, with t
 KINDS = ("audio", "cover", "transcript")
 HEX32 = re.compile(r"[a-f0-9]{32}")  # an episode id: never allowed anywhere in a share address
 TAKE = re.compile(r"[a-f0-9]{12}")
+PLACEHOLDER = re.compile(r"\{\{(TITLE|DESCRIPTION|IMAGE|BASE|PLACE)\}\}")
 GONE = "This link doesn't work any more. Ask the person who sent it for a new one."
 HEADERS = (("Cache-Control", "no-store"), ("X-Robots-Tag", "noindex"), ("Referrer-Policy", "no-referrer"))
 
@@ -85,14 +86,14 @@ class SharePageMixin:
         dek = script.get("dek") or ""
         base = self._public_base()
         page = media.versioned((media.STATIC / "share.html").read_text(encoding="utf-8"))
-        for key, value in (
-            ("TITLE", title),
-            ("DESCRIPTION", dek),
-            ("IMAGE", f"{base}/s/{token}/cover"),
-            ("BASE", f"/s/{token}"),
-            ("PLACE", hashlib.sha256(token.encode()).hexdigest()[:12]),
-        ):
-            page = page.replace("{{" + key + "}}", html.escape(str(value), quote=True))
+        values = {
+            "TITLE": title,
+            "DESCRIPTION": dek,
+            "IMAGE": f"{base}/s/{token}/cover",
+            "BASE": f"/s/{token}",
+            "PLACE": hashlib.sha256(token.encode()).hexdigest()[:12],
+        }
+        page = PLACEHOLDER.sub(lambda m: html.escape(str(values[m.group(1)]), quote=True), page)  # one pass: a title can't expand another placeholder
         body = page.encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -125,12 +126,15 @@ class SharePageMixin:
         wanted = (parse_qs(query).get("take") or [None])[0]
         if wanted is not None and not TAKE.fullmatch(wanted):
             raise _Gone
+        title = (load_script(episode) or {}).get("title")  # before the file is open, so a failure here can't leak the handle
         opened = takes.open_audio(episode, wanted)
+        if opened is None and wanted is None:
+            raise _Gone  # the episode went away while this request ran
         if opened is None:
             self._error(404, "That recording was replaced.")
             return
         handle, size = opened
-        self._send_audio(handle, size, (load_script(episode) or {}).get("title"))
+        self._send_audio(handle, size, title)
 
     def _share_cover(self, episode: str, token: str, query: str) -> None:
         self._cover(episode)

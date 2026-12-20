@@ -33,6 +33,7 @@ test("a link opens with no session, showing the episode and its transcript with 
   await expect(page.locator("h1")).toHaveText("Tea Time");
   await expect(page.locator(".dek")).toHaveText("A short chat about tea.");
   await expect(page.locator(".hero img")).toBeVisible();
+  expect((await page.locator(".hero").boundingBox()).y).toBeGreaterThanOrEqual(20); // not flush with the top edge
   await expect(page.locator(".clock").first()).toContainText("1:00");
   await expect(page.locator("#view .said .who").filter({ hasText: "Ada" }).first()).toBeVisible();
   await expect(page.locator("#view .said .who").filter({ hasText: "Ben" }).first()).toBeVisible();
@@ -139,6 +140,9 @@ test("after stop-sharing a reload shows the plain page, and a playing page notic
   files.server.stopSharing({ as: "sam" });
   await askAgain(page);
   await expect(page.getByText(GONE)).toBeVisible();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // let the page's observers fire
+  await expect(page.locator("#bar")).toBeHidden();
+  expect(await page.evaluate(() => document.body.classList.contains("gone"))).toBe(true);
   await page.reload();
   await expect(page.getByText(GONE)).toBeVisible();
 });
