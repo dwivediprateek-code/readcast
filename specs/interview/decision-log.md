@@ -537,3 +537,27 @@ After the spec is frozen, change notes go here too.
 - **Why:** One Neon review round; all five findings applied as defaults (D-050), nothing material left.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/004-shorter-passwords/requirements.md`
+
+## D-052 · 004 plan review defaults · Cheap
+
+- **Question:** How do the Neon plan review's findings on `004-shorter-passwords` resolve?
+- **Answer:** All seven applied.
+  1. The Change password dialog checks length before spaces, in the same order as the server. An empty or shorter spaces-only entry gets the length message, and only 8+ spaces get `The password can't be only spaces.`. This refines D-050 item 3 and the AC-004.2 wording; the server is unchanged.
+  2. The dialog's message is always built from `PASSWORD_MIN`/`PASSWORD_MAX`, and the drift test forbids numeric literals in `passwordProblem()` instead of searching for "12 to".
+  3. More boundary tests: 1,025-character sign-in counted, 6+ uncounted bad new passwords, exact CLI messages, and more browser cases (empty, 7, 3 spaces, 1,025, 8 spaces).
+  4. Browser tests run in the full check only; `--feature` takes Python paths.
+  5. The e2e happy path uses a throwaway member, never `owner`.
+- **Decided by:** Agent default
+- **Why:** One order on client and server means one rule to test and no conflicting messages.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/004-shorter-passwords/plan.md`, `specs/features/004-shorter-passwords/requirements.md` (AC-004.2 wording)
+
+
+## D-053 · 004 plan agreed · Cheap
+
+- **Question:** Is the `004-shorter-passwords` plan agreed?
+- **Answer:** Yes ("Agree next"). No one-way door, so no ADR.
+- **Decided by:** Owner
+- **Why:** Neon plan review findings all applied (D-052); no data change and rollback is safe.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/004-shorter-passwords/plan.md`

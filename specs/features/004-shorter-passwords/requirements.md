@@ -30,7 +30,7 @@ The only rule that changes is the shortest allowed new password: 8 characters in
 - **And** an 8-character new password, typed twice with the right current password, is accepted, and the rest of AC-002.6 happens as before
 - **Unhappy paths:**
   - A new password under 8 or over 1,024 characters is caught before sending with `The new password must be 8 to 1,024 characters.`, focus on the first new-password field, and nothing is sent.
-  - A new password of only spaces (any length) is caught before sending with `The password can't be only spaces.`, the same words the server and CLI use, with the same focus.
+  - A new password of 8 or more characters that is only spaces is caught before sending with `The password can't be only spaces.`, with the same focus. The dialog checks in the server's order (length first, then spaces), so an empty or shorter entry, spaces or not, gets the length message on both client and server.
   - If the server gets one anyway, it refuses it with the same rule and the person stays signed in.
   - Wrong current password, mismatch and the guess limit (`403`, `429`) behave exactly as in AC-002.6.
 

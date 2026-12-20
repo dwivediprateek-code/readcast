@@ -23,7 +23,7 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 | R-009, R-007 | 003-share-episode | AC-003.3 | `tests/test_share_routes.py`, `tests/test_shares.py`, `tests/test_share_isolation.py`, `e2e/share-dialog.spec.mjs`, `e2e/share-page.spec.mjs` | Done |
 | R-009 | 003-share-episode | AC-003.4 | `tests/test_takes.py`, `tests/test_share_routes.py`, `e2e/share-page.spec.mjs` | Done |
 | R-009 | 003-share-episode | AC-003.5 | `tests/test_cli_accounts.py`, `tests/test_migrate.py`, `e2e/share-dialog.spec.mjs` | Done |
-| R-007, R-008 | 004-shorter-passwords | AC-004.1 | _(sdd-plan)_ | Approved |
-| R-007, R-008 | 004-shorter-passwords | AC-004.2 | _(sdd-plan)_ | Approved |
-| R-007 | 004-shorter-passwords | AC-004.3 | _(sdd-plan)_ | Approved |
-| R-007, R-008 | 004-shorter-passwords | AC-004.4 | _(sdd-plan)_ | Approved |
+| R-007, R-008 | 004-shorter-passwords | AC-004.1 | _(sdd-implement)_ | Agreed |
+| R-007, R-008 | 004-shorter-passwords | AC-004.2 | _(sdd-implement)_ | Agreed |
+| R-007 | 004-shorter-passwords | AC-004.3 | _(sdd-implement)_ | Agreed |
+| R-007, R-008 | 004-shorter-passwords | AC-004.4 | _(sdd-implement)_ | Agreed |
