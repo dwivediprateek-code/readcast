@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Polish v1.1
+
+- **Steadier sign-in**: An error no longer moves the card, and sign-in and Change password show failures with the same `!` badge.
+- **Easier to tap on a phone**: The speed button (`1×`), skip buttons, chapter rows, voice **Change** buttons and the "more" rows are all 44 px.
+- **Calmer labels and numbers**: **Shared** is quiet text instead of a button-looking pill, and clocks, chapter times and counts use tabular figures.
+
 ### 003 Share one episode by link
 
 - **Share links for recorded episodes**: Signed-in users can create a private link (`/s/<token>`) from any recorded episode's **Share** button, copy or share it from their phone's share sheet, see **Shared** labels on their shelf and episode pages, and revoke access anytime with **Stop sharing**.
