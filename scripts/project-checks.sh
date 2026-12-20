@@ -102,7 +102,13 @@ if [ "${1:-}" = --feature ]; then
     echo "checks: --feature requires one or more test file paths" >&2
     exit 2
   fi
-  step "targeted unit tests" $PYTHON -m unittest "$@"
+  # Python test files run as unit tests; e2e/*.spec.mjs files run as browser tests (phone and both desktops).
+  py_tests=() ui_tests=()
+  for path in "$@"; do
+    case "$path" in *.spec.mjs) ui_tests+=("$path") ;; *) py_tests+=("$path") ;; esac
+  done
+  [ "${#py_tests[@]}" = 0 ] || step "targeted unit tests" $PYTHON -m unittest "${py_tests[@]}"
+  [ "${#ui_tests[@]}" = 0 ] || step "targeted browser tests" npx playwright test "${ui_tests[@]}"
   exit 0
 fi
 

@@ -80,7 +80,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - Add a `steer` argument to `write_cards` (including the chunk `note` path for long sources), `_card_prompt`, `_script_prompt`, `write_script` and `section_prompt`. Each adds its lines only when the steer is non-empty: after the `Focus:` line or the "No focus was given" line in the card and script prompts, and just before the blank line that precedes `NOTES:` in `section_prompt`.
   - `_run_script` and `_run_section` read `meta["topics"]`, ignoring it when its key is stale, and pass `steer_lines`.
   - `tests/test_prompt_golden.py` must pass unchanged. Add steer cases to `tests/test_topics.py`, and a route test that a Write after choices sends the lines (fake `complete` records the prompts). (AC-005.3)
-- [ ] 5. **The UI.** Add `static/topics.js` and `static/topics.css` (tokens only), linked from `index.html`, with:
+- [x] 5. **The UI.** Add `static/topics.js` and `static/topics.css` (tokens only), linked from `index.html`, with:
   - a **Suggest topics** / **Suggest again** quiet button beside the Focus label, disabled with the title `Tick a source with text first.` when no included source has text (same rule as the server: `word_count > 0`; the server checks the stripped text, and a source with words always has some)
   - chips as `<button type="button">` with `aria-label="<label>, <choice word>"`, cycling on click (Enter and Space come free); `+` and `−` glyphs and strike-through text, not colour alone; `min-height` and `min-width` 44 px on phone; wrapping flex
   - the hint line (`aria-live="polite"`)

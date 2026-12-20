@@ -80,6 +80,35 @@ export async function startServer({ password = PASSWORD } = {}) {
         [title, audio ? "1" : "0", env.READCAST_AUTH_DIR, as],
       );
     },
+    /** An episode on the Sources screen: two ticked sources with text, and (unless `topics` is "none") suggested topics saved on it.
+     *  `topics` is "none", "plain" (Pricing, Security, Timing, Costs and two angles) or "html" (labels with markup in them). `noText` gives a source with no words. */
+    seedTopics({ as = "owner", title = "Prep Room", topics = "plain", noText = false } = {}) {
+      return py(
+        "import sys\n" +
+          "from pathlib import Path\n" +
+          "from pdf_podcast import store\n" +
+          "from pdf_podcast.accounts import Accounts\n" +
+          "from pdf_podcast.topics import clean_topics, source_key\n" +
+          "who = Accounts(Path(sys.argv[3]), n=%d).by_username(sys.argv[4])\n".replace("%d", FAST) +
+          "store.current_account.set(who['id']); store.ensure_account_root(who['id'])\n" +
+          "i = store.new_id(); store.new_episode_dir(i)\n" +
+          "text = '' if sys.argv[6] == '1' else 'Pricing\\n\\nPrices rose in June. They may rise again.'\n" +
+          "sources = [{'id': 's1', 'kind': 'text', 'title': 'Newsletter', 'text': text, 'word_count': len(text.split()), 'included': True, 'warnings': [], 'labels': []},\n" +
+          "  {'id': 's2', 'kind': 'text', 'title': 'Memo', 'text': 'Security\\n\\nA new key size is required.', 'word_count': 7, 'included': True, 'warnings': [], 'labels': []}]\n" +
+          "store.save_sources(i, sources)\n" +
+          "meta = {'id': i, 'status': 'ready', 'title': sys.argv[1], 'created': '2026-01-01T00:00:00+00:00', 'mode': 'solo', 'model': 'opencode-go/glm-5.3-flash'}\n" +
+          "labels = ['Pricing', 'Security', 'Timing', 'Costs'] if sys.argv[2] == 'plain' else ['<b>x</b>', '<i>y</i>', '<u>z</u>']\n" +
+          "about = 'What it covers.' if sys.argv[2] == 'plain' else '<script>1</script>'\n" +
+          "angles = ['What changed?', 'Who pays?'] if sys.argv[2] == 'plain' else ['<img src=x>']\n" +
+          "if sys.argv[2] != 'none':\n" +
+          "    found = clean_topics({'topics': [{'label': l, 'about': about, 'sources': ['s1', 's2'], 'size': 'major'} for l in labels], 'angles': angles}, ['s1', 's2'])\n" +
+          "    meta['topics'] = {'key': source_key(sources), **found}\n" +
+          "store.save_meta(i, meta)\n" +
+          "print(i)",
+        env,
+        [title, topics, env.READCAST_AUTH_DIR, as, "", noText ? "1" : "0"],
+      );
+    },
     /** A finished two-voice recording (12 s of silence, with cues, chapters and word times) on `as`'s shelf. Returns its id. */
     seedRecorded({ as = "owner", title = "Tea Time", duo = true, seconds = 12 } = {}) {
       return py(

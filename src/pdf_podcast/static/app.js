@@ -318,6 +318,8 @@ function advance(data) {
     const all = positions(); delete all[data.id]; store.set("positions", JSON.stringify(all));
     tab = "listen";
     toast("Recorded, " + minutesText(data.duration) + ".");
+  } else if (before.work === "topics" && data.topics && !data.error) {
+    toast("Found " + data.topics.items.length + " topics.");
   } else if (before.status === "scripting" && !data.error && JSON.stringify(before.script) !== JSON.stringify(data.script)) {
     tab = "script";
   }
@@ -448,7 +450,7 @@ function drawRows() {
   root.replaceChildren(...rows.map((row) => {
     const at = positions()[row.id] || 0;
     let state = null;
-    if (row.status === "scripting") state = h("span", { class: "state" }, "Writing the script");
+    if (row.status === "scripting") state = h("span", { class: "state" }, row.work === "topics" ? "Finding topics" : "Writing the script");
     else if (row.status === "rendering") state = h("span", { class: "state" }, "Recording" + (row.progress && row.progress.total ? ", " + Math.round(100 * row.progress.done / row.progress.total) + "%" : ""));
     else if (row.status === "error") state = h("span", { class: "state bad" }, "Stopped with a problem");
     else if (!row.audio) state = h("span", { class: "state" }, row.shape.length ? "Script ready to record" : "Ready to write");
@@ -510,8 +512,9 @@ function drawBanner() {
   }
   if (!busy(ep)) { root.replaceChildren(); return; }
   const recording = ep.status === "rendering";
+  const finding = ep.work === "topics";
   const p = ep.progress;
-  let detail = ep.message || "";
+  let detail = finding ? "Skimming your sources." : ep.message || "";
   let meter = h("div", { class: "sweep" });
   if (recording && p && p.total) {
     if (!clock) clock = { start: Date.now(), base: p.done };
@@ -526,7 +529,7 @@ function drawBanner() {
   } else if (recording) detail = "Getting the voices ready.";
   const stopping = /^Stopping/.test(ep.message || "");
   root.replaceChildren(h("div", { class: "banner" },
-    h("div", { role: "status" }, h("strong", {}, recording ? "Recording" : "Writing"), h("span", { class: "soft num" }, stopping ? "Stopping after this step." : detail)),
+    h("div", { role: "status" }, h("strong", {}, recording ? "Recording" : finding ? "Finding topics" : "Writing"), h("span", { class: "soft num" }, stopping ? "Stopping after this step." : detail)),
     h("button", { class: "btn", type: "button", disabled: stopping, onclick: async () => {
       try { ep = await api("/api/episodes/" + ep.id + "/cancel", "POST"); drawBanner(); } catch (err) { fail(err); }
     } }, "Stop"), meter));
