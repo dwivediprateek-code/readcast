@@ -11,6 +11,7 @@ from unittest import mock
 
 from pdf_podcast import auth, cli_accounts, store
 from pdf_podcast.accounts import Accounts
+from pdf_podcast.shares import Shares
 
 FAST = 2**4
 GOOD = "correct horse battery"
@@ -150,9 +151,9 @@ class ListUsersTests(CliCase):
         code, out, err = self.cli("list-users", tty=False)  # piped: no terminal at all
         self.assertEqual((code, err), (0, ""))
         rows = [line.split() for line in out.strip().splitlines()]
-        self.assertEqual(rows[0], ["USERNAME", "ROLE", "ACTIVE", "EPISODES", "DISK"])
-        self.assertEqual(rows[1][:5], ["owner", "owner", "yes", "2", "6"])
-        self.assertEqual(rows[2][:5], ["sam", "member", "no", "1", "3"])
+        self.assertEqual(rows[0], ["USERNAME", "ROLE", "ACTIVE", "EPISODES", "SHARED", "DISK"])
+        self.assertEqual(rows[1][:5], ["owner", "owner", "yes", "2", "0"])
+        self.assertEqual(rows[2][:5], ["sam", "member", "no", "1", "0"])
         for secret in (owner["feed"], sam["feed"], owner["hash"], GOOD):
             self.assertNotIn(secret, out)
         self.assertNotIn("\x1b", out)
@@ -160,8 +161,59 @@ class ListUsersTests(CliCase):
     def test_an_account_with_no_folder_has_nothing(self):
         self.accounts.set_password(None, GOOD)
         _, out, _ = self.cli("list-users", tty=False)
-        self.assertEqual(out.strip().splitlines()[1].split()[3:5], ["0", "0"])
+        self.assertEqual(out.strip().splitlines()[1].split()[3:6], ["0", "0", "0"])
         self.assertFalse(store.account_root(self.accounts.owner()["id"]).exists(), "listing creates nothing")
+
+
+class SharingTests(CliCase):
+    def setUp(self):
+        super().setUp()
+        self.owner = self.accounts.set_password(None, GOOD)[0]
+        self.sam = self.accounts.add("sam", GOOD)
+        self.shares = Shares(self.dir)
+
+    def test_list_users_counts_shared_episodes_including_a_disabled_accounts(self):
+        self.shares.create(self.owner["id"], "a" * 32)
+        self.shares.create(self.sam["id"], "b" * 32)
+        self.shares.create(self.sam["id"], "c" * 32)
+        self.accounts.set_active("sam", False)
+        _, out, _ = self.cli("list-users", tty=False)
+        rows = [line.split() for line in out.strip().splitlines()]
+        self.assertEqual([r[4] for r in rows[1:]], ["1", "2"])
+        for row in self.shares._read():
+            self.assertNotIn(row, out)
+
+    def test_stop_sharing_asks_for_the_name_then_stops_every_link_of_that_account_only(self):
+        self.shares.create(self.owner["id"], "a" * 32)
+        mine = [self.shares.create(self.sam["id"], "b" * 32), self.shares.create(self.sam["id"], "c" * 32)]
+        code, out, err = self.cli("stop-sharing", "sam", confirm="sam")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Stopped 2 share link(s) of sam.", out)
+        self.assertEqual(self.shares.ids_for(self.sam["id"]), set())
+        self.assertEqual(self.shares.ids_for(self.owner["id"]), {"a" * 32})
+        self.assertTrue(all(self.shares.lookup(t, self.accounts) is None for t in mine))
+
+    def test_it_works_on_the_owners_own_links(self):
+        self.shares.create(self.owner["id"], "a" * 32)
+        self.assertEqual(self.cli("stop-sharing", "owner", confirm="owner")[0], 0)
+        self.assertFalse(self.shares.any())
+
+    def test_a_wrong_confirmation_changes_nothing(self):
+        self.shares.create(self.sam["id"], "b" * 32)
+        self.refuses("stop-sharing", "sam", confirm="nope", says="Nothing was changed", said_first=True)
+        self.assertEqual(self.shares.ids_for(self.sam["id"]), {"b" * 32})
+
+    def test_it_needs_a_terminal_when_there_is_something_to_stop(self):
+        self.shares.create(self.sam["id"], "b" * 32)
+        self.refuses("stop-sharing", "sam", tty=False, confirm="sam", says="needs a terminal")
+        self.assertEqual(self.shares.ids_for(self.sam["id"]), {"b" * 32})
+
+    def test_with_nothing_to_stop_it_asks_nothing_and_exits_zero(self):
+        code, out, err = self.cli("stop-sharing", "sam", tty=False)
+        self.assertEqual((code, out, err), (0, "sam has no shared episodes.\n", ""))
+
+    def test_an_unknown_name_is_refused(self):
+        self.refuses("stop-sharing", "nobody", says="no account named nobody")
 
 
 class DisableEnableTests(CliCase):
@@ -254,7 +306,7 @@ class SetLimitsTests(CliCase):
 class UpgradeFirstTests(CliCase):
     def test_a_001_install_must_start_the_server_once_first(self):
         auth.set_password(self.dir, GOOD, n=FAST)
-        for argv in (("set-password",), ("add-user", "sam"), ("list-users",), ("disable-user", "sam"), ("enable-user", "sam"), ("remove-user", "sam"), ("set-limits", "sam", "--scripts-per-day", "1")):
+        for argv in (("set-password",), ("add-user", "sam"), ("list-users",), ("disable-user", "sam"), ("enable-user", "sam"), ("remove-user", "sam"), ("set-limits", "sam", "--scripts-per-day", "1"), ("stop-sharing", "sam")):
             self.refuses(*argv, entries=[GOOD, GOOD], says="Start Readcast once to finish the upgrade.")
         self.assertFalse((self.dir / "accounts.json").exists())
 

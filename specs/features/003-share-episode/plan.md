@@ -138,7 +138,7 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
     - The cover is redrawn after a title change by rename, script save, import, restoring a version and a new script, and after a new recording; old `cover-*.png` files are deleted. Many threads asking for the cover at once all get a whole PNG.
     - Update `tests/test_recorded.py` and any test that expects `cover-2.png`.
   - (AC-003.4 server half)
-- [ ] 3. **Share store and the machine's commands.**
+- [x] 3. **Share store and the machine's commands.**
   - `shares.py` (Approach 4). `Accounts.remove` prunes rows. `AccountsAuth.shares`. `cli_accounts.py`: the **Shared** column, `stop-sharing` (the `remove-user` confirmation pattern; "<username> has no shared episodes." with exit `0` when there's nothing), and the `migrate --undo` refusal in `migrate_undo.py`.
   - Tests:
     - `tests/test_shares.py`: create is idempotent, also from two threads and from two processes; a new token after a stop; 32 URL-safe characters; `0600`; a server-side instance sees a CLI-side write at once, including within the same mtime tick; `lookup` gives `None` for wrong, malformed, empty and disabled-account tokens and the same answer again after enabling; `lookup` calls `compare_digest` once per stored token whatever the input (mocked count); `remove` prunes.

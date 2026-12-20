@@ -11,6 +11,7 @@ from pathlib import Path
 
 from pdf_podcast import store
 from pdf_podcast.authfiles import _read_json, atomic_write, auth_dir, dir_lock, hold_server_lock
+from pdf_podcast.shares import Shares
 from pdf_podcast.migrate import JOURNAL, MigrationError, _accounts, _the_owner, episodes_root
 
 PASSWORD_FIELDS = ("salt", "hash", "n", "r", "p", "set_at", "generation")
@@ -39,6 +40,8 @@ def _undo(directory: Path, say) -> str:
     owner = _the_owner(accounts)
     if len(accounts) > 1:
         raise MigrationError("Other people have accounts. Remove them first (readcast remove-user), because the old version has one password. Nothing was changed.")
+    if Shares(directory).any():
+        raise MigrationError("Run `readcast stop-sharing owner` first: share links would stop working. Nothing was changed.")
     root, mine = episodes_root(), store.account_root(owner)
     folders = sorted(p.name for p in mine.iterdir() if p.is_dir()) if mine.is_dir() else []
     clash = next((name for name in folders if os.path.lexists(root / name)), None)
@@ -70,4 +73,5 @@ def _undo(directory: Path, say) -> str:
         pass
     (directory / "accounts.json").unlink()
     (directory / "usage.json").unlink(missing_ok=True)
+    (directory / "shares.json").unlink(missing_ok=True)  # empty by now
     return f"Undone. {len(folders)} episode(s) are back in episodes/ and the old password file is back. Start the earlier version of Readcast."
