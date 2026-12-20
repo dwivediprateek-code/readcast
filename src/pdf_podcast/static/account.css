@@ -31,7 +31,7 @@ dialog.feed { width: min(480px, calc(100vw - 24px)); padding: 0; border: 0; bord
 .feed .sr { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* The Share dialog uses the feed dialog's frame; the Shared label sits beside a title or the Share button. */
-.shared-tag { display: inline-block; margin-left: 8px; color: var(--host); font-size: var(--text-small); font-weight: 600; vertical-align: middle; white-space: nowrap; }   /* a state, like "Script ready to record", so it must not look like a button */
+.shared-tag { display: inline-block; margin-left: 8px; color: var(--host); font-size: var(--text-small); font-weight: 500; vertical-align: middle; white-space: nowrap; }   /* a state, like "Script ready to record", so it must not look like a button */
 .ep-tools .shared-tag { margin: 0 8px 0 0; }
 .feed .row[hidden], .feed .ask[hidden] { display: none; }
 

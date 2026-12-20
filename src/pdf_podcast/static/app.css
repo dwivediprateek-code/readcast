@@ -234,6 +234,7 @@ label.ranged { display: flex; justify-content: space-between; }
 .ranged output { font-weight: 600; }
 .voice { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
 .voice + .voice { margin-top: 10px; }
+.voice .quiet { min-height: 44px; }
 .voice b { display: block; line-height: 1.25; }
 .hear { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 2px solid var(--host); background: none; color: var(--host); }
 .hear.g { border-color: var(--guest); color: var(--guest-text); }
@@ -241,7 +242,7 @@ label.ranged { display: flex; justify-content: space-between; }
 .hear svg { width: 16px; height: 16px; }
 .hear.busy svg { animation: pulse .7s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: .2; } }
-details.more > summary { cursor: pointer; font-weight: 600; font-size: 15px; color: var(--soft); min-height: 32px; display: flex; align-items: center; gap: 6px; list-style: none; }
+details.more > summary { cursor: pointer; font-weight: 600; font-size: 15px; color: var(--soft); min-height: 44px; display: flex; align-items: center; gap: 6px; list-style: none; }
 details.more > summary::-webkit-details-marker { display: none; }
 details.more > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(-45deg); margin-right: 4px; }
 details.more[open] > summary::before { transform: rotate(45deg); }
@@ -311,6 +312,7 @@ dialog::backdrop { background: rgb(5 25 20 / .55); }
   .panel, .reading .contents { position: static; max-height: none; }
   .desk .panel { order: -1; }
   .panel { padding: 18px; }
+  .contents button { min-height: 44px; }   /* chapter rows are touch targets on a phone */
   .ep { grid-template-columns: 76px minmax(0, 1fr) 48px; gap: 6px 14px; align-items: start; }
   .ep img, .ep .noart { width: 76px; height: 76px; }
   .ep .side { grid-column: 2 / -1; grid-row: 2; }
