@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -127,8 +128,34 @@ def _write(path: Path, data) -> None:
     tmp.replace(path)
 
 
+_LOCKS: dict[tuple[str | None, str], threading.RLock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def episode_lock(episode_id: str) -> threading.RLock:
+    """One lock per (account, episode). Every change to meta.json and every publishing or reading of a recording
+    takes it, so the pieces of a recording are never seen half way. Hold it only for file work, never across a render."""
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault((current_account.get(), episode_id), threading.RLock())
+
+
 def save_meta(episode_id: str, meta: dict) -> None:
+    """Write meta.json whole. Code outside this module goes through update_meta or create_meta."""
     _write(episode_dir(episode_id) / "meta.json", meta)
+
+
+def create_meta(episode_id: str, meta: dict) -> None:
+    with episode_lock(episode_id):
+        save_meta(episode_id, meta)
+
+
+def update_meta(episode_id: str, **fields) -> dict:
+    """Load, change and save meta.json under the episode's lock, so two writers can't undo each other."""
+    with episode_lock(episode_id):
+        meta = load_meta(episode_id)
+        meta.update(fields)
+        save_meta(episode_id, meta)
+        return meta
 
 
 def load_meta(episode_id: str) -> dict:
@@ -272,9 +299,10 @@ def load_script(episode_id: str) -> dict | None:
 
 def delete_episode(episode_id: str) -> None:
     folder = episode_dir(episode_id)
-    if not folder.exists():
-        raise ValueError("Unknown episode.")
-    shutil.rmtree(folder)
+    with episode_lock(episode_id):
+        if not folder.exists():
+            raise ValueError("Unknown episode.")
+        shutil.rmtree(folder)
     from pdf_podcast import limits
 
     limits.forget_storage(current_account.get())  # the space is free at once

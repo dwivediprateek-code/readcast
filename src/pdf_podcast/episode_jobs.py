@@ -16,7 +16,6 @@ from pdf_podcast.jobs import (
     release,
     spawn,
 )
-from pdf_podcast.media import COVER
 from pdf_podcast.providers import DEFAULT_MODEL
 from pdf_podcast.script import JOBS, cast_for
 from pdf_podcast.store import (
@@ -226,9 +225,6 @@ class EpisodeJobsMixin:
                 return
             raise ValueError("A title is needed.")
         _update(episode_id, title=title)
-        cover = episode_dir(episode_id) / COVER
-        if cover.exists():
-            cover.unlink()
         script = load_script(episode_id)
         if script:
             script["title"] = title

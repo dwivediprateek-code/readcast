@@ -16,28 +16,29 @@ import soundfile as sf
 
 from pdf_podcast.mix import gap_seconds
 from pdf_podcast.speak import measure, spoken_tokens, word_times
-from pdf_podcast.store import ID_RE, AccountGone, episode_dir, episodes_dir, load_meta, load_recorded
+from pdf_podcast.store import ID_RE, AccountGone, episode_dir, episode_lock, episodes_dir, load_meta, load_recorded
 
 _LOCK = threading.Lock()
 # How turns were spaced before the cues were stored: (between turns, between sections).
 _LAYOUTS = ((0.45, 0.7), (0.45, 0.45), (0.45, 1.0))
 
 
-def save_words(folder: Path, cues: list[dict], turns: list[list]) -> None:
-    """cues place each turn in the episode; turns hold [start, end] per word, from the turn's own start."""
+def save_words(folder: Path, cues: list[dict], turns: list[list], name: str = "words.json", wav: Path | None = None) -> None:
+    """cues place each turn in the episode; turns hold [start, end] per word, from the turn's own start.
+    A render saves under a staged name and stamps the words with the staged WAV, which the commit then renames."""
     rows = []
     for cue, words in zip(cues, turns):
         start = float(cue["start"])
         rows.append({"start": round(start, 3), "end": round(float(cue["end"]), 3), "words": [[round(start + a, 3), round(start + b, 3)] for a, b in words]})
-    path = folder / "words.json"
+    path = folder / name
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"audio": _stamp(folder), "turns": rows}, separators=(",", ":")), encoding="utf-8")
+    tmp.write_text(json.dumps({"audio": _stamp(folder, wav), "turns": rows}, separators=(",", ":")), encoding="utf-8")
     tmp.replace(path)
 
 
-def _stamp(folder: Path) -> int:
+def _stamp(folder: Path, wav: Path | None = None) -> int:
     """Changes with every recording. The WAV is used because tagging rewrites the MP3."""
-    wav = folder / "episode.wav"
+    wav = wav or folder / "episode.wav"
     return (wav if wav.exists() else folder / "episode.mp3").stat().st_mtime_ns
 
 
@@ -111,20 +112,24 @@ def load_words(episode_id: str) -> dict:
         if ready is not None or meta.get("status") == "rendering":
             return ready or {"turns": []}
         stamp = _stamp(folder)
+        try:
+            take = json.loads((folder / "take.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            take = {}
+        voices = {key: take.get(key) or meta.get(key) for key in ("host_voice", "guest_voice")}
+        pace = float(take.get("speed") or meta.get("speed") or 1.0)
         turns = (load_recorded(episode_id) or {}).get("turns") or []
-        measured = [
-            measure(turn["text"], meta["guest_voice"] if turn["speaker"] == "guest" else meta["host_voice"], float(meta.get("speed") or 1.0))
-            for turn in turns
-        ]
+        measured = [measure(turn["text"], voices["guest_voice" if turn["speaker"] == "guest" else "host_voice"], pace) for turn in turns]
         wav = folder / "episode.wav"
-        total = sf.info(str(wav)).duration if wav.exists() else float(meta.get("duration") or 0)
-        cues = _place(turns, [length for length, _ in measured], meta.get("cues") or [], total)
+        total = sf.info(str(wav)).duration if wav.exists() else float(take.get("duration") or meta.get("duration") or 0)
+        cues = _place(turns, [length for length, _ in measured], take.get("cues") or meta.get("cues") or [], total)
         words = [row for _, row in measured]
         if cues is None:
             cues, words = _listen(folder, turns) or ([], [])
-        if stamp != _stamp(folder):
-            return {"turns": []}  # recorded again while this was measuring
-        save_words(folder, cues, words)
+        with episode_lock(episode_id):
+            if stamp != _stamp(folder):
+                return {"turns": []}  # recorded again while this was measuring
+            save_words(folder, cues, words)
     return _cached(folder) or {"turns": []}
 
 

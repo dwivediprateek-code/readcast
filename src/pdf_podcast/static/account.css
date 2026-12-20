@@ -31,3 +31,17 @@ dialog.feed { width: min(480px, calc(100vw - 24px)); padding: 0; border: 0; bord
 .feed .status.bad::before { content: "! "; font-weight: 800; }
 .feed [aria-busy=true] { opacity: .7; }
 .feed .sr { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* The Share dialog uses the feed dialog's frame; the Shared label sits beside a title or the Share button. */
+.shared-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px solid var(--edge); border-radius: var(--radius-chip); color: var(--soft); font-size: var(--text-small); font-weight: 500; vertical-align: middle; white-space: nowrap; }
+.ep-tools .shared-tag { margin: 0 4px 0 0; }
+.feed .row[hidden], .feed .ask[hidden] { display: none; }
+
+/* A narrow phone can't fit the tabs, Shared, Share and Delete on one line (it clipped Delete at 390 and Share at 320):
+   the tabs keep their underline and the actions get their own row beneath, so nothing is cut off or pushed past the edge. */
+@media (max-width: 600px) {
+  .ep-top { flex-wrap: wrap; row-gap: 4px; border-bottom: 0; }
+  .tabs { flex: 1 1 100%; border-bottom: 1px solid var(--rule); }
+  .ep-tools { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
+  .ep-tools .quiet { min-height: 44px; }
+}

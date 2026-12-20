@@ -15,8 +15,8 @@ from pdf_podcast.store import (
     _write,
     episode_dir,
     episodes_dir,
-    save_meta,
     save_script,
+    update_meta,
 )
 
 
@@ -97,8 +97,7 @@ def backfill_duration() -> list[str]:
             continue
         if length <= 0:
             continue
-        meta["duration"] = round(length, 2)
-        save_meta(path.name, meta)
+        update_meta(path.name, duration=round(length, 2))
         filled.append(path.name)
     return filled
 
@@ -128,11 +127,13 @@ def interrupt_stuck() -> list[str]:
             continue
         meta = _read(meta_path, {})
         if meta.get("status") in ("scripting", "rendering"):
-            meta["status"] = "error"
-            meta["message"] = ""
-            meta["error"] = "The app was restarted while this was working. Press the button again."
-            meta["error_public"] = True
-            save_meta(path.name, meta)
+            update_meta(
+                path.name,
+                status="error",
+                message="",
+                error="The app was restarted while this was working. Press the button again.",
+                error_public=True,
+            )
             touched.append(path.name)
     return touched
 

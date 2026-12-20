@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
+import uuid
 from pathlib import Path
 from urllib.parse import unquote
 
 from pdf_podcast.store import (
     account_scope,
+    ensure_parent,
     episode_dir,
+    episode_lock,
     episode_shape,
     list_episodes,
     load_meta,
@@ -26,8 +31,8 @@ STATIC_TYPES = {
     ".woff2": "font/woff2",
     ".svg": "image/svg+xml",
 }
-# The name changes when the cover design does, so older artwork is redrawn.
-COVER = "cover-2.png"
+# The cover's file name says what it shows (see ensure_cover). Bump the prefix when the design changes.
+COVER_PREFIX = "cover-3-"
 
 
 def static_version() -> str:
@@ -111,20 +116,14 @@ class MediaMixin:
             self.wfile.write(body)
 
     def _cover(self, episode_id: str) -> None:
-        from pdf_podcast.publish import write_cover
-
-        meta = load_meta(episode_id)
-        path = episode_dir(episode_id) / COVER
-        if not path.exists():
-            script = load_script(episode_id) or {}
-            kinds = []
-            for source in load_sources(episode_id):
-                kind = str(source.get("kind") or "")
-                if kind and kind not in kinds:
-                    kinds.append(kind)
-            title = script.get("title") or meta.get("title") or "Readcast"
-            write_cover(path, title, kinds, episode_shape(load_recorded(episode_id)), episode_id)
-        self._file(path, "image/png")
+        data = ensure_cover(episode_id)
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=31536000")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def _chapters(self, episode_id: str) -> None:
         from pdf_podcast.publish import chapters_document
@@ -164,27 +163,31 @@ class MediaMixin:
 
     def _audio(self, episode_id: str) -> None:
         path = episode_dir(episode_id) / "episode.mp3"
-        if not path.exists():
+        try:
+            handle = path.open("rb")
+        except FileNotFoundError:
             self._error(404, "No audio yet.")
             return
-        size = path.stat().st_size
-        span = parse_range(self.headers.get("Range"), size)
-        title = (load_script(episode_id) or {}).get("title") or "episode"
-        filename = "".join(ch if ch.isalnum() or ch in " -_" else "-" for ch in title).strip() or "episode"
-        start, end = span if span else (0, size - 1)
-        length = max(0, end - start + 1)
-        self.send_response(206 if span else 200)
-        self.send_header("Content-Type", "audio/mpeg")
-        self.send_header("Content-Length", str(length))
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Cache-Control", "private")
-        self.send_header("Content-Disposition", f'inline; filename="{filename}.mp3"')
-        if span:
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.end_headers()
-        if self.command == "HEAD":
-            return
-        with path.open("rb") as handle:
+        self._send_audio(handle, os.fstat(handle.fileno()).st_size, (load_script(episode_id) or {}).get("title"))
+
+    def _send_audio(self, handle, size: int, title: str | None) -> None:
+        """Stream an open MP3 with ranges, then close it. The caller has already checked who may hear it."""
+        with handle:
+            span = parse_range(self.headers.get("Range"), size)
+            filename = "".join(ch if ch.isascii() and ch.isalnum() or ch in " -_" else "-" for ch in title or "episode").strip() or "episode"
+            start, end = span if span else (0, size - 1)
+            length = max(0, end - start + 1)
+            self.send_response(206 if span else 200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Content-Length", str(length))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "private")
+            self.send_header("Content-Disposition", f'inline; filename="{filename}.mp3"')
+            if span:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            if self.command == "HEAD":
+                return
             handle.seek(start)
             remaining = length
             while remaining > 0:
@@ -193,6 +196,39 @@ class MediaMixin:
                     break
                 self.wfile.write(block)
                 remaining -= len(block)
+
+
+def ensure_cover(episode_id: str) -> bytes:
+    """The PNG cover for what the episode is now. Its file name holds a key of the title, the source kinds and the recorded
+    shape, so a title changed any way at all gets a new cover, and the old one is deleted. Whole bytes are returned
+    from under the episode's lock, so no reader sees a half-written or just-deleted file."""
+    from pdf_podcast.publish import write_cover
+
+    with episode_lock(episode_id):
+        folder = episode_dir(episode_id)
+        meta = load_meta(episode_id)
+        script = load_script(episode_id) or {}
+        kinds = []
+        for source in load_sources(episode_id):
+            kind = str(source.get("kind") or "")
+            if kind and kind not in kinds:
+                kinds.append(kind)
+        title = script.get("title") or meta.get("title") or "Readcast"
+        shape = episode_shape(load_recorded(episode_id))
+        key = hashlib.sha1(json.dumps([title, kinds, shape], ensure_ascii=False).encode()).hexdigest()[:12]
+        path = folder / f"{COVER_PREFIX}{key}.png"
+        if not path.exists():
+            ensure_parent(path)
+            tmp = folder / f".tmp-cover-{uuid.uuid4().hex}.png"
+            try:
+                write_cover(tmp, title, kinds, shape, episode_id)
+                os.replace(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
+            for other in folder.glob("cover-*.png"):
+                if other != path:
+                    other.unlink(missing_ok=True)
+        return path.read_bytes()
 
 
 def _split_episode(path: str) -> tuple[str | None, str]:

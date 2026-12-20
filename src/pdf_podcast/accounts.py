@@ -21,6 +21,7 @@ from pdf_podcast import store
 from pdf_podcast.auth import GuessLimiter, hash_password, verify_password
 from pdf_podcast.authfiles import _read_json, _stat_key, atomic_write, auth_dir, dir_lock, server_running
 from pdf_podcast.sessions import SessionStore, _utcnow, prune_account
+from pdf_podcast.shares import Shares, prune_account as prune_shares
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,31}$")
 OWNER_NAME = "owner"
@@ -226,6 +227,7 @@ class Accounts:
                 raise AccountError("The owner can't be removed.")
             gone = _view(account_id, records.pop(account_id))
             prune_account(self.dir, account_id)
+            prune_shares(self.dir, account_id)
             usage = _read_json(self.dir / "usage.json")
             if isinstance(usage, dict) and usage.pop(account_id, None) is not None:
                 atomic_write(self.dir / "usage.json", json.dumps(usage))
@@ -286,6 +288,7 @@ class AccountsAuth:
         self.dir = Path(directory) if directory else auth_dir()
         self.accounts = Accounts(self.dir, n=n)
         self.sessions = SessionStore(self.dir, clock=clock)
+        self.shares = Shares(self.dir)
         self.limiter = GuessLimiter()
         self.accounts.warm_up()
 

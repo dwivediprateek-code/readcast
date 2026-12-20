@@ -17,9 +17,10 @@ from pdf_podcast import store
 from pdf_podcast.accounts import NO_OWNER, OWNER_NAME, AccountError, Accounts, normalize_username
 from pdf_podcast.auth import PasswordError
 from pdf_podcast.authfiles import auth_dir
+from pdf_podcast.shares import Shares
 from pdf_podcast.store_upkeep import count_episodes, folder_bytes
 
-COMMANDS = ("set-password", "add-user", "list-users", "disable-user", "enable-user", "remove-user", "set-limits", "migrate")
+COMMANDS = ("set-password", "add-user", "list-users", "disable-user", "enable-user", "remove-user", "set-limits", "stop-sharing", "migrate")
 UPGRADE_FIRST = "Start Readcast once to finish the upgrade."
 
 
@@ -31,10 +32,11 @@ def register(sub) -> None:
         ("disable-user", "Sign someone out and block their sign-in"),
         ("enable-user", "Let a disabled person sign in again"),
         ("remove-user", "Delete an account and all its episodes"),
+        ("stop-sharing", "Stop every share link of an account"),
     ):
         sub.add_parser(name, help=text).add_argument("username")
     sub.add_parser("migrate", help="Put a one-person install back as it was before accounts").add_argument("--undo", action="store_true")
-    sub.add_parser("list-users", help="List accounts, their episodes and disk use")
+    sub.add_parser("list-users", help="List accounts, their episodes, shared episodes and disk use")
     limits = sub.add_parser("set-limits", help="Change a member's daily and storage limits")
     limits.add_argument("username")
     limits.add_argument("--scripts-per-day", metavar="N")
@@ -133,11 +135,12 @@ def _size(count: int) -> str:
 
 
 def _list_users(accounts: Accounts, args) -> int:
-    rows = [("USERNAME", "ROLE", "ACTIVE", "EPISODES", "DISK")]
+    rows = [("USERNAME", "ROLE", "ACTIVE", "EPISODES", "SHARED", "DISK")]
+    shared = Shares(accounts.dir).counts()
     for account in accounts.all():
         root = store.account_root(account["id"])
-        rows.append((account["username"], account["role"], "yes" if account["active"] else "no", str(count_episodes(root)), _size(folder_bytes(root))))
-    widths = [max(len(row[i]) for row in rows) for i in range(5)]
+        rows.append((account["username"], account["role"], "yes" if account["active"] else "no", str(count_episodes(root)), str(shared.get(account["id"], 0)), _size(folder_bytes(root))))
+    widths = [max(len(row[i]) for row in rows) for i in range(6)]
     for row in rows:
         print("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)).rstrip())
     return 0
@@ -172,6 +175,24 @@ def _remove_user(accounts: Accounts, args) -> int:
         raise AccountError("That didn't match. Nothing was removed.")
     accounts.remove(name)
     print(f"Removed {name}, their sessions, their feed link and their episodes.")
+    return 0
+
+
+def _stop_sharing(accounts: Accounts, args) -> int:
+    name = normalize_username(args.username)
+    account = accounts.by_username(name)
+    if account is None:
+        raise AccountError(f"There is no account named {name}.")
+    count = Shares(accounts.dir).counts().get(account["id"], 0)
+    if not count:
+        print(f"{name} has no shared episodes.")
+        return 0
+    _need_terminal("stop-sharing", "the name")
+    print(f"This stops {count} share link(s) of {name}. Anyone holding one gets a page saying it doesn't work any more.")
+    if input("Type the username again to confirm: ").strip().lower() != name:
+        raise AccountError("That didn't match. Nothing was changed.")
+    stopped = Shares(accounts.dir).stop_all(account["id"])
+    print(f"Stopped {stopped} share link(s) of {name}.")
     return 0
 
 
@@ -213,4 +234,5 @@ _COMMANDS = {
     "enable-user": _enable_user,
     "remove-user": _remove_user,
     "set-limits": _set_limits,
+    "stop-sharing": _stop_sharing,
 }

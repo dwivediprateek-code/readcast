@@ -20,6 +20,7 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "pdf_podcast"
 EPISODE_ROUTES = [
     ("GET", ""),
     ("GET", "/audio"),
+    ("GET", "/share"),
     ("GET", "/words"),
     ("GET", "/cover"),
     ("GET", "/chapters.json"),
@@ -30,12 +31,14 @@ EPISODE_ROUTES = [
     ("POST", "/script/section"),
     ("POST", "/scripts/1/restore"),
     ("POST", "/sources"),
+    ("POST", "/share"),
     ("POST", "/render"),
     ("POST", "/cancel"),
     ("PUT", ""),
     ("PUT", "/sources"),
     ("PUT", "/script"),
     ("DELETE", ""),
+    ("DELETE", "/share"),
 ]
 SCRIPT = {"title": "T", "dek": "", "turns": [{"speaker": "host", "section": "Open", "text": "One two."}]}
 

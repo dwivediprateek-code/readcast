@@ -106,7 +106,7 @@ Spec: [requirements.md](requirements.md). Decisions: `specs/interview/decision-l
 
 Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/check.sh --feature <its Python tests>` green. Browser tests run in the full check, which ends Tasks 1, 5 and 6. Commits end with `Spec: 003`.
 
-- [ ] 1. **Make room and a safety net (Boy Scout rule, no behaviour change).**
+- [x] 1. **Make room and a safety net (Boy Scout rule, no behaviour change).**
   - First write `e2e/listen.spec.mjs` against today's code and see it pass on all three projects. It seeds one recorded two-voice episode (below) and checks: the transcript shows both speaker names; clicking or tapping a word moves the position (read `aria-valuenow` on the big scrubber, so it doesn't depend on the browser decoding MP3); `Space` toggles the play button's label and `←`/`→` move 15 s; the speed button cycles `1×` to `2×`; the highlight picker switches mode; a chapter button jumps.
   - The seed helper is `tests/recorded_fixture.py`: `make_recorded(account_id, seconds=12, duo=True, title=…)` writes, inside `account_scope`, `meta.json` (`status: done`, chapters, cues, duration, voices), `script.json` and `recorded.json`, an `episode.wav` and `episode.mp3` of silence (`ffmpeg -f lavfi -i anullsrc`), and a matching `words.json` through `timing.save_words`. `e2e/fixtures.mjs` gains `seedRecorded(username, opts)`, which calls it with `python -c` and returns the id.
   - Before relying on playback, check in each project whether the fixture MP3 plays (`audio.paused` turns false). Where it doesn't (headless WebKit may not decode MP3), assert `Space` through a spy on `HTMLMediaElement.prototype.play`/`pause` instead of the button's label. Also assert that the highlight moves (`.s.now` and `.mark-word` position) after a word jump.
@@ -120,7 +120,7 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
   - In `server.py`, delete the five `do_GET`…`do_DELETE` methods: `GateMixin.__getattr__` already sends every `do_*` through `_dispatch`. That frees room for Task 4.
   - Lower `app.js` in `scripts/baselines/file-size.json` to its new size.
   - Tests: `e2e/listen.spec.mjs` still green unchanged, plus the full existing suite. (no AC; enables AC-003.2)
-- [ ] 2. **One-step recordings and covers that follow the title.**
+- [x] 2. **One-step recordings and covers that follow the title.**
   - `takes.py`: `episode_lock`, the staged names, `commit(episode_id, take)`, `settle(folder)`, `discard(folder)`, `snapshot(episode_id)`, `open_audio(episode_id, take_id)`, `backfill()`, `settle_all()`.
   - `jobs._run_render`: render to the staged names; write `recorded.next.json` and `take.next.json` (the voices, pace and music passed to it); tag the staged MP3; then `takes.commit`, which also brings `meta.json` up to date. `_Cancelled` and `Exception` call `takes.discard`. `jobs.py` must stay under 350 lines; move `_finish_audio` into `takes.py` if needed.
   - `timing.save_words(folder, cues, words, name="words.json", wav=None)`. `load_words` measures with the voices from `take.json` when there is one, and does its final stamp check and save under `episode_lock`.
@@ -138,14 +138,14 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
     - The cover is redrawn after a title change by rename, script save, import, restoring a version and a new script, and after a new recording; old `cover-*.png` files are deleted. Many threads asking for the cover at once all get a whole PNG.
     - Update `tests/test_recorded.py` and any test that expects `cover-2.png`.
   - (AC-003.4 server half)
-- [ ] 3. **Share store and the machine's commands.**
+- [x] 3. **Share store and the machine's commands.**
   - `shares.py` (Approach 4). `Accounts.remove` prunes rows. `AccountsAuth.shares`. `cli_accounts.py`: the **Shared** column, `stop-sharing` (the `remove-user` confirmation pattern; "<username> has no shared episodes." with exit `0` when there's nothing), and the `migrate --undo` refusal in `migrate_undo.py`.
   - Tests:
     - `tests/test_shares.py`: create is idempotent, also from two threads and from two processes; a new token after a stop; 32 URL-safe characters; `0600`; a server-side instance sees a CLI-side write at once, including within the same mtime tick; `lookup` gives `None` for wrong, malformed, empty and disabled-account tokens and the same answer again after enabling; `lookup` calls `compare_digest` once per stored token whatever the input (mocked count); `remove` prunes.
     - `tests/test_cli_accounts.py`: the column (with a disabled account), `stop-sharing` with confirm, a wrong confirm (no change, exit `1`), no terminal (exit `1`), nothing to stop (exit `0`, no prompt), and the owner's own links.
     - `tests/test_migrate.py`: undo refuses while a link exists, checked after the member-account check, and works after `stop-sharing`, removing an empty `shares.json`.
   - (AC-003.5 machine half, AC-003.3 account rules)
-- [ ] 4. **The share API and the public routes.**
+- [x] 4. **The share API and the public routes.**
   - `share_api.py`, `share_page.py`, the gate branch, the header and log rules, `netrules.private_address`, the `READCAST_PUBLIC_URL` check at start-up, `"shared"` in `public_view` and `list_episodes`, and the stop in `DELETE /api/episodes/<id>`.
   - `static/share.html` and a plain gone page. The page can still be the bare template here; Task 5 brings it to life.
   - Extend the route-table guard (`tests/test_auth_routes.py`) and the isolation table (`tests/test_isolation_routes.py`) with every new route.
@@ -188,7 +188,7 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
 
       Each `404` body is byte-identical to the wrong-token one, as are those for stopped and disabled-account tokens.
   - (AC-003.1 server, AC-003.2 server, AC-003.3, AC-003.4 serving)
-- [ ] 5. **The listener page.**
+- [x] 5. **The listener page.**
   - `share.html`, `share.css`, `share.js` on top of `listen.js`. Hero (cover, title, one-line summary, length), transport (play/pause, ±15, speed, scrubber, chapters), highlight picker, transcript, "Made with Readcast". No header, menu, theme switch or download.
   - `Space`/`←`/`→`; its own storage keys (Approach 8); the take switch and gone message (Approach 2). New sizes go in `tokens.css` only.
   - Tests in `e2e/share-page.spec.mjs`, on desktop, desktop Safari and phone:
@@ -203,7 +203,7 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
     - A new take reached mid-play switches without a reload. An audio error with the same take shows **Try again** and makes no further requests on its own.
     - axe passes on the page and the gone page with `colorScheme` light and dark.
   - (AC-003.2 browser, AC-003.3 browser, AC-003.4 browser)
-- [ ] 6. **Share dialog and Shared labels in the app; docs and the full check.**
+- [x] 6. **Share dialog and Shared labels in the app; docs and the full check.**
   - `sharing.js`, the `<dialog id="share">` in `index.html` and the two hooks in `app.js` (which may not grow). The dialog follows AC-003.1 word for word, with **Stop sharing** behind a confirm. `Escape` closes it and returns focus to **Share**. The global key handler ignores keys while it's open, as it does for `#feed`.
   - README: "Sharing an episode" (what a friend sees, `READCAST_PUBLIC_URL`, `stop-sharing`); a new `.env.example` naming `READCAST_PUBLIC_URL`.
   - Fill the automated rows of `validation.md`; run the full `bash scripts/check.sh`.

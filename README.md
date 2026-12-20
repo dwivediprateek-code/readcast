@@ -206,6 +206,16 @@ https://<your address>/feed/<secret>/podcast.xml
 
 Copy it into your podcast app. Anyone with the link can listen, so treat it like a password. **Reset link** (with a confirmation) makes a new secret: the old link and every old episode link in it stop working, and you add the new link to your podcast apps once. The secret is created when you first set a password and stays the same when you change the password. The old `/podcast.xml` address no longer exists.
 
+## Sharing an episode
+
+On any episode with a recording, **Share** (next to Delete) opens a dialog. **Create link** makes a link of the form `https://<your address>/s/<token>`. Anyone who opens it gets a calm standalone player: the cover, title and summary, play and pause, ±15 seconds, speed, chapters and the read-along transcript, in the device's light or dark setting. They need no account and see nothing else of yours: no other episodes, sources, show notes, username or feed. There is no download button, though the audio streams, so a determined listener can still save it.
+
+- **One link per episode.** Asking again shows the same link. **Stop sharing** (with a confirm) ends it at once; **Create link** afterwards makes a different one.
+- **What they hear.** The last finished recording, with its own transcript, voices and pace. Editing the script doesn't change it; the title and one-line summary follow your saved ones. A new recording replaces the old one only when it has finished, all in one step, and a listener who is mid-play switches to it without reloading.
+- **The address in the link** comes from `READCAST_PUBLIC_URL` when it is set (for example `https://readcast.example.com`), else from the address in your browser. If that is `localhost`, a LAN or Tailscale address or plain `http`, the dialog adds "This link only works on your own network." Set it in the service's environment (see `.env.example`); an invalid value is ignored with a warning at start-up.
+- **On the machine.** `readcast list-users` shows how many episodes each account has shared. `readcast stop-sharing <username>` ends every link of that account (it asks you to type the name again), and works while Readcast runs. `readcast migrate --undo` refuses while any link exists.
+- Link tokens are kept as they are in `shares.json` next to the accounts (`0600`), like feed links, so the dialog can show them again. Disabling an account stops its links and enabling it brings them back; removing an account or deleting an episode deletes the link.
+
 ## Rolling back
 
 To go back to the version with one password and no accounts (the sign-in version before accounts):
@@ -258,6 +268,7 @@ Readcast uses models you already have access to (Ollama is not used):
 | `uv run readcast serve --host <HOST> --port <PORT>` | Start the web server on a custom host and port. |
 | `uv run readcast set-password [username]` | Set or change a sign-in password (asks twice; signs that person out everywhere). |
 | `uv run readcast add-user` / `list-users` / `disable-user` / `enable-user` / `remove-user` / `set-limits` | Manage accounts. See [Accounts](#accounts). |
+| `uv run readcast stop-sharing <username>` | Stop every share link of an account (asks for the name again). |
 | `uv run readcast migrate --undo` | Put a one-person install back as it was before accounts. |
 | `uv run readcast extract <file.pdf>` | Print cleaned text stats, warnings, and extracted text for a PDF. |
 
@@ -270,6 +281,8 @@ Readcast uses models you already have access to (Ollama is not used):
 | `GET /api/account` / `POST /api/account/password` | Who is signed in and their usage (members); change your own password. |
 | `GET /feed/<secret>/podcast.xml` | Private Podcast RSS 2.0 feed with cover art and chapter links. Needs no session; `404` for a wrong secret. |
 | `GET /feed/<secret>/episodes/<id>/{audio,cover,chapters.json}` | The feed's media links (`GET` and `HEAD`, audio supports `Range`). |
+| `GET` / `POST` / `DELETE /api/episodes/<id>/share` | Show, make or stop the episode's share link. |
+| `GET /s/<token>` and `/s/<token>/{audio,cover,transcript}` | A share link: the listener page and its media. Needs no session; `404` page for anything else. |
 | `GET /api/feed` / `POST /api/feed/reset` | The private feed path; make a new secret. |
 | `GET /api/options` | Available LLM models, 28 Kokoro voices, and defaults. |
 | `GET /api/episodes` | List the signed-in person's episodes. Anyone else's episode answers `404`, on every route. |

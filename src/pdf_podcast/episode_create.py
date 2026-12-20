@@ -17,7 +17,7 @@ from pdf_podcast.store import (
     new_id,
     public_view,
     save_extract,
-    save_meta,
+    create_meta,
     save_sources,
     source_from_extract,
 )
@@ -34,7 +34,7 @@ class EpisodeCreateMixin:
         new_episode_dir(episode_id)
         save_extract(episode_id, extract)
         save_sources(episode_id, [source_from_extract(extract, filename)])
-        save_meta(
+        create_meta(
             episode_id,
             {
                 "id": episode_id,
@@ -92,7 +92,7 @@ class EpisodeCreateMixin:
             raise
         save_extract(episode_id, extract)
         save_sources(episode_id, [source_from_extract(extract, filename)])
-        save_meta(
+        create_meta(
             episode_id,
             {
                 "id": episode_id,
@@ -127,7 +127,7 @@ class EpisodeCreateMixin:
         save_extract(episode_id, extract)
         source = extract.get("source") or ""
         save_sources(episode_id, [source_from_extract(extract, source)])
-        save_meta(
+        create_meta(
             episode_id,
             {
                 "id": episode_id,

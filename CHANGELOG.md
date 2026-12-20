@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 003 Share one episode by link
+
+- **Share links for recorded episodes**: Signed-in users can create a private link (`/s/<token>`) from any recorded episode's **Share** button, copy or share it from their phone's share sheet, see **Shared** labels on their shelf and episode pages, and revoke access anytime with **Stop sharing**.
+- **Standalone listener page**: Anyone with the link opens a calm, read-only player with the episode's cover, summary, chapters, and synchronized read-along transcript — no sign-in, account chrome, or access to other episodes.
+- **Seamless re-recording**: New recordings are staged and published in one step, so active share links keep playing the last finished recording while a new one renders and switch cleanly once it finishes.
+- **Machine controls**: Added a **Shared** column to `readcast list-users` and `readcast stop-sharing <username>` to revoke an account's share links from the terminal.
+
 ### 002 Accounts for a few people
 
 - **Member accounts and private libraries**: The owner can create, disable, remove, and set usage limits for member accounts from the machine (`readcast add-user`, `list-users`, `disable-user`, `enable-user`, `remove-user`, `set-limits`). Each person signs in with a username and password, sees only their own episodes, jobs, and private podcast feed, and gets clean error messages without raw tool or system details.

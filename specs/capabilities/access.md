@@ -1,7 +1,7 @@
 # Access
 
 Covers: Accounts, sign-in, session cookies, guess limiting, same-origin protection, episode isolation, usage limits, migration, and password management
-Last changed by: 002-multi-user
+Last changed by: 003-share-episode
 
 How this part of the product behaves today. Read this, not old feature folders, to learn current behaviour. Feature folders keep the history; this file keeps the present.
 
@@ -9,9 +9,9 @@ How this part of the product behaves today. Read this, not old feature folders, 
 
 ### Default-deny access gate
 
-Every HTTP request on every method (`GET`, `HEAD`, `POST`, `PUT`, `DELETE`) passes one gate before route matching, regardless of whether it arrives via the public tunnel, Tailscale, LAN, or `127.0.0.1`. Without a valid session, `/` and `/index.html` return a standalone sign-in page (app name, username field, password field, and **Sign in** button only — no header, episode titles, covers, or counts), and every other non-open route answers `401` with `Cache-Control: no-store`. Only the sign-in page, `POST /signin`, `GET /signin` (which redirects `303` to `/`), `/static/` assets, and per-account private feeds (`/feed/<secret>/...`) are reachable without a session; if no accounts exist yet, the sign-in page instructs the owner to run `readcast set-password` on the machine and blocks sign-in (`503`).
+Every HTTP request on every method (`GET`, `HEAD`, `POST`, `PUT`, `DELETE`) passes one gate before route matching, regardless of whether it arrives via the public tunnel, Tailscale, LAN, or `127.0.0.1`. Without a valid session, `/` and `/index.html` return a standalone sign-in page (app name, username field, password field, and **Sign in** button only — no header, episode titles, covers, or counts), and every other non-open route answers `401` with `Cache-Control: no-store`. Only the sign-in page, `POST /signin`, `GET /signin` (which redirects `303` to `/`), `/static/` assets, per-account private feeds (`/feed/<secret>/...`), and public episode share links (`/s/<token>` and `/s/<token>/{audio,cover,transcript}`) are reachable without a session; if no accounts exist yet, the sign-in page instructs the owner to run `readcast set-password` on the machine and blocks sign-in (`503`).
 
-From: AC-001.1, AC-002.2
+From: AC-001.1, AC-002.2, AC-003.2
 
 ### Sign-in on phone and desktop
 
@@ -33,9 +33,9 @@ From: AC-001.4, AC-002.3
 
 ### Owner-managed accounts on the machine
 
-The owner creates and manages accounts from a terminal on the Readcast machine: `readcast add-user <username>` creates a member account with a unique 2–32 character username (`a–z`, `0–9`, `-`, `_`, starting with a letter or digit, trimmed and lower-cased), a hidden twice-entered 12–1,024 character password, and a new private feed link that works immediately without restarting the server. `readcast list-users` prints each username, role (`owner` or `member`), active status, episode count, and disk use (never passwords, sessions, or feed links, and works when piped); `readcast disable-user` and `enable-user` toggle sign-in and feed access (`404` while disabled) while keeping episodes on disk; `readcast remove-user` asks for username confirmation then deletes the account, its sessions, its feed link, and its episodes; `readcast set-limits` updates `--scripts-per-day`, `--rewrites-per-day`, and `--storage-gb` for a member. Invalid/taken/unknown usernames, mismatched or out-of-range passwords, non-terminal prompts, `disable-user`/`remove-user`/`set-limits` on `owner`, missing owner, or an un-upgraded 001/interrupted migration state exit `1` with one plain line and change nothing.
+The owner creates and manages accounts from a terminal on the Readcast machine: `readcast add-user <username>` creates a member account with a unique 2–32 character username (`a–z`, `0–9`, `-`, `_`, starting with a letter or digit, trimmed and lower-cased), a hidden twice-entered 12–1,024 character password, and a new private feed link that works immediately without restarting the server. `readcast list-users` prints each username, role (`owner` or `member`), active status, episode count, shared episode count (`Shared`), and disk use (never passwords, sessions, or feed links, and works when piped); `readcast disable-user` and `enable-user` toggle sign-in, feed access, and share-link access (`404` while disabled) while keeping episodes on disk; `readcast remove-user` asks for username confirmation then deletes the account, its sessions, its feed link, its share links, and its episodes; `readcast stop-sharing <username>` deletes all share links for an account (including `owner`) after username confirmation; `readcast set-limits` updates `--scripts-per-day`, `--rewrites-per-day`, and `--storage-gb` for a member. Invalid/taken/unknown usernames, mismatched or out-of-range passwords, non-terminal prompts, `disable-user`/`remove-user`/`set-limits` on `owner`, missing owner, or an un-upgraded 001/interrupted migration state exit `1` with one plain line and change nothing.
 
-From: AC-002.1
+From: AC-002.1, AC-003.5
 
 ### Setting and changing passwords
 
@@ -57,10 +57,11 @@ From: AC-002.5
 
 ### Upgrade migration and rollback
 
-On first start of 002 over a 001 single-owner install, Readcast automatically migrates `password.json`, `sessions.json`, and `feed.json` into `accounts.json` under an `owner` account (preserving the password, feed secret, and active sessions), backs up the 001 config files, and moves existing same-disk episode folders into `episodes/acct-<id>/` byte-for-byte with a crash-resumable journal (`migration.json`); non-episode entries in `episodes/` are left untouched. Fresh installs wait until `readcast set-password` creates `owner`, then adopt waiting episode folders on the next start; unexpected states refuse to start without modifying data, and move errors roll back to the 001 layout. `readcast migrate --undo` reverses the migration back to the 001 layout (carrying over the owner's current password, feed secret, sessions, and all owner episodes) when the server is stopped and no member accounts exist.
+On first start of 002 over a 001 single-owner install, Readcast automatically migrates `password.json`, `sessions.json`, and `feed.json` into `accounts.json` under an `owner` account (preserving the password, feed secret, and active sessions), backs up the 001 config files, and moves existing same-disk episode folders into `episodes/acct-<id>/` byte-for-byte with a crash-resumable journal (`migration.json`); non-episode entries in `episodes/` are left untouched. Fresh installs wait until `readcast set-password` creates `owner`, then adopt waiting episode folders on the next start; unexpected states refuse to start without modifying data, and move errors roll back to the 001 layout. `readcast migrate --undo` reverses the migration back to the 001 layout (carrying over the owner's current password, feed secret, sessions, and all owner episodes) when the server is stopped, no member accounts exist, and no share links remain (otherwise refusing and instructing to run `readcast stop-sharing owner` first).
 
-From: AC-002.7
+From: AC-002.7, AC-003.5
 
 ## Not in this area
 
 - Private podcast feed links, RSS XML, and secret rotation: see [feed.md](feed.md).
+- Episode share links and the public listener page: see [sharing.md](sharing.md).

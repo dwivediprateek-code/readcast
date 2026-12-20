@@ -426,6 +426,22 @@ class UndoTests(Case):
         (self.episodes / ids[0]).mkdir()
         self.refuses_unchanged(f"already an episode folder {ids[0]}")
 
+    def test_it_refuses_while_a_share_link_exists_and_works_after_stop_sharing(self):
+        from pdf_podcast.shares import Shares
+
+        self.upgraded()
+        owner = self.accounts().owner()
+        shares = Shares(self.auth)
+        shares.create(owner["id"], "a" * 32)
+        self.refuses_unchanged("Run `readcast stop-sharing owner` first")
+        self.accounts().add("sam", PASSWORD)  # the member check comes first
+        self.refuses_unchanged("Other people have accounts")
+        self.accounts().remove("sam")
+        self.assertEqual(shares.stop_all(owner["id"]), 1)
+        self.assertTrue((self.auth / "shares.json").exists())  # empty, but there
+        undo(self.auth)
+        self.assertFalse((self.auth / "shares.json").exists())
+
     def test_it_refuses_on_a_install_with_no_accounts(self):
         self.auth.mkdir()
         self.refuses_unchanged("nothing to undo")
