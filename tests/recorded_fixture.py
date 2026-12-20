@@ -14,7 +14,7 @@ LINES = [
 ]
 
 
-def make_recorded(account_id: str, seconds: int = 12, duo: bool = True, title: str = "Tea Time", episode_id: str | None = None) -> str:
+def make_recorded(account_id: str, seconds: int = 12, duo: bool = True, title: str = "Tea Time", episode_id: str | None = None, real: bool = True) -> str:
     """Write a finished two-voice (or one-voice) recording of `seconds` seconds into `account_id`'s folder and return its id."""
     with store.account_scope(account_id):
         store.ensure_account_root(account_id)
@@ -34,6 +34,9 @@ def make_recorded(account_id: str, seconds: int = 12, duo: bool = True, title: s
         store.save_recorded(i, script)
         folder = store.episode_dir(i)
         for name in ("episode.wav", "episode.mp3"):
+            if not real:  # server tests that only need bytes to serve
+                (folder / name).write_bytes(b"ID3" + bytes(range(256)) * 16)
+                continue
             subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", str(seconds), str(folder / name)], check=True)
         words = []
         for turn, cue in zip(turns, cues):

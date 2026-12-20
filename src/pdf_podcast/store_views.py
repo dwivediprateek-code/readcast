@@ -6,6 +6,7 @@ import json
 
 from pdf_podcast.store import (
     ID_RE,
+    current_account,
     _read,
     _spoken,
     episode_dir,
@@ -19,12 +20,14 @@ from pdf_podcast.store import (
     load_sources,
 )
 from pdf_podcast import errors
+from pdf_podcast.shares import shared_ids
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST
 
 
 def list_episodes() -> list[dict]:
     rows = []
     root = episodes_dir()
+    shared = shared_ids(current_account.get())
     for path in root.iterdir() if root.is_dir() else ():
         if not path.is_dir() or not ID_RE.match(path.name):
             continue
@@ -56,6 +59,7 @@ def list_episodes() -> list[dict]:
                 "progress": meta.get("progress") or None,
                 "dek": (spoken or {}).get("dek") or "",
                 "shape": episode_shape(spoken),
+                "shared": path.name in shared,
             }
         )
     rows.sort(key=lambda row: row["created"], reverse=True)
@@ -134,4 +138,5 @@ def public_view(episode_id: str, member: bool | None = None) -> dict:
         "stale": audio and _spoken(recorded) != _spoken(script),
         "audio": audio,
         "audio_version": int(mp3.stat().st_mtime) if audio else 0,
+        "shared": episode_id in shared_ids(current_account.get()),
     }

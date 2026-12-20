@@ -145,7 +145,7 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
     - `tests/test_cli_accounts.py`: the column (with a disabled account), `stop-sharing` with confirm, a wrong confirm (no change, exit `1`), no terminal (exit `1`), nothing to stop (exit `0`, no prompt), and the owner's own links.
     - `tests/test_migrate.py`: undo refuses while a link exists, checked after the member-account check, and works after `stop-sharing`, removing an empty `shares.json`.
   - (AC-003.5 machine half, AC-003.3 account rules)
-- [ ] 4. **The share API and the public routes.**
+- [x] 4. **The share API and the public routes.**
   - `share_api.py`, `share_page.py`, the gate branch, the header and log rules, `netrules.private_address`, the `READCAST_PUBLIC_URL` check at start-up, `"shared"` in `public_view` and `list_episodes`, and the stop in `DELETE /api/episodes/<id>`.
   - `static/share.html` and a plain gone page. The page can still be the bare template here; Task 5 brings it to life.
   - Extend the route-table guard (`tests/test_auth_routes.py`) and the isolation table (`tests/test_isolation_routes.py`) with every new route.

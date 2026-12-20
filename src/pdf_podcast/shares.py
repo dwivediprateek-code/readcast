@@ -132,8 +132,12 @@ def shared(directory: Path | None = None) -> Shares:
         return _SHARED.setdefault(str(folder.absolute()), Shares(folder))
 
 
-def shared_ids(account_id: str) -> set[str]:
-    return shared().ids_for(account_id)
+def shared_ids(account_id: str | None) -> set[str]:
+    """The shared episode ids of one account, for the Shared labels."""
+    try:
+        return shared().ids_for(account_id)
+    except RuntimeError:  # a test with no sign-in folder: nothing is shared
+        return set()
 
 
 def prune_account(directory: Path, account_id: str) -> None:

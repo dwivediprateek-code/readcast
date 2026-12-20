@@ -149,3 +149,41 @@ def safe_return_path(text) -> str:
     if parsed.scheme or parsed.netloc:
         return "/"
     return text
+
+
+# ---------- where a share link points ----------
+
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")  # Tailscale lives here
+_LOCAL_SUFFIXES = (".local", ".lan", ".internal", ".home.arpa", ".ts.net")
+
+
+def public_url(value: str | None) -> str | None:
+    """A valid public address (http or https, a host and maybe a port, nothing else) without its trailing slash, else None."""
+    text = (value or "").strip()
+    if text.endswith("/"):
+        text = text[:-1]
+    try:
+        parsed = urlparse(text)
+        host, _ = parsed.hostname, parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or not host or parsed.path or parsed.params or parsed.query or parsed.fragment or "@" in parsed.netloc:
+        return None
+    return text if all(ch.isalnum() or ch in ".-:[]_" for ch in parsed.netloc) else None
+
+
+def private_address(url: str) -> bool:
+    """True when a link to this address works only on the person's own network: plain http, localhost, a LAN or Tailscale address."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        return True
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host.endswith(_LOCAL_SUFFIXES) or "." not in host
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or ip.is_private or ip.is_link_local or ip in _CGNAT

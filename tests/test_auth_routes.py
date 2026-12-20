@@ -25,6 +25,7 @@ ROUTES = [
     ("GET", "/api/episodes", "/api/episodes"),
     ("GET", EP, ""),
     ("GET", EP + "/audio", "/audio"),
+    ("GET", EP + "/share", "/share"),
     ("GET", EP + "/words", "/words"),
     ("GET", EP + "/cover", "/cover"),
     ("GET", EP + "/chapters.json", "/chapters.json"),
@@ -37,6 +38,7 @@ ROUTES = [
     ("POST", EP + "/script/section", "/script/section"),
     ("POST", EP + "/scripts/1/restore", "/scripts/"),
     ("POST", EP + "/sources", "/sources"),
+    ("POST", EP + "/share", "/share"),
     ("POST", EP + "/render", "/render"),
     ("POST", EP + "/cancel", "/cancel"),
     ("POST", "/signout", "/signout"),
@@ -44,6 +46,7 @@ ROUTES = [
     ("PUT", EP + "/sources", "/sources"),
     ("PUT", EP + "/script", "/script"),
     ("DELETE", EP, ""),
+    ("DELETE", EP + "/share", "/share"),
     ("GET", "/api/feed", "/api/feed"),
     ("POST", "/api/feed/reset", "/api/feed/reset"),
     ("GET", "/api/account", "/api/account"),
@@ -54,6 +57,9 @@ OPEN = [
     ("GET", "/static/app.css", "/static/"),
     ("GET", "/signin", "/signin"),
     ("POST", "/signin", "/signin"),
+    # Share links answer without a session on purpose (AC-003.2): only GET and HEAD, only with a working token.
+    ("GET", "/s", "/s"),
+    ("GET", "/s/x", "/s/"),
 ]
 APP_ADDRESS = ["/", "/index.html", "/?episode=abc", "/index.html?x=1"]
 
@@ -124,7 +130,7 @@ class ServerTests(ServerCase, unittest.TestCase):
     def test_every_route_in_the_source_is_in_the_table(self):
         known = {literal for _, _, literal in ROUTES + OPEN if literal} | {"/", "/index.html", "/podcast.xml", "/feed", "/feed/", "/static/", "/signin", "/restore"}
         seen = set()
-        for name in ("server.py", "media.py", "gate.py", "episode_create.py", "episode_jobs.py", "account_api.py"):
+        for name in ("server.py", "media.py", "gate.py", "episode_create.py", "episode_jobs.py", "account_api.py", "share_api.py", "share_page.py"):
             text = (SRC / name).read_text()
             for match in re.finditer(r'(?:path|rest)\s*(?:==|\.startswith\(|in \()\s*([^:\n]*)', text):
                 seen.update(re.findall(r'"(/[^"]*)"', match.group(1)))

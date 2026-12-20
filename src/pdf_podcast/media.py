@@ -163,27 +163,31 @@ class MediaMixin:
 
     def _audio(self, episode_id: str) -> None:
         path = episode_dir(episode_id) / "episode.mp3"
-        if not path.exists():
+        try:
+            handle = path.open("rb")
+        except FileNotFoundError:
             self._error(404, "No audio yet.")
             return
-        size = path.stat().st_size
-        span = parse_range(self.headers.get("Range"), size)
-        title = (load_script(episode_id) or {}).get("title") or "episode"
-        filename = "".join(ch if ch.isalnum() or ch in " -_" else "-" for ch in title).strip() or "episode"
-        start, end = span if span else (0, size - 1)
-        length = max(0, end - start + 1)
-        self.send_response(206 if span else 200)
-        self.send_header("Content-Type", "audio/mpeg")
-        self.send_header("Content-Length", str(length))
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Cache-Control", "private")
-        self.send_header("Content-Disposition", f'inline; filename="{filename}.mp3"')
-        if span:
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.end_headers()
-        if self.command == "HEAD":
-            return
-        with path.open("rb") as handle:
+        self._send_audio(handle, os.fstat(handle.fileno()).st_size, (load_script(episode_id) or {}).get("title"))
+
+    def _send_audio(self, handle, size: int, title: str | None) -> None:
+        """Stream an open MP3 with ranges, then close it. The caller has already checked who may hear it."""
+        with handle:
+            span = parse_range(self.headers.get("Range"), size)
+            filename = "".join(ch if ch.isalnum() or ch in " -_" else "-" for ch in title or "episode").strip() or "episode"
+            start, end = span if span else (0, size - 1)
+            length = max(0, end - start + 1)
+            self.send_response(206 if span else 200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Content-Length", str(length))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "private")
+            self.send_header("Content-Disposition", f'inline; filename="{filename}.mp3"')
+            if span:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            if self.command == "HEAD":
+                return
             handle.seek(start)
             remaining = length
             while remaining > 0:

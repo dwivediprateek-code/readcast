@@ -8,7 +8,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from pdf_podcast import takes, cli_accounts
+from pdf_podcast import cli_accounts, takes
 from pdf_podcast.account_api import AccountApiMixin
 from pdf_podcast.accounts import AccountsAuth
 from pdf_podcast.episode_create import MAX_PDF, EpisodeCreateMixin  # noqa: F401 (MAX_PDF re-exported)
@@ -17,6 +17,8 @@ from pdf_podcast.extract import extract_pdf
 from pdf_podcast.gate import GateMixin
 from pdf_podcast.limits import LimitError
 from pdf_podcast.jobs import _audio_exists, _update, is_busy, spawn
+from pdf_podcast.share_api import ShareApiMixin, warn_if_public_url_is_bad
+from pdf_podcast.share_page import SharePageMixin
 from pdf_podcast.media import PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, list_models
 from pdf_podcast.script import validate_script
@@ -40,7 +42,7 @@ from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, VOICES, voice_label
 HOST = "127.0.0.1"
 
 
-class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseHTTPRequestHandler):
+class Handler(AccountApiMixin, ShareApiMixin, SharePageMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, MediaMixin, BaseHTTPRequestHandler):
     server_version = "Readcast/0.1"
 
     def _read_body(self, limit: int) -> bytes:
@@ -81,6 +83,9 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
                 return
             if episode_id and rest == "/audio":
                 self._audio(episode_id)
+                return
+            if episode_id and rest == "/share":
+                self._share("GET", episode_id)
                 return
             if episode_id and rest == "/words":
                 from pdf_podcast.timing import load_words
@@ -157,6 +162,9 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
             if episode_id and rest == "/sources":
                 self._add_source(episode_id)
                 return
+            if episode_id and rest == "/share":
+                self._share("POST", episode_id)
+                return
             if episode_id and rest == "/render":
                 self._start_render(episode_id)
                 return
@@ -222,12 +230,16 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
     def _delete(self, path: str) -> None:
         try:
             episode_id, rest = _split_episode(path)
+            if episode_id and rest == "/share":
+                self._share("DELETE", episode_id)
+                return
             if not episode_id or rest != "":
                 self._error(404, "Not found.")
                 return
             if is_busy(episode_id):
                 self._error(409, "Stop this episode before deleting it.")
                 return
+            self._auth().shares.stop(self._account, episode_id)  # the link goes first, then the folder
             delete_episode(episode_id)
             self._json(200, {"deleted": episode_id})
         except ValueError as exc:
@@ -295,6 +307,7 @@ def serve(host: str, port: int) -> None:
     except MigrationError as exc:
         raise SystemExit(str(exc)) from exc
     _ensure_espeak_path()
+    warn_if_public_url_is_bad()
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.auth = AccountsAuth()
     _start_up_passes(httpd.auth.accounts)

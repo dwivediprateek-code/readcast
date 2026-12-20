@@ -1,0 +1,4 @@
+/* The listener page and the page for a link that doesn't work. Colours and type come from app.css; sizes from tokens.css. */
+body.gone main { max-width: var(--measure-card); margin: 0 auto; padding: 18vh var(--gutter) 40px; display: grid; gap: 12px; }
+body.gone h1 { font-size: var(--text-title); }
+body.gone p { color: var(--soft); font-size: var(--text-body); }

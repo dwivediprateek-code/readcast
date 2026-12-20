@@ -2,7 +2,8 @@
 
 Order, for every method (spec 001, AC-001.1):
   1. A request that changes things must come from this site: otherwise 403.
-  2. The private feed answers without a session (404 unless the secret matches).
+  2. The private feed and share links (/s/...) answer without a session (404 unless the secret or token matches).
+     A share link never reads the session, so it never signs anyone in.
   3. Static files, GET /signin and POST /signin answer without a session.
   4. No valid session: the app address shows the sign-in page, everything else is 401.
   5. A valid session reaches the normal routes.
@@ -21,10 +22,12 @@ from urllib.parse import parse_qs, urlparse
 from pdf_podcast import auth, limits
 from pdf_podcast.accounts import AccountsAuth
 from pdf_podcast.media import STATIC, versioned
+from pdf_podcast.share_page import HEADERS as SHARE_HEADERS
 from pdf_podcast.store import account_scope
 
 SIGNIN_BODY_LIMIT = 4096
 FEED_IN_LOG = re.compile(r"/feed/[^\s?]+")  # everything after /feed/, however many slashes
+SHARE_IN_LOG = re.compile(r"(?<=\s)/s/\S*")  # a share link's token, and what follows it
 _AUTH_LOCK = threading.Lock()
 
 
@@ -33,6 +36,7 @@ class GateMixin:
 
     _cookie_header: str | None = None
     _account: str | None = None  # who this request is, set by the gate
+    _sharing = False  # this request is under /s: the headers of a share answer are added for it
 
     # ----- plumbing -----
 
@@ -53,10 +57,18 @@ class GateMixin:
         return auth.request_is_https(self._peer(), self._local(), self.headers)
 
     def log_message(self, fmt: str, *args) -> None:
-        text = FEED_IN_LOG.sub("/feed/***", fmt % args)
+        text = SHARE_IN_LOG.sub("/s/***", FEED_IN_LOG.sub("/feed/***", fmt % args))
         sys.stderr.write("%s %s\n" % (self.address_string(), text))
 
+    def send_header(self, keyword: str, value: str) -> None:
+        if self._sharing and keyword.lower() in ("cache-control", "set-cookie"):
+            return  # under /s the gate decides these, so no responder can forget or override them
+        super().send_header(keyword, value)
+
     def end_headers(self) -> None:
+        if self._sharing:
+            for name, value in SHARE_HEADERS:
+                super().send_header(name, value)
         if self._cookie_header:
             self.send_header("Set-Cookie", self._cookie_header)
         super().end_headers()
@@ -101,11 +113,15 @@ class GateMixin:
     def _dispatch(self, method: str) -> None:
         self._cookie_header = None
         self._account = None
+        raw = self.path.split("?", 1)[0]  # as sent: urlparse would drop ;params, and the share routes accept nothing odd
+        self._sharing = raw == "/s" or raw.startswith("/s/")
         path = urlparse(self.path).path
         reading = method in ("GET", "HEAD")
         try:
             if not auth.same_origin(method, self.headers, self._base()):
                 self._error(403, "Blocked.")
+            elif self._sharing:
+                self._share_request(raw) if reading else self._share_not_allowed()
             elif reading and (path in ("/podcast.xml", "/feed") or path.startswith("/feed/")):
                 self._feed_request(path)
             elif reading and path.startswith("/static/"):
