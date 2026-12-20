@@ -1,6 +1,6 @@
 # 004 Shorter passwords (8 characters minimum)
 
-Status: Validated
+Status: Done
 Implements: R-007, R-008
 Devices: both
 Capabilities: access
