@@ -7,23 +7,19 @@ import threading
 import traceback
 from datetime import datetime, timezone
 
-from pdf_podcast import limits, store
+from pdf_podcast import limits, store, takes
 from pdf_podcast.errors import failed
-from pdf_podcast.media import COVER
 from pdf_podcast.providers import ProviderError
 from pdf_podcast.script import write_script
 from pdf_podcast.store import (
     AccountGone,
     archive_script,
     episode_dir,
-    episode_shape,
-    load_meta,
     load_script,
     load_sources,
     save_cards,
-    save_meta,
-    save_recorded,
     save_script,
+    update_meta,
 )
 
 # Busy and stop requests are kept per account, so two people can have episodes with the same id.
@@ -83,10 +79,7 @@ def clear_cancel(episode_id: str) -> None:
         _CANCEL.discard(_key(episode_id))
 
 
-def _account_is_gone() -> bool:
-    from pdf_podcast.accounts import shared
-
-    return shared().by_id(store.current_account.get()) is None
+_account_is_gone = takes.account_is_gone
 
 
 def _raise_if_cancelled(episode_id: str) -> None:
@@ -105,9 +98,7 @@ def _now() -> str:
 
 
 def _update(episode_id: str, **fields) -> None:
-    meta = load_meta(episode_id)
-    meta.update(fields)
-    save_meta(episode_id, meta)
+    update_meta(episode_id, **fields)
 
 
 def _say(episode_id: str, **fields) -> None:
@@ -185,48 +176,45 @@ def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str,
         _run_render(episode_id, record["host_voice"], record["guest_voice"], record["speed"], record["music"])
 
 
-def _finish_audio(episode_id: str, script: dict, chapters: list[dict]):
-    """Cover art and ID3 tags. A failure here leaves the recording in place."""
-    from pdf_podcast.publish import tag_episode, write_cover
-
-    folder = episode_dir(episode_id)
-    kinds = []
-    for source in load_sources(episode_id):
-        kind = str(source.get("kind") or "")
-        if kind and kind not in kinds:
-            kinds.append(kind)
-    cover = folder / COVER
-    title = script.get("title") or "Readcast"
-    write_cover(cover, title, kinds, episode_shape(script), episode_id)
+def _clean_chapters(chapters: list[dict]):
     cues = []
     clean = []
     for chapter in chapters:
         cues.extend(chapter.get("turns") or [])
         clean.append({"title": chapter.get("title") or "Section", "start": chapter.get("start") or 0})
-    duration = float(cues[-1]["end"]) if cues else 0
-    tag_episode(folder / "episode.mp3", title, script.get("author") or "", clean, cover, duration)
+    return clean, cues, float(cues[-1]["end"]) if cues else 0
+
+
+def _finish_audio(episode_id: str, script: dict, chapters: list[dict]):
+    """Chapters, cues and the ID3 tags (with a cover) of the staged MP3. A failure here leaves the recording as it is."""
+    from pdf_podcast.publish import tag_episode, write_cover
+
+    clean, cues, duration = _clean_chapters(chapters)
+    stage = takes.staged(episode_dir(episode_id))
+    kinds = []
+    for source in load_sources(episode_id):
+        kind = str(source.get("kind") or "")
+        if kind and kind not in kinds:
+            kinds.append(kind)
+    title = script.get("title") or "Readcast"
+    try:
+        write_cover(stage["cover"], title, kinds, store.episode_shape(script), episode_id)
+        tag_episode(stage["mp3"], title, script.get("author") or "", clean, stage["cover"], duration)
+    finally:
+        stage["cover"].unlink(missing_ok=True)
     return clean, cues, duration
 
 
 def _run_render(episode_id: str, host_voice: str, guest_voice: str, speed: float, music: bool = False) -> None:
     try:
-        _update(
-            episode_id,
-            status="rendering",
-            message="Loading Kokoro.",
-            error="",
-            host_voice=host_voice,
-            guest_voice=guest_voice,
-            speed=speed,
-            music=music,
-            progress={},
-        )
+        _update(episode_id, status="rendering", message="Loading Kokoro.", error="", progress={})
         script = load_script(episode_id)
         if not script:
             raise ProviderError("Write a script before rendering audio.")
         included = [source for source in load_sources(episode_id) if source.get("included", True)]
         script["author"] = next((source.get("author") or "" for source in included if source.get("author")), "")
         folder = episode_dir(episode_id)
+        stage = takes.staged(folder)
 
         def on_turn(done: int, total: int) -> None:
             _raise_if_cancelled(episode_id)
@@ -241,42 +229,40 @@ def _run_render(episode_id: str, host_voice: str, guest_voice: str, speed: float
         from pdf_podcast.mix import render_episode
         from pdf_podcast.timing import save_words
 
+        # Everything is written under staged names. Nothing a listener reads changes until the commit.
         chapters = render_episode(
             script,
             host_voice,
             guest_voice,
             speed,
-            folder / "episode.wav",
-            folder / "episode.mp3",
+            stage["wav"],
+            stage["mp3"],
             on_turn,
             music=music,
-            on_words=lambda cues, words: save_words(folder, cues, words),
+            on_words=lambda cues, words: save_words(folder, cues, words, name=stage["words"].name, wav=stage["wav"]),
         )
-        save_recorded(episode_id, script)
         try:
             clean, cues, duration = _finish_audio(episode_id, script, chapters)
         except Exception:
             traceback.print_exc()
-            cues = []
-            clean = []
-            for chapter in chapters:
-                cues.extend(chapter.get("turns") or [])
-                clean.append({"title": chapter.get("title") or "Section", "start": chapter.get("start") or 0})
-            duration = float(cues[-1]["end"]) if cues else 0
-        _update(
+            clean, cues, duration = _clean_chapters(chapters)
+        takes.commit(
             episode_id,
-            status="done",
-            message="Episode is ready.",
-            error="",
-            chapters=clean,
-            cues=cues,
-            duration=duration,
-            music=music,
-            progress={},
+            script,
+            {
+                "chapters": clean,
+                "cues": cues,
+                "duration": duration,
+                "host_voice": host_voice,
+                "guest_voice": guest_voice,
+                "speed": speed,
+                "music": music,
+            },
         )
     except AccountGone:
         pass
     except _Cancelled:
+        _discard_staged(episode_id)
         had_audio = _audio_exists(episode_id)
         _say(
             episode_id,
@@ -286,10 +272,18 @@ def _run_render(episode_id: str, host_voice: str, guest_voice: str, speed: float
             progress={},
         )
     except Exception as exc:
+        _discard_staged(episode_id)
         _say(episode_id, status="error", message="", progress={}, **failed(exc))
         traceback.print_exc()
     finally:
         _finish(episode_id)
+
+
+def _discard_staged(episode_id: str) -> None:
+    try:
+        takes.discard(episode_id)
+    except (AccountGone, ValueError, OSError):
+        pass
 
 
 # Section rewrites and script imports live in jobs_more.py, which imports this module. They are

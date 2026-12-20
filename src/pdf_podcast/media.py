@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
+import uuid
 from pathlib import Path
 from urllib.parse import unquote
 
 from pdf_podcast.store import (
     account_scope,
+    ensure_parent,
     episode_dir,
+    episode_lock,
     episode_shape,
     list_episodes,
     load_meta,
@@ -26,8 +31,8 @@ STATIC_TYPES = {
     ".woff2": "font/woff2",
     ".svg": "image/svg+xml",
 }
-# The name changes when the cover design does, so older artwork is redrawn.
-COVER = "cover-2.png"
+# The cover's file name says what it shows (see ensure_cover). Bump the prefix when the design changes.
+COVER_PREFIX = "cover-3-"
 
 
 def static_version() -> str:
@@ -111,20 +116,14 @@ class MediaMixin:
             self.wfile.write(body)
 
     def _cover(self, episode_id: str) -> None:
-        from pdf_podcast.publish import write_cover
-
-        meta = load_meta(episode_id)
-        path = episode_dir(episode_id) / COVER
-        if not path.exists():
-            script = load_script(episode_id) or {}
-            kinds = []
-            for source in load_sources(episode_id):
-                kind = str(source.get("kind") or "")
-                if kind and kind not in kinds:
-                    kinds.append(kind)
-            title = script.get("title") or meta.get("title") or "Readcast"
-            write_cover(path, title, kinds, episode_shape(load_recorded(episode_id)), episode_id)
-        self._file(path, "image/png")
+        data = ensure_cover(episode_id)
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=31536000")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def _chapters(self, episode_id: str) -> None:
         from pdf_podcast.publish import chapters_document
@@ -193,6 +192,39 @@ class MediaMixin:
                     break
                 self.wfile.write(block)
                 remaining -= len(block)
+
+
+def ensure_cover(episode_id: str) -> bytes:
+    """The PNG cover for what the episode is now. Its file name holds a key of the title, the source kinds and the recorded
+    shape, so a title changed any way at all gets a new cover, and the old one is deleted. Whole bytes are returned
+    from under the episode's lock, so no reader sees a half-written or just-deleted file."""
+    from pdf_podcast.publish import write_cover
+
+    with episode_lock(episode_id):
+        folder = episode_dir(episode_id)
+        meta = load_meta(episode_id)
+        script = load_script(episode_id) or {}
+        kinds = []
+        for source in load_sources(episode_id):
+            kind = str(source.get("kind") or "")
+            if kind and kind not in kinds:
+                kinds.append(kind)
+        title = script.get("title") or meta.get("title") or "Readcast"
+        shape = episode_shape(load_recorded(episode_id))
+        key = hashlib.sha1(json.dumps([title, kinds, shape], ensure_ascii=False).encode()).hexdigest()[:12]
+        path = folder / f"{COVER_PREFIX}{key}.png"
+        if not path.exists():
+            ensure_parent(path)
+            tmp = folder / f".tmp-cover-{uuid.uuid4().hex}.png"
+            try:
+                write_cover(tmp, title, kinds, shape, episode_id)
+                os.replace(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
+            for other in folder.glob("cover-*.png"):
+                if other != path:
+                    other.unlink(missing_ok=True)
+        return path.read_bytes()
 
 
 def _split_episode(path: str) -> tuple[str | None, str]:

@@ -8,7 +8,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from pdf_podcast import cli_accounts
+from pdf_podcast import takes, cli_accounts
 from pdf_podcast.account_api import AccountApiMixin
 from pdf_podcast.accounts import AccountsAuth
 from pdf_podcast.episode_create import MAX_PDF, EpisodeCreateMixin  # noqa: F401 (MAX_PDF re-exported)
@@ -17,7 +17,7 @@ from pdf_podcast.extract import extract_pdf
 from pdf_podcast.gate import GateMixin
 from pdf_podcast.limits import LimitError
 from pdf_podcast.jobs import _audio_exists, _update, is_busy, spawn
-from pdf_podcast.media import COVER, PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
+from pdf_podcast.media import PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, list_models
 from pdf_podcast.script import validate_script
 from pdf_podcast.store import (
@@ -271,6 +271,8 @@ def _start_up_passes(accounts) -> None:
             if not episodes_dir().is_dir():
                 continue
             name = account["username"]
+            takes.settle_all()  # a commit that a crash cut short ends as done, not as an error
+            takes.backfill()
             stuck = interrupt_stuck()
             if stuck:
                 print(f"Recovered {len(stuck)} episode(s) of {name} interrupted by an earlier restart.", flush=True)

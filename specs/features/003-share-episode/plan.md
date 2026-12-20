@@ -120,7 +120,7 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
   - In `server.py`, delete the five `do_GET`…`do_DELETE` methods: `GateMixin.__getattr__` already sends every `do_*` through `_dispatch`. That frees room for Task 4.
   - Lower `app.js` in `scripts/baselines/file-size.json` to its new size.
   - Tests: `e2e/listen.spec.mjs` still green unchanged, plus the full existing suite. (no AC; enables AC-003.2)
-- [ ] 2. **One-step recordings and covers that follow the title.**
+- [x] 2. **One-step recordings and covers that follow the title.**
   - `takes.py`: `episode_lock`, the staged names, `commit(episode_id, take)`, `settle(folder)`, `discard(folder)`, `snapshot(episode_id)`, `open_audio(episode_id, take_id)`, `backfill()`, `settle_all()`.
   - `jobs._run_render`: render to the staged names; write `recorded.next.json` and `take.next.json` (the voices, pace and music passed to it); tag the staged MP3; then `takes.commit`, which also brings `meta.json` up to date. `_Cancelled` and `Exception` call `takes.discard`. `jobs.py` must stay under 350 lines; move `_finish_audio` into `takes.py` if needed.
   - `timing.save_words(folder, cues, words, name="words.json", wav=None)`. `load_words` measures with the voices from `take.json` when there is one, and does its final stamp check and save under `episode_lock`.
