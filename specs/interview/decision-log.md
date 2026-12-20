@@ -597,3 +597,20 @@ After the spec is frozen, change notes go here too.
 - **Why:** The draft settled every question with logged defaults (D-054 to D-056). It doesn't touch auth, payments, PII or migration, so there was no separate spec review.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/005-focus-topics/requirements.md`
+
+## D-058 · 005 plan review findings · Cheap
+
+- **Question:** How do Neon's eight plan-review findings on `005-focus-topics` resolve?
+- **Answer:** All applied to `plan.md`:
+  1. `work` is shown in shelf rows and the banner, and cleared when any job starts or the topics job ends.
+  2. The topics job makes exactly one model call, with a cancel check after it.
+  3. The episode lock is held around chip saves, source changes with clearing, and the finish-time key check.
+  4. Grok CLI structured output is unwrapped for any dict.
+  5. The missing tests were added (hint line, busy chips, Suggest again, member error, 44×44, zero extra calls).
+  6. The section prompt also gets Leave out lines.
+  7. The file-size baselines are lowered last.
+  8. The client's text check matches the server's, and the escaping test covers about lines and angles.
+- **Decided by:** Agent default
+- **Why:** Each finding was checked against the code and held up. None changes the approved behaviour.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/005-focus-topics/plan.md`
