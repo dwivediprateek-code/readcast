@@ -53,7 +53,7 @@ The feature is small, so it has three tasks rather than the usual 4–6. Each ta
       - Empty or spaces-only (`401`, not counted) and over-4 KB (`413`) keep passing unchanged.
   - Check: `bash scripts/check.sh --feature tests/test_auth.py tests/test_accounts.py tests/test_cli_accounts.py tests/test_account_routes.py tests/test_auth_routes.py`
 
-- [ ] 2. **Change password dialog uses 8 to 1,024 and can't drift** (AC-004.2, AC-004.4)
+- [x] 2. **Change password dialog uses 8 to 1,024 and can't drift** (AC-004.2, AC-004.4)
   - `src/pdf_podcast/static/password.js`:
     - Add `const PASSWORD_MIN = 8, PASSWORD_MAX = 1024;`.
     - `passwordProblem()` checks length with them only, and builds the message from them: `` `The new password must be ${PASSWORD_MIN} to ${PASSWORD_MAX.toLocaleString("en-US")} characters.` `` → `The new password must be 8 to 1,024 characters.`. No literal bounds anywhere in `passwordProblem()`.

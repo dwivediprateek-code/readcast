@@ -30,10 +30,14 @@ passwordBox.addEventListener("click", (event) => { if (event.target === password
 $("password-close").addEventListener("click", () => passwordBox.close());
 $("password-reveal").addEventListener("click", () => showPasswords($("password-reveal").getAttribute("aria-pressed") !== "true"));
 
-/* What can be said before sending: the server checks again. Returns a message and the field to fix, or null. */
+/* The limits are written once here and once in auth.py; tests/test_password_limits.py fails if they differ. */
+const PASSWORD_MIN = 8, PASSWORD_MAX = 1024;
+
+/* What can be said before sending: the server checks again, in the same order (length, then spaces). Returns a message and the field to fix, or null. */
 function passwordProblem(current, next, again) {
   if (!current) return ["Enter your current password.", passwordFields[0]];
-  if (charCount(next) < 12 || charCount(next) > 1024 || !next.trim()) return ["The new password must be 12 to 1,024 characters.", passwordFields[1]];
+  if (charCount(next) < PASSWORD_MIN || charCount(next) > PASSWORD_MAX) return [`The new password must be ${PASSWORD_MIN} to ${PASSWORD_MAX.toLocaleString("en-US")} characters.`, passwordFields[1]];
+  if (!next.trim()) return ["The password can't be only spaces.", passwordFields[1]];
   if (next !== again) return ["The two new passwords don't match.", passwordFields[2]];
   return null;
 }
