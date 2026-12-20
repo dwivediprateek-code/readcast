@@ -561,3 +561,65 @@ After the spec is frozen, change notes go here too.
 - **Why:** Neon plan review findings all applied (D-052); no data change and rollback is safe.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/004-shorter-passwords/plan.md`
+
+## D-054 · 005 topics only on demand · Cheap
+
+- **Question:** Should topics appear automatically when sources load, or only when asked?
+- **Answer:** Only when the person presses **Suggest topics**. With no press, writing makes exactly today's model calls and prompts.
+- **Decided by:** Owner ("B, as I need the focus feature to be optimal like today")
+- **Why:** Keeps Focus as fast and cheap as today for anyone who doesn't want hints.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/005-focus-topics/requirements.md` (AC-005.1, AC-005.3)
+
+## D-055 · 005 Leave out is enforced at the notes step · Cheap
+
+- **Question:** Where do topic choices act?
+- **Answer:** In the note-taking prompt (no notes on Leave out, fuller notes on More) and in the script and section prompts (more time on More). Choices are sent next to the typed Focus and don't use its 500 characters.
+- **Decided by:** Agent default
+- **Why:** The script may only say what is in the notes, so leaving a topic out of the notes is the one place that reliably keeps it out of the episode.
+- **Date:** 2026-12-20
+- **Affects:** AC-005.3
+
+## D-056 · 005 limits, staleness and skim size · Cheap
+
+- **Question:** How do topic suggestions count for members, what happens when sources change, and how much text does the call read?
+- **Answer:** For members, a press counts as one section rewrite and is a heavy job, so there's no new kind of limit. Adding, removing, ticking or unticking a source clears the topics, choices and angles. The call reads a skim: title, headings and paragraph openings, up to 6,000 characters per source and 24,000 in total. There are 3 to 10 topics, labels of at most 40 characters and up to 3 angles, and topics that name no included source are dropped.
+- **Decided by:** Agent default
+- **Why:** Reusing the rewrite limit avoids a new setting. Clearing is simpler and more honest than keeping choices made for different sources. A skim keeps the call quick on long PDFs.
+- **Date:** 2026-12-20
+- **Affects:** AC-005.1, AC-005.5, non-functional requirements
+
+## D-057 · 005 approved · Cheap
+
+- **Question:** Is `005-focus-topics` approved for planning?
+- **Answer:** Yes ("Approve").
+- **Decided by:** Owner
+- **Why:** The draft settled every question with logged defaults (D-054 to D-056). It doesn't touch auth, payments, PII or migration, so there was no separate spec review.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/005-focus-topics/requirements.md`
+
+## D-058 · 005 plan review findings · Cheap
+
+- **Question:** How do Neon's eight plan-review findings on `005-focus-topics` resolve?
+- **Answer:** All applied to `plan.md`:
+  1. `work` is shown in shelf rows and the banner, and cleared when any job starts or the topics job ends.
+  2. The topics job makes exactly one model call, with a cancel check after it.
+  3. The episode lock is held around chip saves, source changes with clearing, and the finish-time key check.
+  4. Grok CLI structured output is unwrapped for any dict.
+  5. The missing tests were added (hint line, busy chips, Suggest again, member error, 44×44, zero extra calls).
+  6. The section prompt also gets Leave out lines.
+  7. The file-size baselines are lowered last.
+  8. The client's text check matches the server's, and the escaping test covers about lines and angles.
+- **Decided by:** Agent default
+- **Why:** Each finding was checked against the code and held up. None changes the approved behaviour.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/005-focus-topics/plan.md`
+
+## D-059 · 005 plan agreed · Cheap
+
+- **Question:** Is the `005-focus-topics` plan agreed for building?
+- **Answer:** Yes ("next"). No one-way door, so no ADR.
+- **Decided by:** Owner
+- **Why:** Neon's plan review findings were all applied (D-058); there's no data migration and rollback is a revert.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/005-focus-topics/plan.md`

@@ -6,3 +6,4 @@ Planned features in priority order. Each feature goes through `$spec-feature` �
 2. `002-multi-user` — Owner-created member accounts with per-user episode isolation, feeds and limits; migrates existing episodes to the owner. Done (merged 2026-12-19).
 3. `003-share-episode` — Share one recorded episode by a private link that opens a standalone read-along player, with Stop sharing. Done (merged 2026-12-20).
 4. `004-shorter-passwords` — Lower the shortest allowed password from 12 to 8 characters everywhere (CLI, Change password, docs); no blocklist. Done (merged 2026-12-20).
+5. `005-focus-topics` — On-demand **Suggest topics**: topics and angles from the included sources, each topic set to More or Leave out to steer the notes and script. Approved.

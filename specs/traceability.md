@@ -27,3 +27,8 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 | R-007, R-008 | 004-shorter-passwords | AC-004.2 | `tests/test_account_routes.py`, `e2e/account.spec.mjs` | Done |
 | R-007 | 004-shorter-passwords | AC-004.3 | `tests/test_auth_routes.py`, `e2e/account.spec.mjs` | Done |
 | R-007, R-008 | 004-shorter-passwords | AC-004.4 | `tests/test_password_limits.py` | Done |
+| R-002 | 005-focus-topics | AC-005.1 | _(sdd-implement)_ | Agreed |
+| R-002 | 005-focus-topics | AC-005.2 | _(sdd-implement)_ | Agreed |
+| R-002 | 005-focus-topics | AC-005.3 | _(sdd-implement)_ | Agreed |
+| R-002 | 005-focus-topics | AC-005.4 | _(sdd-implement)_ | Agreed |
+| R-002 | 005-focus-topics | AC-005.5 | _(sdd-implement)_ | Agreed |
