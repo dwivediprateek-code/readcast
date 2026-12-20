@@ -18,8 +18,8 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 | R-008 | 002-multi-user | AC-002.5 | `tests/test_limits.py`, `e2e/members.spec.mjs` | Validated |
 | R-007 | 002-multi-user | AC-002.6 | `tests/test_account_routes.py`, `e2e/account.spec.mjs` | Validated |
 | R-008 | 002-multi-user | AC-002.7 | `tests/test_migrate.py` | Validated |
-| R-009 | 003-share-episode | AC-003.1 | `tests/test_share_routes.py`, `tests/test_shares.py`, `tests/test_auth_routes.py`, `tests/test_isolation_routes.py`, `e2e/share-dialog.spec.mjs` | Validated |
-| R-009, R-007 | 003-share-episode | AC-003.2 | `tests/test_share_routes.py`, `tests/test_share_isolation.py`, `tests/test_share_hardening.py`, `e2e/share-page.spec.mjs`, `e2e/listen.spec.mjs` | Validated |
-| R-009, R-007 | 003-share-episode | AC-003.3 | `tests/test_share_routes.py`, `tests/test_shares.py`, `tests/test_share_isolation.py`, `e2e/share-dialog.spec.mjs`, `e2e/share-page.spec.mjs` | Validated |
-| R-009 | 003-share-episode | AC-003.4 | `tests/test_takes.py`, `tests/test_share_routes.py`, `e2e/share-page.spec.mjs` | Validated |
-| R-009 | 003-share-episode | AC-003.5 | `tests/test_cli_accounts.py`, `tests/test_migrate.py`, `e2e/share-dialog.spec.mjs` | Validated |
+| R-009 | 003-share-episode | AC-003.1 | `tests/test_share_routes.py`, `tests/test_shares.py`, `tests/test_auth_routes.py`, `tests/test_isolation_routes.py`, `e2e/share-dialog.spec.mjs` | Done |
+| R-009, R-007 | 003-share-episode | AC-003.2 | `tests/test_share_routes.py`, `tests/test_share_isolation.py`, `tests/test_share_hardening.py`, `e2e/share-page.spec.mjs`, `e2e/listen.spec.mjs` | Done |
+| R-009, R-007 | 003-share-episode | AC-003.3 | `tests/test_share_routes.py`, `tests/test_shares.py`, `tests/test_share_isolation.py`, `e2e/share-dialog.spec.mjs`, `e2e/share-page.spec.mjs` | Done |
+| R-009 | 003-share-episode | AC-003.4 | `tests/test_takes.py`, `tests/test_share_routes.py`, `e2e/share-page.spec.mjs` | Done |
+| R-009 | 003-share-episode | AC-003.5 | `tests/test_cli_accounts.py`, `tests/test_migrate.py`, `e2e/share-dialog.spec.mjs` | Done |
