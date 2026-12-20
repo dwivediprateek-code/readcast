@@ -188,7 +188,7 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
 
       Each `404` body is byte-identical to the wrong-token one, as are those for stopped and disabled-account tokens.
   - (AC-003.1 server, AC-003.2 server, AC-003.3, AC-003.4 serving)
-- [ ] 5. **The listener page.**
+- [x] 5. **The listener page.**
   - `share.html`, `share.css`, `share.js` on top of `listen.js`. Hero (cover, title, one-line summary, length), transport (play/pause, ±15, speed, scrubber, chapters), highlight picker, transcript, "Made with Readcast". No header, menu, theme switch or download.
   - `Space`/`←`/`→`; its own storage keys (Approach 8); the take switch and gone message (Approach 2). New sizes go in `tokens.css` only.
   - Tests in `e2e/share-page.spec.mjs`, on desktop, desktop Safari and phone:

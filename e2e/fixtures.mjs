@@ -93,6 +93,52 @@ export async function startServer({ password = PASSWORD } = {}) {
         [env.READCAST_AUTH_DIR, as, String(seconds), duo ? "1" : "0", title],
       );
     },
+    /** Share an episode the way the app does, from outside it. Returns the path of its link (/s/<token>). */
+    share(episode, { as = "owner" } = {}) {
+      return py(
+        "import sys\n" +
+          "from pathlib import Path\n" +
+          "from pdf_podcast.accounts import Accounts\n" +
+          "from pdf_podcast.shares import Shares\n" +
+          "who = Accounts(Path(sys.argv[1]), n=%d).by_username(sys.argv[2])\n".replace("%d", FAST) +
+          "print('/s/' + Shares(Path(sys.argv[1])).create(who['id'], sys.argv[3]))",
+        env,
+        [env.READCAST_AUTH_DIR, as, episode],
+      );
+    },
+    /** `readcast stop-sharing`, for one account. */
+    stopSharing({ as = "owner" } = {}) {
+      py(
+        "import sys\nfrom pathlib import Path\nfrom pdf_podcast.accounts import Accounts\nfrom pdf_podcast.shares import Shares\n" +
+          "who = Accounts(Path(sys.argv[1]), n=%d).by_username(sys.argv[2])\n".replace("%d", FAST) +
+          "Shares(Path(sys.argv[1])).stop_all(who['id'])",
+        env,
+        [env.READCAST_AUTH_DIR, as],
+      );
+    },
+    /** Record an episode again (new audio, new title), the way a finished recording replaces the old one. */
+    reRecord(episode, { as = "owner", title = "Tea Time", seconds = 12 } = {}) {
+      return py(
+        "import sys\n" +
+          "from pathlib import Path\n" +
+          "from pdf_podcast.accounts import Accounts\n" +
+          "from tests.recorded_fixture import make_recorded\n" +
+          "who = Accounts(Path(sys.argv[1]), n=%d).by_username(sys.argv[2])\n".replace("%d", FAST) +
+          "print(make_recorded(who['id'], seconds=int(sys.argv[3]), title=sys.argv[4], episode_id=sys.argv[5]))",
+        { ...env, PYTHONPATH: join(ROOT, "src") + ":" + ROOT },
+        [env.READCAST_AUTH_DIR, as, String(seconds), title, episode],
+      );
+    },
+    /** Take the word times of a recording away, as for an older episode that was never timed. */
+    dropWords(episode, { as = "owner" } = {}) {
+      py(
+        "import sys\nfrom pathlib import Path\nfrom pdf_podcast import store\nfrom pdf_podcast.accounts import Accounts\n" +
+          "who = Accounts(Path(sys.argv[1]), n=%d).by_username(sys.argv[2])\n".replace("%d", FAST) +
+          "with store.account_scope(who['id']):\n    (store.episode_dir(sys.argv[3]) / 'words.json').unlink()",
+        env,
+        [env.READCAST_AUTH_DIR, as, episode],
+      );
+    },
     /** Delete every session on disk, as if they had all expired. */
     endSessions() {
       py("import sys, pathlib; pathlib.Path(sys.argv[1], 'sessions.json').write_text('{}')", env, [env.READCAST_AUTH_DIR]);
