@@ -1,6 +1,6 @@
 # 003 Share one episode by link
 
-Status: Implementing
+Status: Validated
 Implements: R-009, R-007
 Devices: both
 Capabilities: sharing, access
