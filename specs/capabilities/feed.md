@@ -16,3 +16,4 @@ From: AC-001.5, AC-002.4
 ## Not in this area
 
 - Sign-in, session management, and password changes: see [access.md](access.md).
+- Episode share links and the public listener page: see [sharing.md](sharing.md).

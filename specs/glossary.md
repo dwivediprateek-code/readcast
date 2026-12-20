@@ -19,3 +19,7 @@ Shared terms used across Readcast specs, code, and UI.
 - **Storage cap**: A per-member disk quota (default 2 GB = 2,000,000,000 bytes) across all files in their episode folders, checked before starting new episodes, sources, uploads, or recordings.
 - **Heavy job**: A script, a section rewrite, a recording, or a local YouTube transcription. Members can run one at a time.
 - **Migration / undo**: Automatic one-time upgrade on `serve` start-up that moves a `001` install into `accounts.json` and `episodes/acct-<id>/` using a `migration.json` journal and `backup-001-<UTC>/`; reversible with `readcast migrate --undo` when stopped and no members exist.
+- **Share link**: A per-episode public bearer URL (`/s/<token>`) backed by a 192-bit URL-safe token stored in `shares.json`, allowing anyone with the link to open the standalone listener page for that single recorded episode without signing in.
+- **Take**: One finished recording of an episode, identified by a random id in `take.json` alongside its committed `recorded.json`, `words.json`, `episode.wav`, and `episode.mp3`.
+- **Staged recording**: Temporary `*.next.*` output files written during a TTS render and swapped into place atomically under `episode_lock` via a `commit.json` journal only once the recording finishes.
+- **Gone page**: The plain `404` HTML page (`gone.html`) returned for any stopped, disabled, missing, or malformed share link, or any invalid path under `/s`.

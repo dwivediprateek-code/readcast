@@ -4,4 +4,4 @@ Planned features in priority order. Each feature goes through `$spec-feature` �
 
 1. `001-user-login` — Owner sign-in and private podcast feed for public hosting at `readcast.prateekdwivedi.com` (protecting episodes, LLM script generation, and deletion). Done (merged).
 2. `002-multi-user` — Owner-created member accounts with per-user episode isolation, feeds and limits; migrates existing episodes to the owner. Done (merged 2026-12-19).
-3. `003-share-episode` — Share one recorded episode by a private link that opens a standalone read-along player, with Stop sharing. Spec approved: `specs/features/003-share-episode/requirements.md`.
+3. `003-share-episode` — Share one recorded episode by a private link that opens a standalone read-along player, with Stop sharing. Validated (ready to merge; `specs/features/003-share-episode/requirements.md`).
