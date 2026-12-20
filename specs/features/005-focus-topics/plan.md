@@ -58,7 +58,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - Move `drawSources` and `useScript` from `app.js` into a new `static/sources.js`, loaded before `app.js` in `index.html` with `?v={{V}}`.
   - Don't touch `scripts/baselines/file-size.json` yet; Task 6 lowers it to the final sizes.
   - Files: `script.py`, `notes.py`, `app.js`, `sources.js`, `index.html`, the baseline file, `tests/test_prompt_golden.py`. (AC-005.3 baseline)
-- [ ] 2. **Topic logic, pure.** Add `src/pdf_podcast/topics.py` with:
+- [x] 2. **Topic logic, pure.** Add `src/pdf_podcast/topics.py` with:
   - `skim(source, cap=6000)`: title, then heading-like lines (short lines with no closing punctuation), then the first sentence of each paragraph, in order, until the cap; text with no blank lines falls back to its start
   - `skim_all(sources, total=24000)`
   - `TOPIC_SYSTEM`, `TOPIC_SCHEMA` and `topic_prompt(skims)`
