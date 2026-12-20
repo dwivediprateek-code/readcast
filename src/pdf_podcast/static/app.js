@@ -459,7 +459,7 @@ function drawRows() {
       row.audio ? h("img", { src: coverOf(row), alt: "", loading: "lazy", width: 104, height: 104 })
         : h("div", { class: "noart", html: '<svg viewBox="0 0 28 20"><rect width="17" height="8" rx="1.5"/><rect x="11" y="12" width="17" height="8" rx="1.5"/></svg>' }),
       h("div", {},
-        h("h3", {}, h("a", { href: urlOf(row.id), onclick: link }, row.title)),
+        h("h3", {}, h("a", { href: urlOf(row.id), onclick: link }, row.title), sharedTag(row)),
         row.dek ? h("p", { class: "dek" }, row.dek) : null,
         h("p", { class: "when" }, h("span", {}, day(row.created)), state)),
       h("div", { class: "side" }, line,
@@ -491,7 +491,7 @@ function drawEpisode() {
         type: "button", role: "tab", "aria-selected": String(name === tab), tabIndex: name === tab ? 0 : -1, disabled: !open,
         title: open ? null : name === "script" ? "Write the script first" : "Record the audio first", onclick: () => pickTab(name),
       }, label))),
-      h("div", { class: "ep-tools" },
+      h("div", { class: "ep-tools" }, shareTools(ep),
         h("button", { class: "quiet danger", type: "button", disabled: busy(ep), onclick: removeEpisode }, "Delete"))),
     h("div", { id: "banner" }), body);
   drawBanner();
@@ -998,7 +998,7 @@ function drawListen(root) {
 /* ---------- keys, theme, start ---------- */
 
 window.addEventListener("keydown", (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey || $("voices").open || $("feed").open) return;
+  if (event.metaKey || event.ctrlKey || event.altKey || $("voices").open || $("feed").open || $("share").open) return;
   if (event.target.closest("input, textarea, select, button, a, summary")) return;
   const e = now ? now.ep : ep && ep.audio ? ep : null;
   if (!e) return;

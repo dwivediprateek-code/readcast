@@ -139,6 +139,16 @@ export async function startServer({ password = PASSWORD } = {}) {
         [env.READCAST_AUTH_DIR, as, episode],
       );
     },
+    /** Put an episode in a state (for example "rendering") without a real job, the way a half-finished one looks. */
+    setStatus(episode, status, { as = "owner" } = {}) {
+      py(
+        "import sys\nfrom pathlib import Path\nfrom pdf_podcast import store\nfrom pdf_podcast.accounts import Accounts\n" +
+          "who = Accounts(Path(sys.argv[1]), n=%d).by_username(sys.argv[2])\n".replace("%d", FAST) +
+          "with store.account_scope(who['id']):\n    store.update_meta(sys.argv[3], status=sys.argv[4])",
+        env,
+        [env.READCAST_AUTH_DIR, as, episode, status],
+      );
+    },
     /** Delete every session on disk, as if they had all expired. */
     endSessions() {
       py("import sys, pathlib; pathlib.Path(sys.argv[1], 'sessions.json').write_text('{}')", env, [env.READCAST_AUTH_DIR]);

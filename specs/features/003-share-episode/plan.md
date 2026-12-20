@@ -203,7 +203,7 @@ Each task is one commit on `feat/003-share-episode` that leaves `bash scripts/ch
     - A new take reached mid-play switches without a reload. An audio error with the same take shows **Try again** and makes no further requests on its own.
     - axe passes on the page and the gone page with `colorScheme` light and dark.
   - (AC-003.2 browser, AC-003.3 browser, AC-003.4 browser)
-- [ ] 6. **Share dialog and Shared labels in the app; docs and the full check.**
+- [x] 6. **Share dialog and Shared labels in the app; docs and the full check.**
   - `sharing.js`, the `<dialog id="share">` in `index.html` and the two hooks in `app.js` (which may not grow). The dialog follows AC-003.1 word for word, with **Stop sharing** behind a confirm. `Escape` closes it and returns focus to **Share**. The global key handler ignores keys while it's open, as it does for `#feed`.
   - README: "Sharing an episode" (what a friend sees, `READCAST_PUBLIC_URL`, `stop-sharing`); a new `.env.example` naming `READCAST_PUBLIC_URL`.
   - Fill the automated rows of `validation.md`; run the full `bash scripts/check.sh`.

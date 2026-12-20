@@ -56,6 +56,25 @@
       <p class="status" id="feed-status" role="status"></p>
     </div>
   </dialog>
+  <dialog id="share" class="feed" aria-labelledby="share-title">
+    <div class="body">
+      <header><h2 id="share-title">Share</h2><button class="quiet" id="share-close" type="button">Close</button></header>
+      <div id="share-make">
+        <p class="soft small">Anyone with this link can listen and read along. They can't see your other episodes.</p>
+        <div class="row"><button class="btn main" id="share-create" type="button">Create link</button></div>
+      </div>
+      <div id="share-have" hidden>
+        <input class="link" id="share-link" type="text" readonly aria-label="Share link" spellcheck="false" autocomplete="off">
+        <p class="soft small" id="share-private" hidden>This link only works on your own network.</p>
+        <div class="row"><button class="btn main" id="share-send" type="button" hidden>Share…</button><button class="btn" id="share-copy" type="button">Copy</button><button class="quiet danger" id="share-stop" type="button">Stop sharing</button></div>
+        <div class="ask" id="share-ask" hidden>
+          <p class="small">Stop sharing? The link stops working for everyone who has it. Making a new link later gives a different one.</p>
+          <div class="row"><button class="btn" id="share-sure" type="button">Stop sharing</button><button class="btn main" id="share-keep" type="button">Keep sharing</button></div>
+        </div>
+      </div>
+      <p class="status" id="share-status" role="status"></p>
+    </div>
+  </dialog>
   <dialog id="password" class="feed" aria-labelledby="password-title">
     <form class="body" id="password-form" autocomplete="on" novalidate>
       <header><h2 id="password-title">Change password</h2><button class="quiet" id="password-close" type="button">Close</button></header>
@@ -76,6 +95,7 @@
   <script src="/static/account.js?v={{V}}"></script>
   <script src="/static/password.js?v={{V}}"></script>
   <script src="/static/listen.js?v={{V}}"></script>
+  <script src="/static/sharing.js?v={{V}}"></script>
   <script src="/static/app.js?v={{V}}"></script>
 </body>
 </html>

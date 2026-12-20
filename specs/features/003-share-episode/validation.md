@@ -7,14 +7,28 @@ Commit:
 
 | Criterion | Test | Result |
 |---|---|---|
-| AC-003.1 | `tests/test_share_routes.py` (API), `tests/test_shares.py`, `e2e/share-dialog.spec.mjs` | |
-| AC-003.2 | `tests/test_share_routes.py` (public answers, headers, cookie, log), `tests/test_share_isolation.py`, `e2e/share-page.spec.mjs` | |
-| AC-003.3 | `tests/test_share_routes.py` (lifecycle), `tests/test_shares.py` (lookup), `e2e/share-page.spec.mjs` (gone page) | |
-| AC-003.4 | `tests/test_takes.py`, `tests/test_share_routes.py` (old take while recording, new take after), `e2e/share-page.spec.mjs` (take switch) | |
-| AC-003.5 | `tests/test_cli_accounts.py`, `tests/test_migrate.py` (undo refusal), `e2e/share-dialog.spec.mjs` (labels) | |
-| Listen view unchanged | `e2e/listen.spec.mjs` | |
+| AC-003.1 | `tests/test_share_routes.py` (API), `tests/test_shares.py`, `e2e/share-dialog.spec.mjs` | Pass (build) |
+| AC-003.2 | `tests/test_share_routes.py` (public answers, headers, cookie, log), `tests/test_share_isolation.py`, `e2e/share-page.spec.mjs` | Pass (build) |
+| AC-003.3 | `tests/test_share_routes.py` (lifecycle), `tests/test_shares.py` (lookup), `e2e/share-page.spec.mjs` (gone page) | Pass (build) |
+| AC-003.4 | `tests/test_takes.py`, `tests/test_share_routes.py` (old take while recording, new take after), `e2e/share-page.spec.mjs` (take switch) | Pass (build) |
+| AC-003.5 | `tests/test_cli_accounts.py`, `tests/test_migrate.py` (undo refusal), `e2e/share-dialog.spec.mjs` (labels) | Pass (build) |
+| Listen view unchanged | `e2e/listen.spec.mjs` | Pass (build) |
 
-Output of `bash scripts/check.sh`:
+Output of `bash scripts/check.sh` at the end of the build (full, with browser tests on desktop, desktop Safari and phone):
+
+```text
+spec-gate: ok (003-share-episode is Implementing)
+specs: ok (18 criteria in 3 features)
+  ok    python syntax
+  ok    secrets
+  ok    look tokens
+  ok    file size
+  ok    unit tests
+  ok    browser tests
+check: ok
+```
+
+The build's own results only; `sdd-validate` repeats them on the validated commit.
 
 ## Device checks
 
