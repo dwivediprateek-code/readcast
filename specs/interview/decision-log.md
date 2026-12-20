@@ -41,6 +41,8 @@ After the spec is frozen, change notes go here too.
 
 ## D-005 · Sign-in method · Cheap
 
+> 12-character minimum superseded by D-049 (now 8). The rest stands.
+
 - **Question:** Password, email magic link or passkey? How is the password created?
 - **Answer:** Password only (min 12 characters), set or reset with `readcast set-password` on the machine. No first-visit setup page in the browser.
 - **Decided by:** Agent default
@@ -139,6 +141,8 @@ After the spec is frozen, change notes go here too.
 - **Affects:** AC-001.5
 
 ## D-016 · Guess limiter and password bounds · Cheap
+
+> 12-character minimum superseded by D-049 (now 8). The rest stands.
 
 - **Question:** Exact limiter and password rules?
 - **Answer:** Per address (IPv6 by `/64`), fixed 15-minute wait, `429` with `Retry-After`, refused tries don't run the hash, bounded in-memory table reset on restart, cleared on success. Passwords 12–1,024 characters, never trimmed, spaces-only refused; sign-in body capped at 4 KB; scrypt parameters stored with the hash.
@@ -501,3 +505,35 @@ After the spec is frozen, change notes go here too.
 - **Why:** The owner replied "Agree" to the plan after the Gemini Neon plan review ("ready after fixes", all findings applied).
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/003-share-episode/plan.md`, ADR 0003
+
+## D-049 · 004 shorter passwords · Cheap
+
+- **Question:** Should the shortest allowed password drop from 12 to 8 characters, and should a common-password blocklist come with it?
+- **Answer:** Yes to 8–1,024 characters for every new password (CLI `set-password` and `add-user`, in-app Change password, hint and error copy). No blocklist, strength meter or character-class rule. Upper bound, no trimming, spaces-only refusal, the 4 KB sign-in body cap, sessions and the guess limiter are unchanged. Existing passwords and hashes are untouched; sign-in has no length rule. Change note: R-007 now states the 8–1,024 rule and links `specs/features/004-shorter-passwords/requirements.md`; AC-001.6, AC-002.1 and AC-002.6 change their minimum to 8.
+- **Decided by:** Owner (8 minimum, no blocklist); agent default (the rest)
+- **Why:** Typing a 12-character password on a phone is a chore for a few invited people. The owner accepts the weaker floor because `scrypt` makes each guess slow and the limiter allows 5 tries per address per 15 minutes.
+- **Date:** 2026-12-20
+- **Affects:** `specs/product/spec.md` (R-007), `specs/features/004-shorter-passwords/requirements.md`, supersedes the 12-character minimum in D-005 and D-016
+
+## D-050 · 004 spec review defaults · Cheap
+
+- **Question:** How do the Neon review's five findings on `004-shorter-passwords` resolve?
+- **Answer:**
+  1. The limits stay written as literals in `auth.py`, `password.js` and the `index.html` hint; a test compares the in-app check and hint with both `auth.MIN_LENGTH` and `auth.MAX_LENGTH`. No templating of the limits into the page.
+  2. Sign-in's "no length rule" covers non-empty passwords within the 4 KB body cap. Empty or spaces-only (`401`, uncounted) and over-4 KB (`413`, uncounted) stay as they are.
+  3. The Change password form shows `The password can't be only spaces.` for a spaces-only new password, matching the server and CLI, instead of the length message.
+  4. The drift test covers code only; `specs/capabilities/access.md` changes at merge via `sdd-replan`. D-005 is marked superseded on its 12-character minimum too.
+  5. AC-004.1 now says `set-password` signs out every session of that account and `add-user` signs out nobody, as today.
+- **Decided by:** Agent default
+- **Why:** Each is the smallest reading that keeps today's behaviour apart from the minimum, and fixes a wrong message where one was found.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/004-shorter-passwords/requirements.md`
+
+## D-051 · 004 approved · Cheap
+
+- **Question:** Is `004-shorter-passwords` approved for planning?
+- **Answer:** Yes ("approve").
+- **Decided by:** Owner
+- **Why:** One Neon review round; all five findings applied as defaults (D-050), nothing material left.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/004-shorter-passwords/requirements.md`

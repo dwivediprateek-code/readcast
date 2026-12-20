@@ -2,7 +2,7 @@
 
 Status: Frozen
 Version: v1.1
-Frozen on: 2026-12-19 (R-009 added 2026-12-20)
+Frozen on: 2026-12-19 (R-009 added 2026-12-20; R-007 password minimum changed by 004 on 2026-12-20)
 
 ## One-page summary
 
@@ -50,8 +50,9 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 ### R-007 Sign-in and private feeds
 - **Requirement:** Every page and API needs a signed-in account, on every address (public hostname, Tailscale, LAN, localhost). Each account's podcast feed works only through its own private, resettable link.
 - **Why:** The app is reachable at `readcast.prateekdwivedi.com`; without sign-in anyone could read episodes, spend LLM quota or delete work.
-- **Rules and limits:** Username and password; passwords set on the machine with `readcast set-password [username]` or changed in the app; sessions last 30 days from last visit; 5 wrong tries per address in 15 minutes.
+- **Rules and limits:** Username and password; passwords of 8–1,024 characters, set on the machine with `readcast set-password [username]` or changed in the app; sessions last 30 days from last visit; 5 wrong tries per address in 15 minutes.
 - **Edge cases:** No accounts means nobody can sign in; a password change signs out that person's other devices. Detail in `specs/features/001-user-login/requirements.md` and `specs/features/002-multi-user/requirements.md`; design in `docs/adr/0001-owner-sign-in-model.md` and `docs/adr/0002-accounts-and-per-account-layout.md`.
+- **Change (004-shorter-passwords):** The shortest new password is 8 characters instead of 12; existing passwords keep working. No common-password blocklist. Detail in `specs/features/004-shorter-passwords/requirements.md`.
 
 ### R-008 Accounts for a few invited people
 - **Requirement:** The owner creates, resets, disables and removes member accounts on the machine. Each person sees and changes only their own episodes, jobs and feed; the owner can't see members' episodes in the app either. Existing episodes belong to the owner.
