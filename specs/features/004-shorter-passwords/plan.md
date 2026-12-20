@@ -33,7 +33,7 @@ Both move to 8. `password.js` gets two named constants (`PASSWORD_MIN = 8`, `PAS
 
 The feature is small, so it has three tasks rather than the usual 4–6. Each task is one commit with a `Spec: 004` trailer, on `feat/004-shorter-passwords`.
 
-- [ ] 1. **Server and CLI accept 8 to 1,024 characters** (AC-004.1, AC-004.3). `auth.py` check order (length, then spaces) is unchanged.
+- [x] 1. **Server and CLI accept 8 to 1,024 characters** (AC-004.1, AC-004.3). `auth.py` check order (length, then spaces) is unchanged.
   - `src/pdf_podcast/auth.py`: `MIN_LENGTH = 8`.
   - Move the boundary tests from 11/12 to 7/8. Keep 1,024/1,025, spaces-only, empty and no-trimming:
     - `tests/test_auth.py`, `test_length_boundaries_and_no_trimming`: `"a" * 7` refused, `"a" * 8` accepted.

@@ -15,6 +15,9 @@ from pdf_podcast.shares import Shares
 
 FAST = 2**4
 GOOD = "correct horse battery"
+TOO_LONG_OR_SHORT = "The password must be 8 to 1,024 characters."
+ONLY_SPACES = "The password can't be only spaces."
+BAD_PASSWORDS = (("a" * 7, TOO_LONG_OR_SHORT), ("x" * 1025, TOO_LONG_OR_SHORT), (" " * 8, ONLY_SPACES))
 
 
 class CliCase(unittest.TestCase):
@@ -93,8 +96,20 @@ class OwnerSetPasswordTests(CliCase):
         self.refuses("set-password", "nobody", entries=[GOOD, GOOD], says="no account named nobody")
         self.refuses("set-password", "bad name!", entries=[GOOD, GOOD], says="Usernames are")
         self.refuses("set-password", entries=[GOOD + "a", GOOD + "b"], says="don't match")
-        for short in ("short", "x" * 1025, " " * 12):
-            self.refuses("set-password", "sam", entries=[short, short], says="The password")
+        for bad, says in BAD_PASSWORDS:
+            self.refuses("set-password", "sam", entries=[bad, bad], says=says)
+
+    def test_it_accepts_8_characters_and_never_trims(self):
+        self.accounts.set_password(None, GOOD)
+        sam = self.accounts.add("sam", GOOD)
+        code, _, _ = self.cli("set-password", "sam", entries=["a" * 8, "a" * 8])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.accounts.by_id(sam["id"])["generation"], 2)
+        self.assertIsNotNone(self.accounts.verify("sam", "a" * 8))
+        code, _, _ = self.cli("set-password", "sam", entries=["  abcdef", "  abcdef"])
+        self.assertEqual(code, 0)
+        self.assertIsNotNone(self.accounts.verify("sam", "  abcdef"))
+        self.assertIsNone(self.accounts.verify("sam", "abcdef"))
 
     def test_ctrl_d_cancels_without_changing_anything(self):
         self.cli("set-password", entries=[GOOD, GOOD])
@@ -129,10 +144,19 @@ class AddUserTests(CliCase):
         for bad in ("a", "a" * 33, "_x", "a b", "é!"):
             self.refuses("add-user", bad, entries=[GOOD, GOOD], says="Usernames are")
         self.refuses("add-user", "kim", entries=[GOOD + "a", GOOD + "b"], says="don't match")
-        for short in ("short", "x" * 1025, " " * 12):
-            self.refuses("add-user", "kim", entries=[short, short], says="The password")
+        for bad, says in BAD_PASSWORDS:
+            self.refuses("add-user", "kim", entries=[bad, bad], says=says)
         self.refuses("add-user", "kim", entries=[GOOD, GOOD], tty=False, says="needs a terminal")
         self.assertEqual([a["username"] for a in self.accounts.all()], ["owner", "sam"])
+
+    def test_it_accepts_8_characters_and_never_trims(self):
+        code, _, _ = self.cli("add-user", "kim", entries=["a" * 8, "a" * 8])
+        self.assertEqual(code, 0)
+        self.assertIsNotNone(self.accounts.verify("kim", "a" * 8))
+        code, _, _ = self.cli("add-user", "lee", entries=["  abcdef", "  abcdef"])
+        self.assertEqual(code, 0)
+        self.assertIsNotNone(self.accounts.verify("lee", "  abcdef"))
+        self.assertIsNone(self.accounts.verify("lee", "abcdef"))
 
     def test_before_an_owner_exists(self):
         shutil.rmtree(self.dir)

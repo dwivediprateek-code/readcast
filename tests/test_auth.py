@@ -62,13 +62,13 @@ class PasswordTests(TempDir):
         self.assertEqual((auth.SCRYPT_N, auth.SCRYPT_R, auth.SCRYPT_P), (2**15, 8, 1))
 
     def test_length_boundaries_and_no_trimming(self):
-        for bad in ("a" * 11, "a" * 1025, " " * 12, ""):
+        for bad in ("a" * 7, "a" * 1025, " " * 8, ""):
             with self.assertRaises(auth.PasswordError):
                 auth.hash_password(bad, n=FAST)
             with self.assertRaises(auth.PasswordError):
                 auth.set_password(self.dir, bad, n=FAST)
         self.assertFalse((self.dir / "password.json").exists())
-        for fine in ("a" * 12, "a" * 1024):
+        for fine in ("a" * 8, "a" * 1024):
             auth.hash_password(fine, n=FAST)
         fields = auth.hash_password("  spaces kept  ", n=FAST)
         self.assertTrue(auth.verify_password(fields, "  spaces kept  "))

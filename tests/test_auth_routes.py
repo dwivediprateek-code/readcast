@@ -210,6 +210,18 @@ class ServerTests(ServerCase, unittest.TestCase):
         other.extra = {"CF-Connecting-IP": "203.0.113.9"}  # a different visitor, arriving through the tunnel
         other.sign_in()
 
+    def test_sign_in_has_no_length_rule_8_and_12_plus_sign_in_and_odd_wrong_ones_count(self):
+        from tests.auth_helpers import seed_account
+
+        seed_account(self.auth_dir, "short", "a" * 8)
+        for username, password in (("short", "a" * 8), ("owner", PASSWORD)):
+            reply = self.client.form("/signin", {"username": username, "password": password})
+            self.assertEqual(reply.status, 303, username)
+        client = self.new_client()
+        for wrong in ("a" * 7, "x" * 1025, "b" * 3, "c" * 1000, "d"):
+            self.assertEqual(client.form("/signin", {"username": "owner", "password": wrong}).status, 401, wrong[:3])
+        self.assertEqual(client.form("/signin", {"username": "owner", "password": PASSWORD}).status, 429)
+
     def test_nothing_is_signed_in_before_a_password_exists(self):
         self.stop_auth_server()
         self.set_password = False

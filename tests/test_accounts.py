@@ -94,10 +94,15 @@ class AccountRuleTests(TempAuth):
     def test_a_bad_password_or_name_changes_nothing(self):
         self.accounts.set_password(None, GOOD)
         before = (self.dir / "accounts.json").read_bytes()
-        for name, password in (("sam", "short"), ("sam", "x" * 1025), ("sam", " " * 12), ("s", GOOD), ("a b", GOOD)):
+        for name, password in (("sam", "a" * 7), ("sam", "x" * 1025), ("sam", " " * 12), ("sam", " " * 8), ("s", GOOD), ("a b", GOOD)):
             with self.assertRaises(ValueError):
                 self.accounts.add(name, password)
         self.assertEqual((self.dir / "accounts.json").read_bytes(), before)
+
+    def test_add_accepts_the_shortest_password(self):
+        self.accounts.set_password(None, GOOD)
+        self.accounts.add("sam", "a" * 8)
+        self.assertIsNotNone(self.accounts.verify("sam", "a" * 8))
 
     def test_set_password_signs_out_only_that_person(self):
         owner = self.accounts.set_password(None, GOOD)[0]
