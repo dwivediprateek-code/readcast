@@ -2,7 +2,7 @@
 
 Status: Frozen
 Version: v1.1
-Frozen on: 2026-12-19 (R-009 added 2026-12-20; R-007 password minimum changed by 004 on 2026-12-20)
+Frozen on: 2026-12-19 (R-009 added 2026-12-20; R-007 password minimum changed by 004 on 2026-12-20; R-002 focus topics added by 005 on 2026-12-20)
 
 ## One-page summary
 
@@ -21,6 +21,7 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Why:** Prevents hallucinated facts and preserves source confidence labels (`CONFIRMED`, `ANNOUNCED`, `CLAIM`, `FORECAST`, `UNCONFIRMED`).
 - **Rules and limits:** Uses OpenCode Go (`opencode-go/*`) or Grok CLI (`grok-4.7`, `grok-4.6`, `grok-4.5`); Ollama is not used.
 - **Edge cases:** `debate` requires sources recording a disagreement; jobs can be stopped cleanly without overwriting existing scripts or audio.
+- **Change (005-focus-topics):** On request (**Suggest topics**), one model call lists the topics the included sources cover and a few angles. Each topic can be set to More or Leave out; left-out topics are kept out of the notes, so the script can't say them. Without a request, writing is unchanged. Detail in `specs/features/005-focus-topics/requirements.md`.
 
 ### R-003 Verbatim script import
 - **Requirement:** Pasted or dropped podcast scripts (`Name: text`, timestamps, `<Person1>` tags, JSON) are auto-detected, kept word for word without calling an LLM, and opened directly in the Script view.
