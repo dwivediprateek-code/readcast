@@ -76,7 +76,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - Members: `limits.take(who, "rewrites")` and the heavy slot.
 
   Tests go in `tests/test_topics_routes.py`, with `complete` faked as in the existing script tests. (AC-005.1, AC-005.2, AC-005.5)
-- [ ] 4. **Writing follows the choices.**
+- [x] 4. **Writing follows the choices.**
   - Add a `steer` argument to `write_cards` (including the chunk `note` path for long sources), `_card_prompt`, `_script_prompt`, `write_script` and `section_prompt`. Each adds its lines only when the steer is non-empty: after the `Focus:` line or the "No focus was given" line in the card and script prompts, and just before the blank line that precedes `NOTES:` in `section_prompt`.
   - `_run_script` and `_run_section` read `meta["topics"]`, ignoring it when its key is stale, and pass `steer_lines`.
   - `tests/test_prompt_golden.py` must pass unchanged. Add steer cases to `tests/test_topics.py`, and a route test that a Write after choices sends the lines (fake `complete` records the prompts). (AC-005.3)

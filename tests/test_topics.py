@@ -1,7 +1,9 @@
 import json
 import unittest
 
-from pdf_podcast import providers, topics
+from unittest import mock
+
+from pdf_podcast import notes, providers, script, topics
 from pdf_podcast.providers import ProviderError
 
 
@@ -138,6 +140,65 @@ class KeyAndSteerTests(unittest.TestCase):
         self.assertEqual(len(lines), 2)
         self.assertIn("T1", lines[0])
         self.assertIn("T2", lines[1])
+
+
+STEER = ["Leave out these topics. Take no notes on them and say nothing about them: A (a).", "More on these topics. Take fuller notes on them: B (b)."]
+
+
+class SteerPromptTests(unittest.TestCase):
+    sources = [_source("s1", text="Plain words here."), _source("s2", title="Other", text="More plain words.")]
+    cards = [{"source_id": "s1", "claims": [{"text": "A claim.", "status": ""}], "disagreement": "", "does_not_say": ""}]
+
+    def test_an_empty_steer_changes_nothing(self):
+        for empty in (None, [], ()):
+            self.assertEqual(script._card_prompt(self.sources, "Focus words", empty), script._card_prompt(self.sources, "Focus words"))
+            self.assertEqual(script._script_prompt("deep", "duo", 6, "", self.cards, empty), script._script_prompt("deep", "duo", 6, "", self.cards))
+            self.assertEqual(
+                script.section_prompt("deep", "duo", 6, "f", "open", self.cards, [], empty),
+                script.section_prompt("deep", "duo", 6, "f", "open", self.cards, []),
+            )
+
+    def test_card_prompt_puts_the_lines_after_focus_and_before_the_sources(self):
+        for focus, first in (("My focus.", "Focus: My focus."), ("", "No focus was given. Note the question these sources answer together.")):
+            lines = notes._card_prompt(self.sources, focus, STEER).split("\n")
+            self.assertEqual(lines[:4], [first, *STEER, ""])
+            self.assertEqual(lines[4], "SOURCE 1")
+
+    def test_focus_keeps_its_own_line_and_the_steer_does_not_use_it_up(self):
+        focus = "x" * 500
+        prompt = notes._card_prompt(self.sources, focus, STEER)
+        self.assertIn("Focus: " + focus + "\n" + STEER[0], prompt)
+
+    def test_script_prompt_puts_the_lines_after_focus_and_before_the_notes(self):
+        more = ["Spend more of the length on these topics: B (b)."]
+        lines = script._script_prompt("deep", "duo", 6, "My focus.", self.cards, more).split("\n")
+        at = lines.index("Focus: My focus.")
+        self.assertEqual(lines[at + 1 : at + 4], [more[0], "", "NOTES:"])
+        lines = script._script_prompt("brief", "solo", 3, "", self.cards, more).split("\n")
+        self.assertEqual(lines[-4:-2], [more[0], ""])
+
+    def test_section_prompt_puts_the_lines_just_before_the_blank_line_and_the_notes(self):
+        lines = script.section_prompt("deep", "duo", 6, "My focus.", "open", self.cards, [], STEER).split("\n")
+        at = lines.index("NOTES:")
+        self.assertEqual(lines[at - 4 : at], ["Focus: My focus.", *STEER, ""])
+        lines = script.section_prompt("deep", "duo", 6, "", "open", self.cards, [], STEER).split("\n")
+        at = lines.index("NOTES:")
+        self.assertEqual(lines[at - 3 : at], [*STEER, ""])
+
+    def test_every_note_call_of_a_long_source_carries_the_steer(self):
+        calls = []
+
+        def fake(model, system, prompt, schema, session):
+            calls.append(prompt)
+            ids = [line.split(": ", 1)[1] for line in prompt.splitlines() if line.startswith("source_id: ")]
+            return json.dumps({"cards": [{"source_id": i, "claims": [{"text": "A claim.", "status": ""}], "does_not_say": "", "disagreement": ""} for i in ids]})
+
+        long = _source("s2", title="Long", text="\n\n".join(f"Paragraph {n} says something plain." for n in range(900)))
+        with mock.patch.object(notes, "complete", fake):
+            notes.write_cards([_source("s1", text="Short."), long], "m", "focus", "sess", STEER)
+        self.assertGreaterEqual(len(calls), 3)
+        for prompt in calls:
+            self.assertEqual(prompt.split("\n")[1:3], STEER)
 
 
 class GrokStructuredOutputTests(unittest.TestCase):

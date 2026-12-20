@@ -193,3 +193,11 @@ def section_steer(topics) -> list[str]:
     if more:
         lines.append("Spend more of the length on these topics: " + _named(more) + ".")
     return lines
+
+
+def active(meta: dict, sources: list[dict]):
+    """The saved topics, or None when there are none or they were found for a different set of sources."""
+    found = meta.get("topics")
+    if not isinstance(found, dict) or found.get("key") != source_key(sources):
+        return None
+    return found

@@ -234,12 +234,13 @@ def _source_block(source: dict) -> str:
     return "\n".join(lines)
 
 
-def _card_prompt(sources: list[dict], focus: str) -> str:
+def _card_prompt(sources: list[dict], focus: str, steer: list[str] | None = None) -> str:
     lines = []
     if focus.strip():
         lines.append("Focus: " + focus.strip())
     else:
         lines.append("No focus was given. Note the question these sources answer together.")
+    lines.extend(steer or [])
     lines.append("")
     for index, source in enumerate(sources, start=1):
         lines.append(f"SOURCE {index}")
@@ -264,12 +265,13 @@ def _complete_json(model_id: str, system: str, user: str, schema: dict, session_
     raise ProviderError("The model did not return usable notes.")
 
 
-def _cards_call(sources: list[dict], model_id: str, focus: str, session_id: str) -> list[dict]:
-    data = _complete_json(model_id, CARD_SYSTEM, _card_prompt(sources, focus), CARD_SCHEMA, session_id)
+def _cards_call(sources: list[dict], model_id: str, focus: str, session_id: str, steer: list[str] | None = None) -> list[dict]:
+    data = _complete_json(model_id, CARD_SYSTEM, _card_prompt(sources, focus, steer), CARD_SCHEMA, session_id)
     return align_cards(sources, data.get("cards") if isinstance(data, dict) else [])
 
 
-def write_cards(sources: list[dict], model_id: str, focus: str, session_id: str) -> list[dict]:
+def write_cards(sources: list[dict], model_id: str, focus: str, session_id: str, steer: list[str] | None = None) -> list[dict]:
+    """One card per source. steer is extra lines for the note-taker (topics to leave out or take fuller notes on)."""
     if not sources:
         raise ProviderError("Leave at least one source in this recording.")
     if len(sources) > _MAX_SOURCES:
@@ -282,7 +284,7 @@ def write_cards(sources: list[dict], model_id: str, focus: str, session_id: str)
     def flush() -> None:
         if not batch:
             return
-        cards.extend(_cards_call(batch, model_id, focus, session_id + "_cards_" + batch[0]["id"]))
+        cards.extend(_cards_call(batch, model_id, focus, session_id + "_cards_" + batch[0]["id"], steer))
         batch.clear()
 
     for source in sources:
@@ -303,7 +305,7 @@ def write_cards(sources: list[dict], model_id: str, focus: str, session_id: str)
             piece["text"] = chunk
             piece["title"] = f"{source.get('title') or 'untitled'} part {index} of {min(len(chunks), 8)}"
             parts.extend(
-                _cards_call([piece], model_id, note, f"{session_id}_cards_{source['id']}_{index}")
+                _cards_call([piece], model_id, note, f"{session_id}_cards_{source['id']}_{index}", steer)
             )
         cards.append(merge_chunk_cards(source, parts))
     flush()

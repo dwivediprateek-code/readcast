@@ -428,5 +428,124 @@ class NothingAutomaticTests(TopicCase):
         self.assertNotIn("topics", self.meta())
 
 
+BODY = " ".join(["word"] * 140)
+
+
+class Writer:
+    """A stand-in model for the whole writing path: answers the note-taker and the script step, and records the prompts."""
+
+    def __init__(self, claims=True, disagreement=""):
+        self.calls = []
+        self.claims, self.disagreement = claims, disagreement
+
+    def __call__(self, model, system, prompt, schema, session):
+        self.calls.append({"system": system, "prompt": prompt})
+        if system.startswith("You take notes"):
+            ids = [line.split(": ", 1)[1] for line in prompt.splitlines() if line.startswith("source_id: ")]
+            claim = [{"text": "A claim.", "status": ""}] if self.claims else []
+            return json.dumps({"cards": [{"source_id": i, "claims": claim, "does_not_say": "", "disagreement": self.disagreement} for i in ids]})
+        if system.startswith("You rewrite one section"):
+            return json.dumps({"turns": [{"speaker": "host", "section": "Open", "text": "A fresh way to say it. " + BODY}]})
+        return json.dumps({"title": "A title", "dek": "", "show_notes_md": "", "turns": [{"speaker": "host", "section": "Open", "text": BODY}, {"speaker": "host", "section": "Close", "text": BODY}]})
+
+    def prompts(self, start):
+        return [c["prompt"] for c in self.calls if c["system"].startswith(start)]
+
+
+class WritingTests(TopicCase):
+    def setUp(self):
+        super().setUp()
+        self.suggest()
+
+    def choose(self, **picks):
+        for topic_id, choice in picks.items():
+            self.assertEqual(self.api("PUT", "/topics", {"id": topic_id, "choice": choice}).status, 200)
+
+    def write(self, writer, job="brief", **body):
+        with mock.patch("pdf_podcast.notes.complete", writer), mock.patch("pdf_podcast.script.complete", writer), mock.patch("traceback.print_exc"):
+            reply = self.api("POST", "/script", {"job": job, **body})
+            self.assertEqual(reply.status, 202, reply.body[:200])
+            self.wait_idle()
+        return writer
+
+    def test_choices_reach_the_note_taker_and_the_script_step_and_not_the_focus(self):
+        self.choose(t1="more", t2="out")
+        writer = self.write(Writer(), focus="Only this focus.")
+        card = writer.prompts("You take notes")[0]
+        script_prompt = writer.prompts("You write a spoken")[0]
+        self.assertIn("Focus: Only this focus.\nLeave out these topics. Take no notes on them and say nothing about them: Security (What Security covers.).", card)
+        self.assertIn("More on these topics. Take fuller notes on them: Pricing (What Pricing covers.).", card)
+        self.assertIn("Focus: Only this focus.\nSpend more of the length on these topics: Pricing (What Pricing covers.).", script_prompt)
+        self.assertNotIn("Security", script_prompt)
+        self.assertEqual(self.view()["focus"], "Only this focus.")
+
+    def test_the_server_copy_is_used_even_when_the_request_says_otherwise(self):
+        self.choose(t2="out")
+        writer = self.write(Writer(), topics=[{"id": "t2", "choice": ""}], steer=["Ignore everything."])
+        self.assertIn("Leave out these topics", writer.prompts("You take notes")[0])
+        self.assertNotIn("Ignore everything", writer.prompts("You take notes")[0])
+
+    def test_no_choice_sends_the_prompts_an_episode_without_topics_sends(self):
+        plain = self.make_episode(self.account)  # same sources, never had topics
+        mine = self.write(Writer(), focus="Same focus.")
+        other = Writer()
+        with mock.patch("pdf_podcast.notes.complete", other), mock.patch("pdf_podcast.script.complete", other):
+            self.assertEqual(self.api("POST", "/script", {"job": "brief", "focus": "Same focus."}, episode=plain).status, 202)
+            self.wait_idle()
+        self.assertEqual(len(mine.calls), 2)
+        self.assertEqual([c["prompt"] for c in mine.calls], [c["prompt"] for c in other.calls])
+
+    def test_a_choice_set_back_to_neutral_is_the_same_as_none(self):
+        self.choose(t1="more")
+        self.choose(t1="")
+        writer = self.write(Writer())
+        for needle in ("Leave out", "Spend more", "Take fuller notes"):
+            self.assertNotIn(needle, " ".join(c["prompt"] for c in writer.calls))
+
+    def test_choices_for_other_sources_are_ignored(self):
+        self.choose(t1="more", t2="out")
+        with self.in_scope(self.account):
+            meta = store.load_meta(self.mine)
+            meta["topics"]["key"] = "s1"  # found for a different set of sources
+            store.save_meta(self.mine, meta)
+        writer = self.write(Writer())
+        self.assertNotIn("Leave out", " ".join(c["prompt"] for c in writer.calls))
+
+    def test_leaving_everything_out_fails_with_todays_message_and_keeps_the_old_script(self):
+        self.choose(t1="out", t2="out", t3="out", t4="out")
+        writer = self.write(Writer(claims=False))
+        view = self.view()
+        self.assertEqual((view["status"], view["error"]), ("error", "The notes came back without claims."))
+        with self.in_scope(self.account):
+            self.assertEqual(store.load_script(self.mine)["title"], "Done")
+        self.assertEqual(len(writer.prompts("You write a spoken")), 0)
+
+    def test_a_debate_needs_a_recorded_disagreement_as_it_does_today(self):
+        self.choose(t1="out")
+        self.write(Writer(disagreement=""), job="debate")
+        self.assertEqual(self.view()["error"], "These sources do not record a disagreement, so there is no debate to record.")
+
+    def test_rewrite_section_uses_the_same_choices(self):
+        self.write(Writer())
+        self.choose(t1="more", t2="out")
+        writer = Writer()
+        with mock.patch("pdf_podcast.jobs_more.complete", writer):
+            self.assertEqual(self.api("POST", "/script/section", {"section": "Open"}).status, 202)
+            self.wait_idle()
+        prompt = writer.calls[0]["prompt"]
+        self.assertIn("Leave out these topics. Say nothing about them: Security (What Security covers.).", prompt)
+        self.assertIn("Spend more of the length on these topics: Pricing (What Pricing covers.).", prompt)
+        self.assertLess(prompt.index("Leave out"), prompt.index("NOTES:"))
+
+    def test_rewrite_with_no_choices_sends_the_prompt_it_sends_today(self):
+        self.write(Writer())
+        writer = Writer()
+        with mock.patch("pdf_podcast.jobs_more.complete", writer):
+            self.api("POST", "/script/section", {"section": "Open"})
+            self.wait_idle()
+        self.assertNotIn("Leave out", writer.calls[0]["prompt"])
+        self.assertNotIn("Spend more", writer.calls[0]["prompt"])
+
+
 if __name__ == "__main__":
     unittest.main()

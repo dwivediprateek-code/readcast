@@ -30,7 +30,9 @@ from pdf_podcast.topics import (
     FAILED as TOPICS_FAILED,
     TOPIC_SCHEMA,
     TOPIC_SYSTEM,
+    active,
     clean_topics,
+    section_steer,
     skim_all,
     source_key,
     topic_prompt,
@@ -64,6 +66,7 @@ def _run_section(episode_id: str, section: str) -> None:
             section,
             cards,
             current,
+            section_steer(active(meta, load_sources(episode_id))),
         )
 
         def _shape(data):

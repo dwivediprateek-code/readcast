@@ -206,6 +206,7 @@ def section_prompt(
     section: str,
     cards: list[dict],
     current_turns: list[dict],
+    steer: list[str] | None = None,
 ) -> str:
     words = max(1, int(minutes)) * 150
     voices = "Two voices, host and guest." if mode == "duo" else "One voice. Every speaker is host."
@@ -221,6 +222,7 @@ def section_prompt(
     ]
     if focus.strip():
         lines.append("Focus: " + focus.strip())
+    lines.extend(steer or [])
     lines.append("")
     lines.append("NOTES:")
     lines.append(json.dumps(cards, ensure_ascii=False))
@@ -260,7 +262,7 @@ def splice_section(script: dict, section: str, new_turns: list, mode: str) -> di
     return out
 
 
-def _script_prompt(job: str, mode: str, minutes: int, focus: str, cards: list[dict]) -> str:
+def _script_prompt(job: str, mode: str, minutes: int, focus: str, cards: list[dict], steer: list[str] | None = None) -> str:
     words = max(1, int(minutes)) * 150
     if job == "brief":
         shape = (
@@ -300,6 +302,7 @@ def _script_prompt(job: str, mode: str, minutes: int, focus: str, cards: list[di
         lines.append("Focus: " + focus.strip())
     else:
         lines.append("No focus was given. Find the question these sources answer together.")
+    lines.extend(steer or [])
     lines.append("")
     lines.append("NOTES:")
     lines.append(json.dumps(cards, ensure_ascii=False))
@@ -314,8 +317,12 @@ def write_script(
     focus: str,
     session_id: str,
     on_status=None,
+    steer: tuple[list[str], list[str]] | None = None,
 ) -> tuple[dict, list[dict]]:
-    """Notes first, then a script that may use only those notes."""
+    """Notes first, then a script that may use only those notes.
+
+    steer is (lines for the note-taking step, lines for the script step) from topics.steer_lines."""
+    notes_steer, script_steer = steer or ([], [])
     if job not in JOBS:
         raise ProviderError("Choose brief, deep dive, discussion, or debate.")
     minutes = int(minutes)
@@ -326,7 +333,7 @@ def write_script(
         raise ProviderError("Leave at least one source in this recording.")
     if on_status is not None:
         on_status("Reading each source.")
-    cards = write_cards(included, model_id, focus, session_id)
+    cards = write_cards(included, model_id, focus, session_id, notes_steer)
     if job == "debate" and not has_disagreement(cards):
         error = ProviderError("These sources do not record a disagreement, so there is no debate to record.")
         error.cards = cards
@@ -334,7 +341,7 @@ def write_script(
     mode = cast_for(job, included)
     if on_status is not None:
         on_status("Writing the script from the notes.")
-    user = _script_prompt(job, mode, minutes, focus, cards)
+    user = _script_prompt(job, mode, minutes, focus, cards, script_steer)
     last_error: Exception | None = None
     for attempt in range(2):
         prompt = user
