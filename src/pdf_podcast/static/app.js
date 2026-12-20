@@ -318,8 +318,8 @@ function advance(data) {
     const all = positions(); delete all[data.id]; store.set("positions", JSON.stringify(all));
     tab = "listen";
     toast("Recorded, " + minutesText(data.duration) + ".");
-  } else if (before.work === "topics" && data.topics && !data.error) {
-    toast("Found " + data.topics.items.length + " topics.");
+  } else if (before.work === "topics" && data.topics && !data.error && /^Found \d+ topics\.$/.test(data.message)) {   // not after a Stop, which keeps the old topics
+    toast(data.message);
   } else if (before.status === "scripting" && !data.error && JSON.stringify(before.script) !== JSON.stringify(data.script)) {
     tab = "script";
   }
@@ -821,7 +821,7 @@ async function save() {
   } catch (err) { dirty = true; say("Not saved: " + err.message, true); return false; }
 }
 async function flush() {
-  if (saving) await saving;
+  await Promise.all([saving, topicSaves]);   // a script save and chip saves (topics.js) still on their way
   if (!dirty || !draft) return true;
   clearTimeout(saveTimer);
   saveTimer = null;

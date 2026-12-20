@@ -7,16 +7,16 @@ const NEXT_CHOICE = { "": "more", more: "out", out: "" };
 const CHOICE_WORD = { "": "neutral", more: "more", out: "leave out" };
 const CHOICE_MARK = { "": "", more: "+", out: "\u2212" };
 const FOCUS_MAX = 500;
+let topicSaves = Promise.resolve();   // chip saves go out one at a time; flush() waits for them before anything that reads the server's choices
 
 /* Press Suggest: one background job, then the chips appear. */
 async function suggestTopics(form) {
   try {
     if (!await flush()) return;
-    const y = scrollY;
     ep = await api("/api/episodes/" + ep.id + "/topics", "POST", { model: form.model });
     clock = null;
     drawEpisode();
-    scrollTo(0, y);
+    scrollTo(0, 0);   // the working banner with Stop, and a failure banner later, are at the top
     poll();
   } catch (err) { fail(err); }
 }
@@ -30,7 +30,6 @@ function topicsField(e, form) {
     oninput: (event) => { form.focus = event.target.value; },
     onchange: () => api("/api/episodes/" + e.id + "/sources", "PUT", { focus: form.focus }).catch(fail) });
   const hint = h("p", { class: "topic-hint small soft", "aria-live": "polite" }, "Select a topic once for More, twice to Leave out, a third time to clear it.");
-  let sending = Promise.resolve();
 
   const paint = (chip, item) => {
     chip.className = "topic " + (item.choice || "neutral");
@@ -41,24 +40,25 @@ function topicsField(e, form) {
     const from = (item.source_titles || []).join(", ");
     hint.textContent = (item.about || item.label) + (from ? " From: " + from + "." : "");
   };
+  const save = async (chip, item) => {
+    const wanted = item.choice;
+    if (wanted === saved.get(item.id)) return;
+    try {
+      await api("/api/episodes/" + e.id + "/topics", "PUT", { id: item.id, choice: wanted });
+      saved.set(item.id, wanted);
+    } catch (err) {
+      if (item.choice === wanted) { item.choice = saved.get(item.id); paint(chip, item); }   // no newer tap: back to the last saved choice
+      fail(err);
+    }
+  };
   const choose = (chip, item) => {
     item.choice = NEXT_CHOICE[item.choice];
-    const wanted = item.choice;
     paint(chip, item);
     explain(item);
-    sending = sending.then(async () => {
-      try {
-        await api("/api/episodes/" + e.id + "/topics", "PUT", { id: item.id, choice: wanted });
-        saved.set(item.id, wanted);
-      } catch (err) {
-        item.choice = saved.get(item.id);   // back to the last saved choice
-        paint(chip, item);
-        fail(err);
-      }
-    });
+    topicSaves = topicSaves.then(() => save(chip, item));   // each turn sends the choice as it is then, so a later tap is never lost
   };
   const chips = found ? found.items.map((item) => {
-    const chip = h("button", { type: "button", disabled: locked, onclick: () => choose(chip, item), onfocus: () => explain(item) },
+    const chip = h("button", { type: "button", disabled: locked, onclick: () => choose(chip, item), onfocus: () => explain(item), onmouseenter: () => explain(item) },
       h("span", { class: "mark", "aria-hidden": "true" }), h("span", { class: "label" }, item.label));
     paint(chip, item);
     return chip;

@@ -35,7 +35,7 @@ test("pressing Suggest topics shows the working banner, then chips and angles", 
   await page.route(`**/api/episodes/${id}`, async (route) => {
     if (route.request().method() !== "GET" || !asked) return route.fallback();
     polls += 1;
-    await route.fulfill({ json: { ...real, status: "ready", work: "", topics: { items, angles: ["What changed?", "Who pays?"] } } });
+    await route.fulfill({ json: { ...real, status: "ready", work: "", message: "Found 3 topics.", topics: { items, angles: ["What changed?", "Who pays?"] } } });
   });
 
   await press(suggest, test.info());
@@ -47,6 +47,7 @@ test("pressing Suggest topics shows the working banner, then chips and angles", 
   await expect(page.locator(".angle")).toHaveText(["What changed?", "Who pays?"]);
   await expect(page.getByRole("button", { name: "Suggest again" })).toBeVisible();
   await expect(page.locator("#banner .banner")).toHaveCount(0);
+  await expect(page.locator("#toast")).toHaveText("Found 3 topics.");
 });
 
 test("a failed suggestion shows the usual banner and keeps the Focus box", async ({ page }) => {
@@ -205,4 +206,105 @@ test("unticking a source clears the topics and brings Suggest back", async ({ pa
   await expect(page.locator(".topic")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Suggest topics" })).toBeVisible();
   await expect(page.locator(".angle")).toHaveCount(0);
+});
+
+test("pressing Suggest from down the page brings the working banner and then the failure banner into view", async ({ page }, testInfo) => {
+  const id = files.server.seedTopics({ topics: "none" });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page, id);
+  const real = await (await page.request.get(`/api/episodes/${id}`)).json();
+  const message = "Couldn't find topics in these sources. Try again, or type a focus.";
+  let asked = false;
+  let finish = false;
+  await page.route(`**/api/episodes/${id}/topics`, async (route) => {
+    asked = true;
+    await route.fulfill({ status: 202, json: { ...real, status: "scripting", work: "topics", message: "Finding topics." } });
+  });
+  await page.route(`**/api/episodes/${id}`, async (route) => {
+    if (route.request().method() !== "GET" || !asked) return route.fallback();
+    await route.fulfill({ json: finish ? { ...real, status: "ready", work: "", error: message } : { ...real, status: "scripting", work: "topics", message: "Finding topics." } });
+  });
+  const suggest = page.getByRole("button", { name: "Suggest topics" });
+  await suggest.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await press(suggest, testInfo);
+  await expect(page.locator("#banner").getByRole("button", { name: "Stop" })).toBeInViewport();
+  finish = true;
+  await expect(page.locator("#banner .banner.bad")).toContainText(message);
+  await expect(page.locator("#banner .banner.bad")).toBeInViewport();
+});
+
+test("stopping Suggest again keeps the old topics and does not say it found any", async ({ page }, testInfo) => {
+  const id = files.server.seedTopics();
+  await open(page, id);
+  const real = await (await page.request.get(`/api/episodes/${id}`)).json();
+  let asked = false;
+  await page.route(`**/api/episodes/${id}/topics`, async (route) => {
+    asked = true;
+    await route.fulfill({ status: 202, json: { ...real, status: "scripting", work: "topics", message: "Finding topics." } });
+  });
+  await page.route(`**/api/episodes/${id}`, async (route) => {
+    if (route.request().method() !== "GET" || !asked) return route.fallback();
+    await route.fulfill({ json: { ...real, status: "ready", work: "", error: "", message: "Stopped. No topics were saved." } });
+  });
+  await press(page.getByRole("button", { name: "Suggest again" }), testInfo);
+  await expect(page.locator("#banner")).toContainText("Finding topics");
+  await expect(page.locator("#banner .banner")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Suggest again" })).toBeEnabled();
+  await expect(page.locator(".topic")).toHaveCount(4);
+  await expect(page.locator("#toast")).toBeHidden();
+});
+
+test("Write the script waits for a chip that is still saving", async ({ page }, testInfo) => {
+  const id = files.server.seedTopics();
+  await open(page, id);
+  const real = await (await page.request.get(`/api/episodes/${id}`)).json();
+  const events = [];
+  await page.route(`**/api/episodes/${id}/topics`, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    events.push("save starts");
+    await new Promise((done) => setTimeout(done, 600));
+    events.push("save ends");
+    await route.fallback();
+  });
+  await page.route(`**/api/episodes/${id}/script`, async (route) => {
+    events.push("write starts");
+    await route.fulfill({ status: 202, json: { ...real, status: "scripting", work: "", message: "Writing." } });
+  });
+  await press(chip(page, "Security"), testInfo);
+  await press(page.getByRole("button", { name: "Write the script" }), testInfo);
+  await expect.poll(() => events.length).toBe(3);
+  expect(events).toEqual(["save starts", "save ends", "write starts"]);
+});
+
+test("two quick taps where the first save fails end up the same in the page and on the server", async ({ page }, testInfo) => {
+  const id = files.server.seedTopics();
+  await open(page, id);
+  let puts = 0;
+  await page.route(`**/api/episodes/${id}/topics`, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    puts += 1;
+    if (puts > 1) return route.fallback();
+    await new Promise((done) => setTimeout(done, 400));
+    await route.fulfill({ status: 500, json: { error: "That did not save." } });
+  });
+  const pricing = page.locator(".topic", { hasText: "Pricing" });
+  await press(pricing, testInfo);
+  await press(pricing, testInfo);
+  await expect.poll(async () => (await (await page.request.get(`/api/episodes/${id}`)).json()).topics.items.find((t) => t.label === "Pricing").choice).toBe("out");
+  await expect(chip(page, "Pricing", "leave out")).toBeVisible();
+  expect(puts).toBe(2);
+});
+
+test("on a desktop, hovering a topic shows what it covers without changing it", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "phone", "mouse only");
+  const id = files.server.seedTopics();
+  await open(page, id);
+  const pricing = chip(page, "Pricing");
+  const rest = await pricing.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.getByRole("button", { name: "Suggest again" }).hover();
+  await pricing.hover();
+  await expect(page.locator(".topic-hint")).toContainText("What it covers.");
+  await expect.poll(() => pricing.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(rest);
+  await expect(chip(page, "Pricing", "neutral")).toBeVisible();
 });
