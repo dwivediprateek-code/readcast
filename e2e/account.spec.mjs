@@ -157,7 +157,7 @@ test.describe("changing your own password", () => {
     await expect(page.getByRole("button", { name: "Account" })).toBeFocused();
   });
 
-  test("a mismatch, a short password and an empty current password are caught before anything is sent", async ({ page }, testInfo) => {
+  test("a mismatch, a bad new password and an empty current password are caught before anything is sent", async ({ page }, testInfo) => {
     const sent = [];
     page.on("request", (r) => r.url().includes("/api/account/password") && sent.push(r.url()));
     await newMember(page);
@@ -169,11 +169,34 @@ test.describe("changing your own password", () => {
     await submitPassword(page, testInfo);
     await expect(page.getByText("The two new passwords don't match.")).toBeVisible();
     await expect(dialog(page).getByLabel("New password again")).toBeFocused();
-    await fillPasswords(page, PASSWORD, "short");
-    await submitPassword(page, testInfo);
-    await expect(page.getByText("The new password must be 12 to 1,024 characters.")).toBeVisible();
-    await expect(dialog(page).getByLabel("New password", { exact: true })).toBeFocused();
+    const LENGTH = "The new password must be 8 to 1,024 characters.";
+    const SPACES = "The password can't be only spaces.";
+    const newField = dialog(page).getByLabel("New password", { exact: true });
+    for (const [bad, message] of [["", LENGTH], ["a".repeat(7), LENGTH], ["   ", LENGTH], ["a".repeat(1025), LENGTH], [" ".repeat(8), SPACES]]) {
+      await dialog(page).getByLabel("New password again").focus();
+      await fillPasswords(page, PASSWORD, bad);
+      await submitPassword(page, testInfo);
+      await expect(page.locator("#password-status")).toHaveText(message);
+      await expect(newField).toBeFocused();
+    }
     expect(sent).toEqual([]);
+  });
+
+  test("the hint says 8 to 1,024 and an 8-character password changes, signs out and signs in again", async ({ page }, testInfo) => {
+    const name = await newMember(page);
+    await openPassword(page);
+    await expect(dialog(page).getByText("8 to 1,024 characters. Your other devices will be signed out.")).toBeVisible();
+    await fillPasswords(page, PASSWORD, "abcd1234");
+    await submitPassword(page, testInfo);
+    await expect(page.getByRole("status").filter({ hasText: "Password changed. Your other devices are signed out." })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await openMenu(page);
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page.locator(SIGN_IN)).toBeVisible();
+    await page.getByLabel("Username").fill(name);
+    await page.getByLabel("Password").fill("abcd1234");
+    await page.locator("#password").press("Enter");
+    await expect(page.locator("#view")).toBeAttached();
   });
 
   test("the hidden username a password manager needs survives opening the dialog", async ({ page }) => {

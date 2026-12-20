@@ -260,14 +260,32 @@ class ChangePasswordTests(AccountCase):
 
     def test_bad_new_passwords_are_400_and_look_at_nothing_else(self):
         client = self.sign_in("sam")
-        for bad in ("short", "x" * 1025, " " * 12, ""):
+        for bad in ("a" * 7, "x" * 1025, " " * 8, " " * 12, ""):
             reply = self.change(client, "wrong horse battery", bad)
             self.assertEqual(reply.status, 400, bad[:5])
             self.assertIn("password", reply.json()["error"].lower())
         self.assertEqual(self.change(client, PASSWORD, "x" * 1024).status, 200)
-        self.assertEqual(self.change(client, "x" * 1024, "y" * 12).status, 200)
-        self.assertEqual(self.change(client, "y" * 12, "  spaces kept  ").status, 200)
+        self.assertEqual(self.change(client, "x" * 1024, "y" * 8).status, 200)
+        self.assertEqual(self.change(client, "y" * 8, "  spaces kept  ").status, 200)
         self.sign_in("sam", "  spaces kept  ")
+
+    def test_the_server_says_8_to_1024_and_only_spaces(self):
+        client = self.sign_in("sam")
+        for bad in ("a" * 7, "x" * 1025, ""):
+            self.assertEqual(self.change(client, PASSWORD, bad).json()["error"], "The password must be 8 to 1,024 characters.")
+        self.assertEqual(self.change(client, PASSWORD, " " * 8).json()["error"], "The password can't be only spaces.")
+
+    def test_8_characters_are_accepted_the_session_stays_and_the_new_password_signs_in(self):
+        client = self.sign_in("sam")
+        self.assertEqual(self.change(client, PASSWORD, "a" * 8).status, 200)
+        self.assertEqual(client.get("/api/account").status, 200)
+        self.sign_in("sam", "a" * 8)
+
+    def test_bad_new_passwords_never_count_as_guesses(self):
+        client = self.sign_in("sam")
+        for bad in ("a" * 7, " " * 8, "x" * 1025, "", "b" * 7, " " * 9, "c" * 1026):
+            self.assertEqual(self.change(client, "wrong horse battery", bad).status, 400)
+        self.assertEqual(self.change(client, PASSWORD, "d" * 8).status, 200)
 
     def test_odd_bodies(self):
         client = self.sign_in("sam")

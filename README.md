@@ -162,7 +162,7 @@ Readcast asks for a username and password before it shows or changes anything, o
 uv run readcast set-password
 ```
 
-Type it twice (12 to 1,024 characters, hidden while typing). The command refuses a too-short, too-long or mismatched entry and changes nothing. Changing a password signs out every device of that person at once, without restarting the server. Until the owner has a password, the sign-in page says so and nobody can sign in.
+Type it twice (8 to 1,024 characters, hidden while typing). The command refuses a too-short, too-long or mismatched entry and changes nothing. Changing a password signs out every device of that person at once, without restarting the server. Until the owner has a password, the sign-in page says so and nobody can sign in.
 
 - **Changing your own password in the app:** **Account → Change password** asks for the current one and the new one twice. This device stays signed in and your other devices are signed out.
 - **Staying signed in:** a device stays signed in until 30 days pass without a visit.

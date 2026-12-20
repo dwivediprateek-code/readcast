@@ -39,7 +39,7 @@ from pdf_podcast.sessions import REFRESH_AFTER, SESSION_DAYS, SessionStore, _iso
 
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**15, 8, 1
 SCRYPT_MAXMEM = 64 * 1024 * 1024
-MIN_LENGTH, MAX_LENGTH = 12, 1024
+MIN_LENGTH, MAX_LENGTH = 8, 1024
 COOKIE = "readcast_session"
 
 

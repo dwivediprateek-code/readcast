@@ -33,7 +33,7 @@ Both move to 8. `password.js` gets two named constants (`PASSWORD_MIN = 8`, `PAS
 
 The feature is small, so it has three tasks rather than the usual 4–6. Each task is one commit with a `Spec: 004` trailer, on `feat/004-shorter-passwords`.
 
-- [ ] 1. **Server and CLI accept 8 to 1,024 characters** (AC-004.1, AC-004.3). `auth.py` check order (length, then spaces) is unchanged.
+- [x] 1. **Server and CLI accept 8 to 1,024 characters** (AC-004.1, AC-004.3). `auth.py` check order (length, then spaces) is unchanged.
   - `src/pdf_podcast/auth.py`: `MIN_LENGTH = 8`.
   - Move the boundary tests from 11/12 to 7/8. Keep 1,024/1,025, spaces-only, empty and no-trimming:
     - `tests/test_auth.py`, `test_length_boundaries_and_no_trimming`: `"a" * 7` refused, `"a" * 8` accepted.
@@ -53,7 +53,7 @@ The feature is small, so it has three tasks rather than the usual 4–6. Each ta
       - Empty or spaces-only (`401`, not counted) and over-4 KB (`413`) keep passing unchanged.
   - Check: `bash scripts/check.sh --feature tests/test_auth.py tests/test_accounts.py tests/test_cli_accounts.py tests/test_account_routes.py tests/test_auth_routes.py`
 
-- [ ] 2. **Change password dialog uses 8 to 1,024 and can't drift** (AC-004.2, AC-004.4)
+- [x] 2. **Change password dialog uses 8 to 1,024 and can't drift** (AC-004.2, AC-004.4)
   - `src/pdf_podcast/static/password.js`:
     - Add `const PASSWORD_MIN = 8, PASSWORD_MAX = 1024;`.
     - `passwordProblem()` checks length with them only, and builds the message from them: `` `The new password must be ${PASSWORD_MIN} to ${PASSWORD_MAX.toLocaleString("en-US")} characters.` `` → `The new password must be 8 to 1,024 characters.`. No literal bounds anywhere in `passwordProblem()`.
@@ -71,7 +71,7 @@ The feature is small, so it has three tasks rather than the usual 4–6. Each ta
     - Add a happy path on a throwaway account from `newMember(page)`, never `owner`: change to an 8-character password, sign out, sign in with it.
   - Check: `bash scripts/check.sh --feature tests/test_password_limits.py tests/test_static_versions.py` (`--feature` runs Python tests only), then full `bash scripts/check.sh` before committing, because browser tests run only in the full check.
 
-- [ ] 3. **Docs and full check** (AC-004.4)
+- [x] 3. **Docs and full check** (AC-004.4)
   - `README.md:165`: "8 to 1,024 characters".
   - `grep -rn "12 to 1,024\|12–1,024" src README.md docs` finds nothing outside the feature folders' history.
     - `specs/capabilities/access.md` is left to `sdd-replan` at merge.
