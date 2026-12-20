@@ -90,5 +90,26 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.interrupt_stuck(), [])
 
 
+class BurstOfConnectionsTests(unittest.TestCase):
+    def test_fifteen_people_arriving_at_the_same_moment_are_all_let_in(self):
+        """A burst must be answered, never reset: the listen queue holds a whole burst, not the stdlib's five."""
+        import socket
+
+        from pdf_podcast.server import Handler, ReadcastServer
+
+        httpd = ReadcastServer(("127.0.0.1", 0), Handler)  # listening, but nobody is accepting yet: every arrival waits in the queue
+        self.addCleanup(httpd.server_close)
+        arrivals = []
+        self.addCleanup(lambda: [s.close() for s in arrivals])
+        for n in range(15):
+            sock = socket.socket()
+            arrivals.append(sock)
+            sock.settimeout(1.0)
+            try:
+                sock.connect(("127.0.0.1", httpd.server_port))
+            except OSError as exc:
+                self.fail(f"arrival {n + 1} of 15 was not let in: {exc!r}")
+
+
 if __name__ == "__main__":
     unittest.main()
