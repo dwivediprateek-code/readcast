@@ -80,6 +80,19 @@ export async function startServer({ password = PASSWORD } = {}) {
         [title, audio ? "1" : "0", env.READCAST_AUTH_DIR, as],
       );
     },
+    /** A finished two-voice recording (12 s of silence, with cues, chapters and word times) on `as`'s shelf. Returns its id. */
+    seedRecorded({ as = "owner", title = "Tea Time", duo = true, seconds = 12 } = {}) {
+      return py(
+        "import sys\n" +
+          "from pathlib import Path\n" +
+          "from pdf_podcast.accounts import Accounts\n" +
+          "from tests.recorded_fixture import make_recorded\n" +
+          "who = Accounts(Path(sys.argv[1]), n=%d).by_username(sys.argv[2])\n".replace("%d", FAST) +
+          "print(make_recorded(who['id'], seconds=int(sys.argv[3]), duo=sys.argv[4] == '1', title=sys.argv[5]))",
+        { ...env, PYTHONPATH: join(ROOT, "src") + ":" + ROOT },
+        [env.READCAST_AUTH_DIR, as, String(seconds), duo ? "1" : "0", title],
+      );
+    },
     /** Delete every session on disk, as if they had all expired. */
     endSessions() {
       py("import sys, pathlib; pathlib.Path(sys.argv[1], 'sessions.json').write_text('{}')", env, [env.READCAST_AUTH_DIR]);
