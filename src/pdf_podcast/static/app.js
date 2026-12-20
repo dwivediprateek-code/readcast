@@ -4,13 +4,6 @@
 
 const audio = $("player");
 const view = $("view");
-const RATES = [1, 1.25, 1.5, 1.75, 2];
-const WPM = 150;
-
-const ICON = {
-  play: '<svg viewBox="0 0 20 20"><path d="M5 2.5v15l12.5-7.5z"/></svg>',
-  pause: '<svg viewBox="0 0 20 20"><path d="M4 3h4v14H4zM12 3h4v14h-4z"/></svg>',
-};
 
 let options = { models: [], voices: [] };
 let rows = [];            // shelf
@@ -27,20 +20,11 @@ let revision = 0;         // counts edits, so a save knows whether more came in 
 let heardVersion = 0;     // the recording that existed when this job started
 let clock = null;         // for the time-left estimate
 let visit = 0;            // guards against a slow response landing on a newer view
-let follow = true;
 
 /* ---------- helpers ---------- */
 
-function time(seconds) {
-  const s = Math.max(0, Math.floor(Number(seconds) || 0));
-  const hours = Math.floor(s / 3600);
-  const mins = Math.floor(s / 60) % 60;
-  return (hours ? hours + ":" + String(mins).padStart(2, "0") : mins) + ":" + String(s % 60).padStart(2, "0");
-}
 const minutesText = (seconds) => (seconds < 60 ? Math.max(1, Math.round(seconds)) + " sec" : Math.round(seconds / 60) + " min");
 const count = (n, word) => n.toLocaleString() + " " + word + (n === 1 ? "" : "s");
-const words = (text) => String(text || "").split(/\s+/).filter(Boolean).length;
-const named = (text) => { const t = String(text || "Section"); return t === "body" ? "Main part" : t[0].toUpperCase() + t.slice(1); };
 
 function day(iso) {
   const date = new Date(iso);
@@ -75,116 +59,6 @@ const voiceOf = (id) => options.voices.find((v) => v.id === id) || { name: id, r
 /* An imported script brings its own names. Otherwise people go by their voice. */
 const nameOf = (script, guest, host, second) => (script.names && script.names[guest ? "guest" : "host"]) || voiceOf(guest ? second : host).name;
 const coverOf = (e) => "/api/episodes/" + e.id + "/cover?v=" + (e.audio_version || 0) + "-" + encodeURIComponent((e.title || "").slice(0, 40));
-
-/* ---------- timing ---------- */
-
-/* When each turn is spoken. Newer recordings store exact cues. For an older one,
-   turns share out the known duration by length, pinned to chapter marks where they match. */
-function timeline(e) {
-  const script = e.audio ? e.recorded || e.script : e.script;
-  const turns = (script && script.turns) || [];
-  if (!turns.length) return [];
-  const size = (t) => Math.max(1, t.text.length);
-  let section = -1;
-  let last = null;
-  const out = turns.map((t) => {
-    if (t.section !== last) { last = t.section; section += 1; }
-    return { speaker: t.speaker, name: t.section, text: t.text, section, start: 0, end: 0 };
-  });
-  const cues = e.audio ? e.cues || [] : [];
-  if (cues.length === out.length) {
-    out.forEach((t, i) => { t.start = Number(cues[i].start); t.end = Number(cues[i].end); });
-    return out;
-  }
-  const total = e.audio && e.duration ? e.duration : turns.reduce((n, t) => n + words(t.text), 0) / WPM * 60;
-  const marks = e.audio ? e.chapters || [] : [];
-  const pinned = marks.length === section + 1;
-  const spans = pinned
-    ? marks.map((m, i) => [Number(m.start), i + 1 < marks.length ? Number(marks[i + 1].start) : total])
-    : [[0, total]];
-  spans.forEach(([from, to], i) => {
-    const group = pinned ? out.filter((t) => t.section === i) : out;
-    const sum = group.reduce((n, t) => n + size(t), 0);
-    let at = from;
-    for (const t of group) { t.start = at; at += (to - from) * size(t) / sum; t.end = at; }
-  });
-  return out;
-}
-
-function chaptersOf(turns) {
-  const out = [];
-  for (const t of turns) {
-    const prev = out[out.length - 1];
-    if (prev && prev.section === t.section) prev.end = t.end;
-    else out.push({ section: t.section, title: named(t.name), start: t.start, end: t.end });
-  }
-  return out;
-}
-
-/* ---------- the strip ---------- */
-
-function lanes(blocks, total, on) {
-  return h("div", { class: "lanes " + (on ? "on" : "off") }, blocks.map((b) => h("i", {
-    class: b.g ? "g" : null,
-    style: "left:" + (100 * b.start / total) + "%;width:max(1.5px,calc(" + (100 * (b.end - b.start) / total) + "% - 2px))",
-  })));
-}
-
-function strip(blocks, total, cls) {
-  const el = h("div", { class: "strip " + (cls || "") + (blocks.some((b) => b.g) ? " duo" : "") });
-  const on = lanes(blocks, total || 1, true);
-  el.append(lanes(blocks, total || 1, false), on);
-  el.fill = (part) => { on.style.clipPath = "inset(0 " + (100 - 100 * Math.min(1, Math.max(0, part))) + "% 0 0)"; };
-  el.fill(1);
-  return el;
-}
-
-const blocksOf = (turns) => turns.map((t) => ({ g: t.speaker === "guest", start: t.start, end: t.end }));
-
-function shapeBlocks(shape) {
-  let at = 0;
-  return (shape || []).map(([who, size]) => { const b = { g: who === "g", start: at, end: at + size }; at += size; return b; });
-}
-
-/* A strip you can drag or drive with the arrow keys. */
-function scrubber(e, turns, cls) {
-  const total = e.duration || (turns.length ? turns[turns.length - 1].end : 1);
-  const el = strip(blocksOf(turns), total, cls);
-  const head = h("div", { class: "head" });
-  el.append(head);
-  el.tabIndex = 0;
-  el.setAttribute("role", "slider");
-  el.setAttribute("aria-label", "Position in " + e.title);
-  el.setAttribute("aria-valuemin", "0");
-  el.setAttribute("aria-valuemax", String(Math.round(total)));
-  el.paint = (t) => {
-    el.fill(t / total);
-    head.style.left = Math.min(100, 100 * t / total) + "%";
-    el.setAttribute("aria-valuenow", String(Math.round(t)));
-    el.setAttribute("aria-valuetext", time(t) + " of " + time(total));
-  };
-  const at = (event) => {
-    const box = el.getBoundingClientRect();
-    return Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * total;
-  };
-  el.addEventListener("pointerdown", (event) => {
-    el.setPointerCapture(event.pointerId);
-    el.dragging = true;
-    el.paint(at(event));
-  });
-  el.addEventListener("pointermove", (event) => { if (el.dragging) el.paint(at(event)); });
-  el.addEventListener("pointerup", (event) => { el.dragging = false; if (!heroSeen) follow = true; playAt(e, at(event)); });
-  el.addEventListener("pointercancel", () => { el.dragging = false; paint(); });
-  el.addEventListener("keydown", (event) => {
-    const step = { ArrowLeft: -5, ArrowRight: 5, PageDown: -30, PageUp: 30 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    event.stopPropagation();
-    seek(e, positionOf(e) + step);
-  });
-  el.paint(positionOf(e));
-  return el;
-}
 
 /* ---------- player ---------- */
 
@@ -268,7 +142,7 @@ function drawBar() {
     bar.append(h("div", { class: "in" },
       playButton(e),
       h("div", { class: "name" }, h("a", { href: urlOf(e.id, "listen"), onclick: link }, e.title), h("span", { class: "chapter" })),
-      scrubber(e, now.turns, "seek"),
+      scrubber(e, now.turns, "seek", scrubs(e)),
       h("div", { class: "end" },
         h("span", { class: "clock num small soft" }),
         h("button", { class: "quiet skip", type: "button", "aria-label": "Back 15 seconds", onclick: () => seek(e, audio.currentTime - 15) }, "−15"),
@@ -302,118 +176,30 @@ function paint() {
   });
   if (!ep || ep.id !== now.ep.id || tab !== "listen") return;
   document.querySelectorAll("[data-chapter]").forEach((b) => b.classList.toggle("on", !!chapter && Number(b.dataset.chapter) === chapter.section));
-  readAlong(false);
+  along.run(false);
 }
 
 /* ---------- reading along ---------- */
 
-/* The transcript on screen: every word with its time, and the marker that sits behind the one being said. */
-let reader = null;
-let touchedAt = 0;        // when the reader last scrolled by hand
-let frame = 0;
-const seen = { t: 0, at: 0 };
-
-/* Some browsers move currentTime only a few times a second. Fill in between so the marker stays with the voice. */
-function voiceTime() {
-  const t = audio.currentTime;
-  const at = performance.now();
-  if (t !== seen.t) { seen.t = t; seen.at = at; }
-  return audio.paused || audio.seeking || audio.readyState < 3 ? t : t + Math.min(0.25, (at - seen.at) / 1000) * audio.playbackRate;
-}
-
-function wordAt(words, t) {
-  let low = 0;
-  let high = words.length;
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    if (words[mid].start <= t) low = mid + 1; else high = mid;
-  }
-  return low - 1;
-}
-
-/* How the place is marked. Words need exact times; without them every choice falls back to the sentence. */
-const MARKS = [["both", "Sentence and word"], ["sentence", "Sentence only"], ["word", "Word only"]];
-const markChoice = () => (MARKS.some(([id]) => id === store.get("mark")) ? store.get("mark") : "both");
-function setMarks(r) { r.root.dataset.mark = r.exact ? markChoice() : "sentence"; }
-function markPicker() {
-  return h("label", { class: "marking" }, "Highlight", h("select", { onchange: (event) => {
-    store.set("mark", event.target.value);
-    if (reader) { setMarks(reader); readAlong(true); }
-  } }, MARKS.map(([id, label]) => h("option", { value: id, selected: id === markChoice() }, label))));
-}
-
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const floorOf = () => innerHeight - ($("bar").hidden ? 0 : $("bar").offsetHeight);
-
-function bringUp(el) {
-  scrollTo({ top: scrollY + el.getBoundingClientRect().top - floorOf() * 0.3, behavior: calm.matches ? "auto" : "smooth" });
-}
-
-function readAlong(force) {
-  const r = reader;
-  if (!r || !now || !ep || ep.id !== now.ep.id || tab !== "listen") return;
-  const playing = !audio.paused;
-  r.root.classList.toggle("live", playing);
-  const t = audio.readyState ? voiceTime() : now.at;
-  // A touch early: the eye should arrive with the voice, not after it.
-  const index = t > 0 || playing ? wordAt(r.words, t + 0.05) : -1;
-  if (index === r.index && !force) return;
-  if (playing && !force && index === r.index - 1 && r.words[r.index].start - t < 0.3) return;
-  const last = r.words[r.index];
-  const word = r.words[index];
-  r.index = index;
-  if (last && (!word || last.sentence !== word.sentence)) last.sentence.classList.remove("now");
-  r.mark.hidden = !word;
-  if (!word) return;
-  word.sentence.classList.add("now");
-  const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: height } = word.el;
-  const newLine = y !== r.y;
-  // Along a line it glides. To another line it appears, since crossing the text would pull the eye away.
-  r.mark.style.transition = newLine || force ? "none" : "";
-  r.mark.style.transform = "translate(" + (x - 4) + "px," + y + "px)";
-  r.mark.style.width = w + 8 + "px";
-  r.mark.style.height = height + "px";
-  r.mark.classList.toggle("g", word.guest);
-  r.y = y;
-  if (newLine || force) keepUp(word.el);
-}
-
-/* Stay a comfortable distance ahead, in few large moves, and never fight someone who is scrolling. */
-function keepUp(el) {
-  const box = el.getBoundingClientRect();
-  const floor = floorOf();
-  const visible = box.top > 0 && box.bottom < floor;
-  if (!follow && visible && performance.now() - touchedAt > 2500) follow = true;
-  if (follow && !audio.paused && (box.top < floor * 0.08 || box.bottom > floor * 0.62)) bringUp(el);
-  offerReturn(visible || follow);
-}
-function offerReturn(near) { if (view.backTo) view.backTo.hidden = near || heroSeen || audio.paused; }
-
-function tick() {
-  readAlong(false);
-  frame = audio.paused ? 0 : requestAnimationFrame(tick);
-}
-audio.addEventListener("play", () => { if (!frame) frame = requestAnimationFrame(tick); });
-audio.addEventListener("seeked", () => readAlong(true));
-window.addEventListener("resize", () => readAlong(true));
-if (document.fonts) document.fonts.addEventListener("loadingdone", () => readAlong(true));
-window.addEventListener("scroll", () => {
-  const word = reader && reader.words[reader.index];
-  if (!word || follow || tab !== "listen") return;
-  const box = word.el.getBoundingClientRect();
-  offerReturn(box.bottom > 0 && box.top < floorOf());
-}, { passive: true });
+const along = reading(audio, {
+  active: () => !!now && !!ep && ep.id === now.ep.id && tab === "listen",
+  at: () => now.at,
+  covered: () => ($("bar").hidden ? 0 : $("bar").offsetHeight),
+  offer: (near) => { if (view.backTo) view.backTo.hidden = near || heroSeen || audio.paused; },
+  marks: { get: () => store.get("mark"), set: (value) => store.set("mark", value) },
+});
+const scrubs = (e) => ({
+  at: () => positionOf(e),
+  seek: (t) => seek(e, t),
+  play: (t) => { if (!heroSeen) along.follow = true; playAt(e, t); },
+  cancel: () => paint(),
+});
 
 /* Exact times come from the voice model. Until they arrive, or if there are none, only the sentence is marked. */
 async function timeWords(r, id) {
   try {
     const { turns } = await api("/api/episodes/" + id + "/words");
-    const fits = turns.length === r.turns.length && turns.every((turn, i) => turn.words.length === r.turns[i].length);
-    if (!fits || !turns.length) return;
-    turns.forEach((turn, i) => turn.words.forEach(([start, end], j) => Object.assign(r.turns[i][j], { start, end })));
-    r.exact = true;
-    setMarks(r);
-    if (r === reader) readAlong(true);
+    along.fit(r, turns);
   } catch (err) { /* the sentence marker carries on */ }
 }
 
@@ -421,7 +207,6 @@ for (const name of ["timeupdate", "play", "pause", "loadedmetadata", "seeked"]) 
 audio.addEventListener("pause", remember);
 audio.addEventListener("ended", remember);
 setInterval(() => { if (!audio.paused) remember(); }, 5000);
-for (const name of ["wheel", "touchmove"]) window.addEventListener(name, () => { follow = false; touchedAt = performance.now(); }, { passive: true });
 if ("mediaSession" in navigator) {
   const on = (name, run) => { try { navigator.mediaSession.setActionHandler(name, run); } catch (err) { /* unsupported */ } };
   on("play", begin);
@@ -643,7 +428,7 @@ window.addEventListener("drop", (event) => {
 /* ---------- shelf ---------- */
 
 function drawShelf() {
-  reader = null;
+  along.reader = null;
   heroSeen = false;
   if (heroWatch) heroWatch.disconnect();
   view.replaceChildren(
@@ -687,7 +472,7 @@ function drawRows() {
 
 function drawEpisode() {
   document.title = ep.title + " | Readcast";
-  reader = null;
+  along.reader = null;
   view.backTo = null;
   heroSeen = false;
   if (heroWatch) heroWatch.disconnect();
@@ -1153,9 +938,8 @@ function drawListen(root) {
   const turns = timeline(e);
   const total = e.duration || (turns.length ? turns[turns.length - 1].end : 0);
   const chapters = chaptersOf(turns);
-  const duo = turns.some((t) => t.speaker === "guest");
-  const jump = (t) => { follow = true; playAt(e, t); };
-  const grand = scrubber(e, turns, "grand seek");
+  const jump = (t) => { along.follow = true; playAt(e, t); };
+  const grand = scrubber(e, turns, "grand seek", scrubs(e));
 
   const hero = h("div", {},
     h("div", { class: "hero" }, h("img", { src: coverOf(e), alt: "", width: 232, height: 232 }),
@@ -1166,10 +950,10 @@ function drawListen(root) {
           h("button", { class: "quiet", type: "button", "aria-label": "Forward 15 seconds", onclick: () => seek(e, positionOf(e) + 15) }, "+15 sec"),
           rateButton(),
           h("button", { class: "quiet", type: "button", onclick: () => {
-            follow = true;
+            along.follow = true;
             if (!now || now.ep.id !== e.id || audio.paused) playAt(e, positionOf(e));
-            readAlong(true);
-            bringUp((read.words[read.index] || read.words[0]).el);
+            along.run(true);
+            along.bringUp((read.words[read.index] || read.words[0]).el);
           } }, "Read along"),
           h("a", { class: "quiet", href: "/api/episodes/" + e.id + "/audio", download: e.title + ".mp3", onclick: checkedDownload }, "Download")))),
     h("div", { class: "hero-strip" }, grand,
@@ -1178,52 +962,17 @@ function drawListen(root) {
         style: "left:" + (100 * c.start / total) + "%;max-width:" + (100 * (c.end - c.start) / total) + "%",
       }, (c.end - c.start) / total > 0.05 ? c.title : "")))));
 
-  const mark = h("div", { class: "mark-word", hidden: true, "aria-hidden": "true" });
-  const text = h("article", { class: "words", onclick: (event) => {
-    const el = event.target.closest(".w");
-    if (el && !String(getSelection())) jump(el.word.start);
-  } }, mark);
-  const read = { root: text, mark, words: [], turns: [], index: -1, y: -1, exact: false };
-  setMarks(read);
-  let section = -1;
-  for (const turn of turns) {
-    if (turn.section !== section) { section = turn.section; text.append(h("h2", {}, named(turn.name))); }
-    const guest = turn.speaker === "guest";
-    const box = h("div", { class: "said" + (guest ? " g" : "") }, duo ? h("div", { class: "who" }, nameOf(script, guest, e.host_voice, e.guest_voice)) : null);
-    // Must split exactly as spoken_tokens() does on the server, which times these words.
-    const list = turn.text.replace(/\[[^\]]*\]/g, " ").trim().split(/\s+/).filter(Boolean);
-    const size = list.reduce((n, word) => n + word.length, 0) || 1;
-    const mine = [];
-    let at = turn.start;
-    let para = null;
-    let sentence = null;
-    let filled = 0;
-    for (const word of list) {
-      if (!sentence && (!para || filled > 420)) { para = h("p", {}); box.append(para); filled = 0; }
-      if (!sentence) { sentence = h("span", { class: "s" }); para.append(sentence, " "); }
-      const el = h("span", { class: "w" }, word);
-      if (sentence.childNodes.length) sentence.append(" ");
-      sentence.append(el);
-      const length = (turn.end - turn.start) * word.length / size;
-      el.word = { el, sentence, guest, start: at, end: at + length };
-      mine.push(el.word);
-      at += length;
-      filled += word.length + 1;
-      if (/[.!?]["'”’)]*$/.test(word)) sentence = null;
-    }
-    read.turns.push(mine);
-    read.words.push(...mine);
-    text.append(box);
-  }
+  const read = along.build({ turns, jump, name: (guest) => nameOf(script, guest, e.host_voice, e.guest_voice) });
+  const text = read.root;
   const notes = String(script.show_notes_md || "").split("\n").map((l) => l.trim()).filter(Boolean);
   if (notes.length) text.append(h("section", { class: "notes-out" }, h("h2", {}, "Show notes"), h("ul", {}, notes.map((n) => h("li", {}, n.replace(/^[-*#]+\s*/, ""))))));
 
   const backTo = h("button", { class: "btn back-to", type: "button", hidden: true, onclick: () => {
-    follow = true; backTo.hidden = true;
-    if (read.words[read.index]) bringUp(read.words[read.index].el);
+    along.follow = true; backTo.hidden = true;
+    if (read.words[read.index]) along.bringUp(read.words[read.index].el);
   } }, "Back to what is playing");
-  reader = read;
-  follow = false;
+  along.reader = read;
+  along.follow = false;
   view.backTo = backTo;
 
   root.append(
@@ -1232,7 +981,7 @@ function drawListen(root) {
     h("div", { class: "reading" },
       h("nav", { class: "contents", "aria-label": "Chapters" }, h("h2", {}, "Chapters"), h("div", { class: "list" }, chapters.map((c) =>
         h("button", { type: "button", "data-chapter": c.section, onclick: () => jump(c.start) }, h("span", {}, c.title), h("span", { class: "num" }, time(c.start)))))),
-      h("div", {}, markPicker(), text)),
+      h("div", {}, along.picker(), text)),
     backTo);
 
   heroSeen = true;

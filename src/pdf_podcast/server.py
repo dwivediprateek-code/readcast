@@ -124,21 +124,6 @@ class Handler(AccountApiMixin, EpisodeCreateMixin, EpisodeJobsMixin, GateMixin, 
         except ValueError:
             return False
 
-    def do_GET(self) -> None:
-        self._dispatch("GET")
-
-    def do_HEAD(self) -> None:
-        self._dispatch("HEAD")
-
-    def do_POST(self) -> None:
-        self._dispatch("POST")
-
-    def do_PUT(self) -> None:
-        self._dispatch("PUT")
-
-    def do_DELETE(self) -> None:
-        self._dispatch("DELETE")
-
     def _post(self, path: str) -> None:
         try:
             if path == "/api/episodes":
