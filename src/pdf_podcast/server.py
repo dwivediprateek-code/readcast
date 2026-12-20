@@ -156,6 +156,9 @@ class Handler(AccountApiMixin, ShareApiMixin, SharePageMixin, EpisodeCreateMixin
             if episode_id and rest == "/script/section":
                 self._start_section(episode_id)
                 return
+            if episode_id and rest == "/topics":
+                self._start_topics(episode_id)
+                return
             if episode_id and rest.startswith("/scripts/") and rest.endswith("/restore"):
                 self._restore_version(episode_id, rest.split("/")[2])
                 return
@@ -189,6 +192,9 @@ class Handler(AccountApiMixin, ShareApiMixin, SharePageMixin, EpisodeCreateMixin
                 return
             if episode_id and rest == "/sources":
                 self._update_sources(episode_id)
+                return
+            if episode_id and rest == "/topics":
+                self._choose_topic(episode_id)
                 return
             if not episode_id or rest != "/script":
                 self._error(404, "Not found.")

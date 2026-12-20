@@ -6,11 +6,12 @@ import os
 from urllib.parse import parse_qs, unquote, urlparse
 
 from pdf_podcast import limits
-from pdf_podcast.jobs import _import_script, _now, _update
+from pdf_podcast.jobs import _import_script, _now, _update, is_busy
 from pdf_podcast.providers import DEFAULT_MODEL
 from pdf_podcast.store import (
     ensure_sources,
     episode_dir,
+    episode_lock,
     load_meta,
     load_sources,
     new_episode_dir,
@@ -21,6 +22,7 @@ from pdf_podcast.store import (
     save_sources,
     source_from_extract,
 )
+from pdf_podcast.topics import CHOICES, source_key
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST
 
 MAX_PDF = 40_000_000
@@ -185,8 +187,9 @@ class EpisodeCreateMixin:
                 raise
             source = source_from_extract(extract, filename)
         sources.append(source)
-        save_sources(episode_id, sources)
-        _update(episode_id, message="Source added. Write the script again to include it.")
+        with episode_lock(episode_id):  # the topics belong to the old set of sources
+            save_sources(episode_id, sources)
+            _update(episode_id, message="Source added. Write the script again to include it.", topics=None)
         limits.forget_storage(self._account)
         self._json(200, public_view(episode_id))
 
@@ -203,5 +206,30 @@ class EpisodeCreateMixin:
             match["included"] = bool(body.get("included"))
             if not any(source.get("included", True) for source in sources):
                 raise ValueError("Leave at least one source in this recording.")
-            save_sources(episode_id, sources)
+            with episode_lock(episode_id):  # the topics belong to the old set of sources
+                save_sources(episode_id, sources)
+                _update(episode_id, topics=None)
+        self._json(200, public_view(episode_id))
+
+    def _choose_topic(self, episode_id: str) -> None:
+        """Save one chip's choice (neutral, More or Leave out). The server's copy is what writing reads."""
+        body = self._read_json()
+        topic_id = str(body.get("id") or "")
+        choice = str(body.get("choice") or "")
+        if choice not in CHOICES:
+            raise ValueError("Choose more, out, or nothing.")
+        with episode_lock(episode_id):
+            meta = load_meta(episode_id)
+            if is_busy(episode_id):
+                self._error(409, "This episode is working. Wait for it to finish.")
+                return
+            found = meta.get("topics")
+            if not isinstance(found, dict) or found.get("key") != source_key(load_sources(episode_id)):
+                self._error(409, "Your sources changed. Suggest topics again.")
+                return
+            item = next((i for i in found.get("items") or [] if i.get("id") == topic_id), None)
+            if item is None:
+                raise ValueError("Unknown topic.")
+            item["choice"] = choice
+            _update(episode_id, topics=found)
         self._json(200, public_view(episode_id))

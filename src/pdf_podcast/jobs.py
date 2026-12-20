@@ -288,7 +288,7 @@ def _discard_staged(episode_id: str) -> None:
 
 # Section rewrites and script imports live in jobs_more.py, which imports this module. They are
 # imported on first use so the two modules never wait on each other.
-_MOVED = ("_run_section", "_import_script", "_complete_json_retry")
+_MOVED = ("_run_section", "_run_topics", "_import_script", "_complete_json_retry")
 
 
 def __getattr__(name: str):

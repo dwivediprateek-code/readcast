@@ -69,7 +69,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - In `providers.py`, make `_find_script` return the JSON of any dict found under `structured_output`/`structuredOutput`, not only one with `turns` and `title`, so Grok CLI's structured output works for topics (with a unit test).
 
   Tests go in `tests/test_topics.py`. (AC-005.1, AC-005.5)
-- [ ] 3. **Server: suggest, choose, clear.**
+- [x] 3. **Server: suggest, choose, clear.**
   - `_start_topics` in `episode_jobs.py`, `_run_topics` in `jobs_more.py`, and the `PUT` handler in `episode_create.py`; two route lines each in `server.py` (keep it ≤350 lines).
   - `public_view` exposes topics as above and `work` while busy.
   - Clear topics on source add, tick and untick; apply the finish-time guard and restore the status on failure or Stop.

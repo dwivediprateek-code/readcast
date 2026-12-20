@@ -20,6 +20,7 @@ from pdf_podcast.store import (
     load_sources,
 )
 from pdf_podcast import errors
+from pdf_podcast.topics import source_key
 from pdf_podcast.shares import shared_ids
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST
 
@@ -57,6 +58,7 @@ def list_episodes() -> list[dict]:
                 "audio": audio.exists(),
                 "audio_version": int(audio.stat().st_mtime) if audio.exists() else 0,
                 "progress": meta.get("progress") or None,
+                "work": _work(meta),
                 "dek": (spoken or {}).get("dek") or "",
                 "shape": episode_shape(spoken),
                 "shared": path.name in shared,
@@ -64,6 +66,21 @@ def list_episodes() -> list[dict]:
         )
     rows.sort(key=lambda row: row["created"], reverse=True)
     return rows
+
+
+def _work(meta: dict) -> str:
+    """What the current job is, when it is not a script or a recording ("topics"). Only while it runs."""
+    return meta.get("work") or "" if meta.get("status") == "scripting" else ""
+
+
+def _public_topics(meta: dict, sources: list[dict]) -> dict | None:
+    """The suggested topics, only while they still describe the sources that are ticked."""
+    found = meta.get("topics")
+    if not isinstance(found, dict) or found.get("key") != source_key(sources):
+        return None
+    titles = {source.get("id"): source.get("title") or "Untitled" for source in sources}
+    items = [{**item, "source_titles": [titles[i] for i in item.get("sources") or [] if i in titles]} for item in found.get("items") or []]
+    return {"items": items, "angles": list(found.get("angles") or [])}
 
 
 def _public_source(source: dict, member: bool = False) -> dict:
@@ -127,6 +144,8 @@ def public_view(episode_id: str, member: bool | None = None) -> dict:
         "music": bool(meta.get("music")),
         "duration": meta.get("duration") or 0,
         "progress": meta.get("progress") or None,
+        "work": _work(meta),
+        "topics": _public_topics(meta, sources),
         "chapters": meta.get("chapters") or [],
         "cues": meta.get("cues") or [],
         "source": (first or {}).get("source") or extract.get("source") or "",
