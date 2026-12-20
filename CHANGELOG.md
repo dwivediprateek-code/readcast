@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 004 Shorter passwords
+
+- **8-character minimum password**: New passwords set with `readcast set-password`, `readcast add-user`, or **Account → Change password** can now be 8 to 1,024 characters (down from 12). Existing 12+ character passwords and sign-in rate limiting are unchanged.
+
 ### Polish v1.1
 
 - **Steadier sign-in**: An error no longer moves the card, and sign-in and Change password show failures with the same `!` badge.
