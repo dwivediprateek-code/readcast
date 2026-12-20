@@ -1,6 +1,6 @@
 # 005 Focus topics (suggested on demand): plan
 
-Status: Draft
+Status: Agreed
 
 Spec: [requirements.md](requirements.md). Neon reviewed this plan on 2026-12-20; all eight findings applied (D-058). Risky (saved state shared by two devices, a new background job, state that the writing step depends on), so the builder is `Build, risky` and Neon reviews this plan.
 

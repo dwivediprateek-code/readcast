@@ -614,3 +614,12 @@ After the spec is frozen, change notes go here too.
 - **Why:** Each finding was checked against the code and held up. None changes the approved behaviour.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/005-focus-topics/plan.md`
+
+## D-059 · 005 plan agreed · Cheap
+
+- **Question:** Is the `005-focus-topics` plan agreed for building?
+- **Answer:** Yes ("next"). No one-way door, so no ADR.
+- **Decided by:** Owner
+- **Why:** Neon's plan review findings were all applied (D-058); there's no data migration and rollback is a revert.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/005-focus-topics/plan.md`
