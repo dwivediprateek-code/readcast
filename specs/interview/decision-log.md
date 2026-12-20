@@ -475,3 +475,29 @@ After the spec is frozen, change notes go here too.
 - **Why:** Two independent review rounds (D-043, D-044) left nothing material.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/003-share-episode/requirements.md`
+
+## D-047 · Planning defaults for 003 · Cheap to change
+
+- **Question:** The technical choices the `003-share-episode` plan makes that the spec leaves open.
+- **Answer:**
+  1. A recording is written under staged names and published by a journaled set of renames under a per-episode lock, with a new `take.json` that only the commit writes. The episode folder layout doesn't change.
+  2. The listener page asks for audio with `?take=<id>`. A stale take answers `404`, and the page reloads the transcript and carries on with the new recording at the same position.
+  3. Covers are named by their title, source kinds and shape, so any title change redraws them.
+  4. Tokens are 32 URL-safe characters (192 bits).
+  5. `.ts.net` addresses count as private (Tailscale `serve` is tailnet-only), as do `.local`, `.lan`, `.internal`, `.home.arpa` and single-label hosts.
+  6. Stop sharing is `DELETE /api/episodes/<id>/share`.
+  7. Every `404` under `/s` gets the same HTML page.
+  8. The ID3 `artist` tag in the MP3 keeps the source's author, as the feed's does.
+- **Decided by:** Agent default
+- **Why:** Each is the smallest change that meets AC-003.2 to AC-003.4 without moving live data. All can change later without breaking links already sent.
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/003-share-episode/plan.md`
+
+## D-048 · 003 plan agreed · One-way door
+
+- **Question:** Is the `003-share-episode` plan agreed: a public `/s/<token>` route, links stored raw in `shares.json`, and a journaled one-step recording commit?
+- **Answer:** Yes. Recorded as [ADR 0003](../../docs/adr/0003-share-links-and-one-step-recordings.md).
+- **Decided by:** Owner
+- **Why:** The owner replied "Agree" to the plan after the Gemini Neon plan review ("ready after fixes", all findings applied).
+- **Date:** 2026-12-20
+- **Affects:** `specs/features/003-share-episode/plan.md`, ADR 0003
