@@ -59,7 +59,7 @@ One unified input box accepts links, pasted text, and multi-file drag-and-drop. 
 
 ### 2. Sources — Combine Inputs & Choose a Format
 
-Add or untick sources without deleting them, pick a format (`Brief`, `Deep dive`, `Discussion`, `Debate`), set target length and optional focus instructions, or click **Record it straight away** to go from sources to finished MP3 in one press.
+Add or untick sources without deleting them, pick a format (`Brief`, `Deep dive`, `Discussion`, `Debate`), set target length and optional focus instructions, press **Suggest topics** to see what your sources cover and tap the ones to dig into (**More**) or leave out, or click **Record it straight away** to go from sources to finished MP3 in one press.
 
 <img src="docs/images/sources-desktop.png" alt="Readcast Sources view with multiple sources, format selector, length slider, and focus notes" width="100%" />
 
@@ -190,7 +190,7 @@ The commands work while Readcast runs, and a new account can sign in at once.
 
 **What members can and can't do.** A member makes and listens to episodes like the owner, and changes their own password. They can't see or open anyone else's episodes (the owner's included), and they don't see raw error text from tools or the model: they see a short sentence, and the detail goes to the server log. Their **Account** menu says that their episodes are private from other Readcast users and that the person who runs the machine can read its files, because that is true.
 
-**Limits.** The owner has none. A member gets, by default, 5 AI scripts and 20 section rewrites a day (counted from the machine's local midnight), one heavy job at a time (a script, a rewrite, a recording, or a local YouTube transcription), and 2 GB of episodes (1 GB is 1,000,000,000 bytes, every file counted). At a limit, nothing starts and a plain sentence says which limit and when it frees up. Editing, renaming, restoring versions, importing a script, playing and deleting always work, even over the storage limit. The Account menu shows what is left today.
+**Limits.** The owner has none. A member gets, by default, 5 AI scripts and 20 section rewrites a day (a topic suggestion counts as one rewrite; counted from the machine's local midnight), one heavy job at a time (a script, a rewrite or a topic suggestion, a recording, or a local YouTube transcription), and 2 GB of episodes (1 GB is 1,000,000,000 bytes, every file counted). At a limit, nothing starts and a plain sentence says which limit and when it frees up. Editing, renaming, restoring versions, importing a script, playing and deleting always work, even over the storage limit. The Account menu shows what is left today.
 
 **Upgrading from one password.** The first start of this version moves your existing episodes into the owner's folder (`episodes/acct-<id>/`) and your password into the owner account (username `owner`). Your password, sessions and feed link stay the same, and a copy of the old files is kept in `backup-001-<time>/` next to them. If the machine loses power mid-way, the next start finishes the move; if a move fails, everything is put back and Readcast says why. The first start on a fresh install does nothing until you run `readcast set-password`.
 
@@ -292,6 +292,8 @@ Readcast uses models you already have access to (Ollama is not used):
 | `POST /api/episodes/<id>/script/import` | Import a source verbatim as a finished script. |
 | `PUT /api/episodes/<id>/script` | Save inline script edits. |
 | `POST /api/episodes/<id>/script/section` | Rewrite a single section from notes. |
+| `POST /api/episodes/<id>/topics` | Suggest focus topics from the ticked sources (one background model call; counts as a section rewrite for a member). |
+| `PUT /api/episodes/<id>/topics` | Save one topic's choice (`more`, `out` or neutral). |
 | `GET /api/episodes/<id>/scripts` | List archived script versions (`script.v1.json`, ...). |
 | `POST /api/episodes/<id>/render` | Synthesize audio, tag MP3, generate cover art, and write `words.json`. |
 | `GET /api/episodes/<id>/audio` | Stream `episode.mp3` (supports HTTP `Range` requests). |
@@ -319,7 +321,9 @@ readcast/
 │   ├── extract.py                 # PDF extraction via pdftotext + Tesseract OCR fallback
 │   ├── import_script.py           # Auto-detection & parsing for pre-written podcast scripts
 │   ├── providers.py               # OpenCode Go HTTP client & Grok CLI wrapper
-│   ├── script.py                  # Note-card extraction, grounded scriptwriting, validation
+│   ├── script.py                  # Grounded scriptwriting, section rewrites, validation
+│   ├── notes.py                   # Note-card extraction from the sources
+│   ├── topics.py                  # Suggested focus topics: skim, prompt, cleaning, steer lines
 │   ├── voices.py                  # 28 Kokoro English voice definitions & grades
 │   ├── speak.py                   # Kokoro-82M synthesis, pronunciation fixes, duration predictor
 │   ├── mix.py                     # Turn caching, pacing gaps, music cues, ffmpeg MP3 export

@@ -53,12 +53,12 @@ Spec: [requirements.md](requirements.md). Neon reviewed this plan on 2026-12-20;
 
 Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>` green.
 
-- [ ] 1. **Make room, no behaviour change (Boy Scout).** First, add `tests/test_prompt_golden.py`, which saves today's exact card, script and section prompts for a fixed fixture (two sources, one long enough to chunk, with Focus and without) as golden strings. Then:
+- [x] 1. **Make room, no behaviour change (Boy Scout).** First, add `tests/test_prompt_golden.py`, which saves today's exact card, script and section prompts for a fixed fixture (two sources, one long enough to chunk, with Focus and without) as golden strings. Then:
   - Move the notes code from `script.py` into a new `src/pdf_podcast/notes.py`: `CARD_SYSTEM`, `CARD_SCHEMA`, `align_cards`, `_clean_status`, `text_chunks`, `merge_chunk_cards`, `_source_block`, `_card_prompt`, `_cards_call`, `write_cards`, `has_disagreement`, `build_show_notes`. `script.py` re-imports what it and the tests use.
   - Move `drawSources` and `useScript` from `app.js` into a new `static/sources.js`, loaded before `app.js` in `index.html` with `?v={{V}}`.
   - Don't touch `scripts/baselines/file-size.json` yet; Task 6 lowers it to the final sizes.
   - Files: `script.py`, `notes.py`, `app.js`, `sources.js`, `index.html`, the baseline file, `tests/test_prompt_golden.py`. (AC-005.3 baseline)
-- [ ] 2. **Topic logic, pure.** Add `src/pdf_podcast/topics.py` with:
+- [x] 2. **Topic logic, pure.** Add `src/pdf_podcast/topics.py` with:
   - `skim(source, cap=6000)`: title, then heading-like lines (short lines with no closing punctuation), then the first sentence of each paragraph, in order, until the cap; text with no blank lines falls back to its start
   - `skim_all(sources, total=24000)`
   - `TOPIC_SYSTEM`, `TOPIC_SCHEMA` and `topic_prompt(skims)`
@@ -69,18 +69,18 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - In `providers.py`, make `_find_script` return the JSON of any dict found under `structured_output`/`structuredOutput`, not only one with `turns` and `title`, so Grok CLI's structured output works for topics (with a unit test).
 
   Tests go in `tests/test_topics.py`. (AC-005.1, AC-005.5)
-- [ ] 3. **Server: suggest, choose, clear.**
+- [x] 3. **Server: suggest, choose, clear.**
   - `_start_topics` in `episode_jobs.py`, `_run_topics` in `jobs_more.py`, and the `PUT` handler in `episode_create.py`; two route lines each in `server.py` (keep it ≤350 lines).
   - `public_view` exposes topics as above and `work` while busy.
   - Clear topics on source add, tick and untick; apply the finish-time guard and restore the status on failure or Stop.
   - Members: `limits.take(who, "rewrites")` and the heavy slot.
 
   Tests go in `tests/test_topics_routes.py`, with `complete` faked as in the existing script tests. (AC-005.1, AC-005.2, AC-005.5)
-- [ ] 4. **Writing follows the choices.**
+- [x] 4. **Writing follows the choices.**
   - Add a `steer` argument to `write_cards` (including the chunk `note` path for long sources), `_card_prompt`, `_script_prompt`, `write_script` and `section_prompt`. Each adds its lines only when the steer is non-empty: after the `Focus:` line or the "No focus was given" line in the card and script prompts, and just before the blank line that precedes `NOTES:` in `section_prompt`.
   - `_run_script` and `_run_section` read `meta["topics"]`, ignoring it when its key is stale, and pass `steer_lines`.
   - `tests/test_prompt_golden.py` must pass unchanged. Add steer cases to `tests/test_topics.py`, and a route test that a Write after choices sends the lines (fake `complete` records the prompts). (AC-005.3)
-- [ ] 5. **The UI.** Add `static/topics.js` and `static/topics.css` (tokens only), linked from `index.html`, with:
+- [x] 5. **The UI.** Add `static/topics.js` and `static/topics.css` (tokens only), linked from `index.html`, with:
   - a **Suggest topics** / **Suggest again** quiet button beside the Focus label, disabled with the title `Tick a source with text first.` when no included source has text (same rule as the server: `word_count > 0`; the server checks the stripped text, and a source with words always has some)
   - chips as `<button type="button">` with `aria-label="<label>, <choice word>"`, cycling on click (Enter and Space come free); `+` and `−` glyphs and strike-through text, not colour alone; `min-height` and `min-width` 44 px on phone; wrapping flex
   - the hint line (`aria-live="polite"`)
@@ -88,7 +88,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - everything disabled while `busy(ep)`; a failed save reverts the chip and shows the usual toast; the shelf shows `Finding topics` when `work === "topics"`
 
   Add an `e2e/fixtures.mjs` helper `seedTopics` and `e2e/topics.spec.mjs`. (AC-005.1, AC-005.2, AC-005.4, AC-005.5)
-- [ ] 6. **Docs and the whole check.** Lower `scripts/baselines/file-size.json` for `script.py` and `app.js` to their final sizes (they must end no bigger than today: 639 and 1026). Update `specs/architecture.md` (`notes.py`, `topics.py`, `sources.js`, `topics.js`) and the README's feature list; refresh visual snapshots if the Sources screen has one. Then run `bash scripts/check.sh` in full.
+- [x] 6. **Docs and the whole check.** Lower `scripts/baselines/file-size.json` for `script.py` and `app.js` to their final sizes (they must end no bigger than today: 639 and 1026). Update `specs/architecture.md` (`notes.py`, `topics.py`, `sources.js`, `topics.js`) and the README's feature list; refresh visual snapshots if the Sources screen has one. Then run `bash scripts/check.sh` in full.
 
 ## Test strategy
 

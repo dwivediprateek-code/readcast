@@ -11,10 +11,12 @@ from pdf_podcast import limits, store, takes
 from pdf_podcast.errors import failed
 from pdf_podcast.providers import ProviderError
 from pdf_podcast.script import write_script
+from pdf_podcast.topics import active, steer_lines
 from pdf_podcast.store import (
     AccountGone,
     archive_script,
     episode_dir,
+    load_meta,
     load_script,
     load_sources,
     save_cards,
@@ -122,6 +124,7 @@ def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str,
     recording = False
     try:
         sources = load_sources(episode_id)
+        steer = steer_lines(active(load_meta(episode_id), sources))  # the choices saved on the server, never the request's
 
         def on_status(message: str) -> None:
             _raise_if_cancelled(episode_id)
@@ -135,6 +138,7 @@ def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str,
             focus,
             f"ses_pdfpodcast_{episode_id}",
             on_status,
+            steer,
         )
         save_cards(episode_id, cards)
         archive_script(episode_id)
@@ -288,7 +292,7 @@ def _discard_staged(episode_id: str) -> None:
 
 # Section rewrites and script imports live in jobs_more.py, which imports this module. They are
 # imported on first use so the two modules never wait on each other.
-_MOVED = ("_run_section", "_import_script", "_complete_json_retry")
+_MOVED = ("_run_section", "_run_topics", "_import_script", "_complete_json_retry")
 
 
 def __getattr__(name: str):

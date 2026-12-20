@@ -23,3 +23,7 @@ Shared terms used across Readcast specs, code, and UI.
 - **Take**: One finished recording of an episode, identified by a random id in `take.json` alongside its committed `recorded.json`, `words.json`, `episode.wav`, and `episode.mp3`.
 - **Staged recording**: Temporary `*.next.*` output files written during a TTS render and swapped into place atomically under `episode_lock` via a `commit.json` journal only once the recording finishes.
 - **Gone page**: The plain `404` HTML page (`gone.html`) returned for any stopped, disabled, missing, or malformed share link, or any invalid path under `/s`.
+- **Topic**: A short label (at most 40 characters) for something the included sources cover, suggested on demand by **Suggest topics** and saved in the episode's `meta.json` under `topics`, tied to the set of included sources it was made from. Added by `005-focus-topics`.
+- **Topic choice**: A topic's setting: neutral, **More** (fuller notes and more script time) or **Leave out** (no notes, so the script can't say it). Sent to the model as lines next to Focus, never inside it.
+- **Angle**: A suggested question the episode could answer, returned with the topics. Tapping it adds it to the Focus text.
+- **Skim**: What the topic call reads instead of full text: each included source's title, headings and paragraph openings, capped at 6,000 characters per source and 24,000 in all.

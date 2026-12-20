@@ -18,11 +18,27 @@ from pdf_podcast.script import (
 from pdf_podcast.store import (
     AccountGone,
     archive_script,
+    episode_lock,
     load_cards,
     load_meta,
     load_script,
+    load_sources,
     save_script,
+    update_meta,
 )
+from pdf_podcast.topics import (
+    FAILED as TOPICS_FAILED,
+    TOPIC_SCHEMA,
+    TOPIC_SYSTEM,
+    active,
+    clean_topics,
+    section_steer,
+    skim_all,
+    source_key,
+    topic_prompt,
+)
+
+TOPICS_CHANGED = "Your sources changed while finding topics. Suggest again."
 
 
 def _run_section(episode_id: str, section: str) -> None:
@@ -50,6 +66,7 @@ def _run_section(episode_id: str, section: str) -> None:
             section,
             cards,
             current,
+            section_steer(active(meta, load_sources(episode_id))),
         )
 
         def _shape(data):
@@ -93,6 +110,63 @@ def _run_section(episode_id: str, section: str) -> None:
         traceback.print_exc()
     finally:
         _finish(episode_id)
+
+
+def _resting_status(episode_id: str) -> str:
+    """The status an episode goes back to when a job that changes nothing ends or is stopped."""
+    if load_script(episode_id) is None:
+        return "ready"
+    return "done" if _audio_exists(episode_id) else "script_ready"
+
+
+def _run_topics(episode_id: str, model: str, key: str) -> None:
+    """One model call that skims the ticked sources and saves topics to choose from. Failing or stopping saves nothing."""
+    try:
+        everything = load_sources(episode_id)
+        sources = [s for s in everything if s.get("included", True) and (s.get("text") or "").strip()]
+        if source_key(everything) != key or not sources:
+            raise _SourcesChanged()
+        _raise_if_cancelled(episode_id)
+        session = f"ses_pdfpodcast_{episode_id}_topics"
+        try:
+            raw = complete(model, TOPIC_SYSTEM, topic_prompt(skim_all(sources)), TOPIC_SCHEMA, session)
+        except AccountGone:
+            raise
+        except Exception as exc:
+            traceback.print_exc()
+            raise ProviderError(TOPICS_FAILED) from exc
+        _raise_if_cancelled(episode_id)  # a Stop pressed while the model was working saves nothing
+        try:
+            found = clean_topics(parse_script(raw), [s["id"] for s in sources])
+        except Exception as exc:
+            traceback.print_exc()
+            raise ProviderError(TOPICS_FAILED) from exc
+        with episode_lock(episode_id):
+            if source_key(load_sources(episode_id)) != key:
+                raise _SourcesChanged()
+            update_meta(
+                episode_id,
+                topics={"key": key, **found},
+                status=_resting_status(episode_id),
+                message=f"Found {len(found['items'])} topics.",
+                error="",
+                work="",
+            )
+    except AccountGone:
+        pass
+    except _Cancelled:
+        _say(episode_id, status=_resting_status(episode_id), message="Stopped. No topics were saved.", error="", work="")
+    except _SourcesChanged:
+        _say(episode_id, status=_resting_status(episode_id), message=TOPICS_CHANGED, error="", work="")
+    except Exception as exc:
+        _say(episode_id, status=_resting_status(episode_id), message="", work="", **failed(exc))
+        traceback.print_exc()
+    finally:
+        _finish(episode_id)
+
+
+class _SourcesChanged(Exception):
+    """The ticked sources are not the ones the topics were asked for."""
 
 
 def _import_script(episode_id: str, source: dict) -> None:

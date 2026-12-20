@@ -9,6 +9,7 @@ from pdf_podcast.jobs import (
     _run_render,
     _run_script,
     _run_section,
+    _run_topics,
     _update,
     cancel,
     claim,
@@ -29,6 +30,7 @@ from pdf_podcast.store import (
     restore_script,
     save_script,
 )
+from pdf_podcast.topics import source_key
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, get_voice
 
 
@@ -72,6 +74,7 @@ class EpisodeJobsMixin:
                 status="scripting",
                 message="Reading each source.",
                 error="",
+                work="",
                 model=model,
                 mode=mode,
                 job=job,
@@ -109,6 +112,7 @@ class EpisodeJobsMixin:
                 status="rendering",
                 message="Starting Kokoro.",
                 error="",
+                work="",
                 host_voice=host_voice,
                 guest_voice=guest_voice,
                 speed=speed,
@@ -156,8 +160,35 @@ class EpisodeJobsMixin:
             limits.acquire_heavy(who)
             held = True
             limits.take(who, "rewrites")
-            _update(episode_id, status="scripting", message=f"Rewriting {section}.", error="")
+            _update(episode_id, status="scripting", message=f"Rewriting {section}.", error="", work="")
             spawn(_run_section, episode_id, section)
+        except Exception:
+            if held:
+                limits.release_heavy(who.get("id"))
+            release(episode_id)
+            raise
+        self._json(202, public_view(episode_id))
+
+    def _start_topics(self, episode_id: str) -> None:
+        """Suggest topics: one model call in the background, only when asked."""
+        body = self._read_json()
+        meta = load_meta(episode_id)
+        model = str(body.get("model") or meta.get("model") or DEFAULT_MODEL)
+        sources = load_sources(episode_id)
+        if not any(s.get("included", True) and (s.get("text") or "").strip() for s in sources):
+            raise ValueError("Tick a source with text first.")
+        who = self._who()
+        if not claim(episode_id):
+            self._error(409, "This episode is already working.")
+            return
+        clear_cancel(episode_id)
+        held = False
+        try:
+            limits.acquire_heavy(who)
+            held = True
+            limits.take(who, "rewrites")  # a press counts as one section rewrite (D-056)
+            _update(episode_id, status="scripting", message="Finding topics.", error="", work="topics")
+            spawn(_run_topics, episode_id, model, source_key(sources))
         except Exception:
             if held:
                 limits.release_heavy(who.get("id"))

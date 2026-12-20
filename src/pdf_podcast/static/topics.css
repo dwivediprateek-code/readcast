@@ -1,0 +1,19 @@
+/* Focus topics: the Suggest button's row, topic chips, the hint line and the angles. Tokens and the app's variables only. */
+.focus-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.focus-head .lab { margin-bottom: 0; }
+.topics { margin-top: 12px; display: grid; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.topic { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; max-width: 100%; padding: 6px 14px; border: 1px solid var(--edge); border-radius: var(--radius-field); background: var(--sheet); font-size: var(--text-small); font-weight: 500; text-align: left; }
+.topic:hover:not(:disabled) { background: var(--tint); }
+.topic .mark, .topic .label { line-height: 1.3; }
+.topic .mark { display: inline-block; min-width: 1ch; font-weight: 700; }
+.topic .label { overflow-wrap: anywhere; }
+.topic.more { border-color: var(--host); background: var(--tint); font-weight: 600; }
+.topic.out { color: var(--soft); border-style: dashed; }
+.topic.out .label { text-decoration: line-through; }
+.topic-hint { min-height: 3em; overflow-wrap: anywhere; }
+.angles { margin-top: 12px; display: grid; gap: 4px; }
+.angles ul { display: grid; gap: 8px; }
+.angle { display: block; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: var(--radius-field); background: none; font-size: var(--text-small); text-align: left; overflow-wrap: anywhere; }
+.angle:hover:not(:disabled) { background: var(--tint); }
+.focus-head .quiet { min-height: 44px; }

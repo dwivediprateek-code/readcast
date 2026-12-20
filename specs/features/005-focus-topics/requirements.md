@@ -1,6 +1,6 @@
 # 005 Focus topics (suggested on demand)
 
-Status: Approved
+Status: Done
 Implements: R-002
 Devices: both
 Capabilities: writing

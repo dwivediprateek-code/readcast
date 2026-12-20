@@ -269,6 +269,9 @@ def _find_script(obj) -> str:
         return ""
     if "turns" in obj and "title" in obj:
         return json.dumps(obj)
+    for key in ("structured_output", "structuredOutput"):
+        if isinstance(obj.get(key), dict):
+            return json.dumps(obj[key])
     for key in ("structured_output", "structuredOutput", "result", "text", "content", "message"):
         if key not in obj:
             continue
