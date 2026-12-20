@@ -13,7 +13,9 @@ from unittest import mock
 from pdf_podcast import jobs, limits, store
 from pdf_podcast.accounts import Accounts
 from pdf_podcast.providers import ProviderFailure
+from pdf_podcast.topics import source_key
 from tests.auth_helpers import FAST, ServerCase, seed_account
+from tests.recorded_fixture import make_recorded
 
 SCRIPT = {"title": "Done", "dek": "", "words": 3, "mode": "solo", "job": "brief", "turns": [{"speaker": "host", "section": "Open", "text": "One two three."}]}
 FAILED = "Couldn't find topics in these sources. Try again, or type a focus."
@@ -368,6 +370,28 @@ class TruthTests(TopicCase):
         view = self.api("PUT", "/sources", {"source_id": "s2", "included": True}).json()
         self.assertIsNone(view["topics"])
 
+    def test_two_sources_ticked_at_once_are_both_saved(self):
+        three = [{"id": f"s{n}", "title": f"Source {n}", "text": "Some words here.", "included": True, "kind": "text", "word_count": 3} for n in (1, 2, 3)]
+        episode = self.make_episode(self.account, sources=three)
+        real = store.ensure_sources
+
+        def slow(episode_id):
+            found = real(episode_id)
+            time.sleep(0.15)  # long enough for the other request to read the same list
+            return found
+
+        def untick(source_id):
+            self.api("PUT", "/sources", {"source_id": source_id, "included": False}, episode=episode)
+
+        with mock.patch("pdf_podcast.episode_create.ensure_sources", slow):
+            threads = [threading.Thread(target=untick, args=(sid,)) for sid in ("s1", "s2")]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        with self.in_scope(self.account):
+            self.assertEqual({s["id"]: s["included"] for s in store.load_sources(episode)}, {"s1": False, "s2": False, "s3": True})
+
     def test_adding_a_source_clears_topics(self):
         view = self.api("POST", "/sources", {"text": "More words about something.", "title": "Extra"}).json()
         self.assertIsNone(view["topics"])
@@ -426,6 +450,31 @@ class NothingAutomaticTests(TopicCase):
         self.assertIsNone(view["topics"])
         self.assertEqual(view["work"], "")
         self.assertNotIn("topics", self.meta())
+
+
+class PublicPagesTests(TopicCase):
+    """AC-005.5: topics and angles stay inside the app. The share page and the private feed never carry them."""
+
+    def test_the_share_page_the_transcript_and_the_feed_carry_no_topics_or_angles(self):
+        episode = make_recorded(self.account["id"], title="Owner Tea", real=False)
+        sources = [{"id": "s1", "title": "ZZSourceTitle", "text": "Tea\n\nTea is good.", "included": True, "kind": "text", "word_count": 4}]
+        found = {"key": source_key(sources), "items": [{"id": "t1", "label": "ZZTopicLabel", "about": "ZZTopicAbout", "sources": ["s1"], "size": "major", "choice": "more"}], "angles": ["ZZAngleText?"]}
+        with self.in_scope(self.account):
+            store.save_sources(episode, sources)
+            store.update_meta(episode, topics=found, focus="ZZFocusText")
+        self.assertEqual(self.view(episode=episode)["topics"]["items"][0]["label"], "ZZTopicLabel")  # the signed-in view does have them
+        token = self.owner.request("POST", f"/api/episodes/{episode}/share").json()["url"].rsplit("/s/", 1)[1]
+        feed = self.owner.call("GET", "/api/feed")["path"]
+        anon = self.new_client()
+        pages = {path: anon.get(path) for path in (f"/s/{token}", f"/s/{token}/transcript", feed)}
+        for path, reply in pages.items():
+            self.assertEqual(reply.status, 200, path)
+            for marker in ("ZZTopicLabel", "ZZTopicAbout", "ZZAngleText", "ZZFocusText", "ZZSourceTitle"):
+                self.assertNotIn(marker, reply.text(), (path, marker))
+        transcript = pages[f"/s/{token}/transcript"].json()
+        self.assertNotIn("topics", transcript)
+        self.assertNotIn("angles", transcript)
+        self.assertNotIn("topics", pages[feed].text().lower())
 
 
 BODY = " ".join(["word"] * 140)

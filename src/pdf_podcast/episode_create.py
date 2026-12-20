@@ -154,8 +154,7 @@ class EpisodeCreateMixin:
         load_meta(episode_id)
         who = self._who()
         limits.check_storage(who)
-        sources = ensure_sources(episode_id)
-        if len(sources) >= 8:
+        if len(ensure_sources(episode_id)) >= 8:
             raise ValueError("Leave some sources out. Eight is the limit for one episode.")
         content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if content_type == "application/json":
@@ -186,9 +185,12 @@ class EpisodeCreateMixin:
                     pdf_path.unlink(missing_ok=True)  # a file that couldn't be read must not keep using the member's storage
                 raise
             source = source_from_extract(extract, filename)
-        sources.append(source)
-        with episode_lock(episode_id):  # the topics belong to the old set of sources
-            save_sources(episode_id, sources)
+        with episode_lock(episode_id):  # read the list only now, after the slow part, so a source added or ticked meanwhile is not lost
+            sources = ensure_sources(episode_id)
+            if len(sources) >= 8:
+                raise ValueError("Leave some sources out. Eight is the limit for one episode.")
+            sources.append(source)
+            save_sources(episode_id, sources)  # the topics belong to the old set of sources
             _update(episode_id, message="Source added. Write the script again to include it.", topics=None)
         limits.forget_storage(self._account)
         self._json(200, public_view(episode_id))
@@ -199,14 +201,14 @@ class EpisodeCreateMixin:
             _update(episode_id, focus=str(body.get("focus") or "")[:500])
         source_id = str(body.get("source_id") or "")
         if source_id:
-            sources = ensure_sources(episode_id)
-            match = next((source for source in sources if source.get("id") == source_id), None)
-            if match is None:
-                raise ValueError("Unknown source.")
-            match["included"] = bool(body.get("included"))
-            if not any(source.get("included", True) for source in sources):
-                raise ValueError("Leave at least one source in this recording.")
-            with episode_lock(episode_id):  # the topics belong to the old set of sources
+            with episode_lock(episode_id):  # read, change and save in one go; the topics belong to the old set of sources
+                sources = ensure_sources(episode_id)
+                match = next((source for source in sources if source.get("id") == source_id), None)
+                if match is None:
+                    raise ValueError("Unknown source.")
+                match["included"] = bool(body.get("included"))
+                if not any(source.get("included", True) for source in sources):
+                    raise ValueError("Leave at least one source in this recording.")
                 save_sources(episode_id, sources)
                 _update(episode_id, topics=None)
         self._json(200, public_view(episode_id))
