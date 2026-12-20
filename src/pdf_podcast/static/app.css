@@ -44,6 +44,11 @@ svg { display: block; fill: currentColor; }
 .soft { color: var(--soft); }
 .small { font-size: 14px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Every count, time and date keeps its width as it changes. */
+.num, .contents button, .marks button, .versions li, .saved, .line .who { font-variant-numeric: tabular-nums; }
+/* One failure line for the sign-in page and the dialogs: a filled "!" badge, then the sentence, wrapping under the sentence, not the badge. */
+.fail { display: flex; align-items: flex-start; gap: 8px; color: var(--ink); font-weight: 600; }
+.fail::before { content: "!"; flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--ink); color: var(--sheet); font-weight: 800; line-height: 1; }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 18px; border-radius: 8px; border: 1px solid var(--edge); background: transparent; font-weight: 600; text-decoration: none; color: var(--ink); white-space: nowrap; }
@@ -150,6 +155,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter) 80px; }
 .hero .dek { margin-top: 14px; max-width: 66ch; color: var(--soft); font-size: 17px; }
 .transport { display: flex; align-items: center; gap: 8px 14px; margin-top: 24px; flex-wrap: wrap; }
 .transport .clock { font-weight: 600; margin-left: 4px; }
+.transport .quiet, .bar .end .quiet { min-height: 44px; }
+.quiet.rate { min-width: 44px; justify-content: center; }   /* the speed button is 44 x 44 to touch, though the "1×" stays small */
 .hero-strip { margin-bottom: 48px; padding-top: 12px; }
 .reading { display: grid; grid-template-columns: 240px minmax(0, 68ch); gap: 64px; align-items: start; }
 .contents { position: sticky; top: 24px; max-height: calc(100dvh - 160px); overflow: auto; }

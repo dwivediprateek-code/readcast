@@ -9,7 +9,7 @@ const passwordFields = ["password-current", "password-new", "password-again"].ma
 let passwordBusy = false;
 
 const charCount = (text) => [...text].length;                     // the server counts characters, not UTF-16 units
-const passwordSay = (text, bad) => { passwordStatus.textContent = text; passwordStatus.classList.toggle("bad", Boolean(bad)); };
+const passwordSay = (text, bad) => { passwordStatus.textContent = text; passwordStatus.classList.toggle("bad", Boolean(bad)); passwordStatus.classList.toggle("fail", Boolean(bad)); };
 
 function showPasswords(shown) {
   for (const field of passwordFields) field.type = shown ? "text" : "password";
