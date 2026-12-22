@@ -120,8 +120,10 @@ class GateMixin:
         try:
             if not auth.same_origin(method, self.headers, self._base()):
                 self._error(403, "Blocked.")
-            elif self._sharing:
-                self._share_request(raw) if reading else self._share_not_allowed()
+            elif self._sharing and reading:
+                self._share_request(raw)
+            elif self._sharing:  # only a listening report may be sent here; share_page.py says which paths take what
+                self._share_listen(raw) if method == "POST" else self._share_not_allowed(raw)
             elif reading and (path in ("/podcast.xml", "/feed") or path.startswith("/feed/")):
                 self._feed_request(path)
             elif reading and path.startswith("/static/"):

@@ -176,6 +176,21 @@ def _current(episode_id: str, folder: Path) -> dict:
     return {**take_from_meta(load_meta(episode_id)), "id": _stamp(folder)}
 
 
+def current_light(episode_id: str) -> tuple[str, float] | None:
+    """(take id, duration in seconds) of the recording on disk, or None. Takes no lock: take.json is replaced in one step,
+    so this sees the old take or the new one, never half of one. The id is the one `_current` gives (and /transcript shows)."""
+    try:
+        folder = episode_dir(episode_id)
+        take = _read_json(folder / "take.json")
+        if not (isinstance(take, dict) and isinstance(take.get("id"), str) and take["id"]):
+            take = {**take_from_meta(load_meta(episode_id)), "id": _stamp(folder)}
+        duration = take.get("duration")
+        number = isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration == duration
+        return take["id"], float(duration) if number else 0.0
+    except (OSError, ValueError, AccountGone):
+        return None
+
+
 def snapshot(episode_id: str) -> dict | None:
     """The last finished recording as a whole, or None. Opens no audio and measures nothing."""
     from pdf_podcast import timing
