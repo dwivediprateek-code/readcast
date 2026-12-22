@@ -426,6 +426,7 @@ After the spec is frozen, change notes go here too.
 - **Why:** Smallest version that is safe to put on a public domain, consistent with how the private feed already behaves.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/003-share-episode/requirements.md`
+- **Superseded in part by D-060:** the "no analytics" on the share page (anonymous listening stats are added by `006-listen-stats`).
 
 ## D-043 · Spec review round 1 (Gemini Neon) · Costly to change
 
@@ -623,3 +624,75 @@ After the spec is frozen, change notes go here too.
 - **Why:** Neon's plan review findings were all applied (D-058); there's no data migration and rollback is a revert.
 - **Date:** 2026-12-20
 - **Affects:** `specs/features/005-focus-topics/plan.md`
+
+## D-060 · 006 anonymous listening stats on share links · Cheap
+
+- **Question:** Can the owner see how long someone listened to an episode?
+- **Answer:** Yes, for share links only: anonymous per-link stats (plays, total time listened, finished plays, last played) in the Share dialog, seen only by the episode's own account. The listener's page looks unchanged and reports playback progress while audio plays. No names, IP addresses, cookies or device ids.
+- **Decided by:** Owner accepted the recommended option (2026-12-21)
+- **Why:** Today the server only logs requests, which can't tell listening time. Counting on the share page is the smallest change that answers the question without identifying anyone. This lifts 003's out-of-scope line "play counts or any analytics on shared links" and D-042's "no analytics" on the share page; ADR 0003 named view counts as a reason to revisit it.
+- **Date:** 2026-12-21
+- **Affects:** `specs/features/006-listen-stats/requirements.md`; partly supersedes D-042 (analytics only)
+
+## D-061 · 006 change note · Cheap
+
+- **Question:** How does `006-listen-stats` change the frozen product spec?
+- **Answer:** R-009 gets a change note (listening stats in the Share dialog, `POST /s/<token>/listen`). "Privacy and data" says plays of a shared link are counted anonymously and deleted with the link. The feature changes AC-001.1 (a new open route), AC-003.1 (dialog), AC-003.2 (page reports progress; `POST` at one path under `/s`), AC-003.3 and AC-003.5 (stats deleted with the link).
+- **Decided by:** Agent default (follows D-060)
+- **Why:** Keep spec and code in sync before building.
+- **Date:** 2026-12-21
+- **Affects:** `specs/product/spec.md` R-009, Privacy and data; `specs/roadmap.md`; `specs/traceability.md`
+
+## D-062 · 006 agent defaults · Cheap
+
+- **Question:** The smaller choices in the `006-listen-stats` draft.
+- **Answer:**
+  - A play is a visit (one page load) with at least 10 seconds of audio playing. Plays count visits, not people; reloading makes a new play. No device id means repeat visits can't be merged, and the dialog says so in one line.
+  - Time listened is real playing time (paused, buffering and seeking excluded), so `2×` counts half. Heard is the unique seconds of the recording played in one visit; a play is finished at 90% heard.
+  - Last played is the time of the latest report, shown in the viewer's time zone.
+  - Reports go every ~30 s while playing and on pause, end and hide/close, fire-and-forget, never retried. Up to 30 s of a visit can go uncounted.
+  - The play id lives in page memory only; no cookie and no new `localStorage` key.
+  - Server caps: heard ≤ recording length; time listened grows by at most real elapsed time + 5 s per report and 3× the recording length per play; a play counts for 6 hours; 200 new plays per link per day; body ≤ 1 KB; valid reports always answer `204`. Anyone with the link can still add plausible fake plays; the caps bound it, which is enough for a personal-mvp.
+  - Stats belong to the link: Stop sharing, episode delete, account removal and `readcast stop-sharing` delete them; disabling keeps them; re-recording keeps them.
+  - Figures load when the dialog opens; no live updates.
+  - Only the episode's own account sees them; the owner can't see members' stats (as D-029); nothing on the machine CLI.
+  - The existing request log stays as it is (it prints the connecting address and masks the token). Stats themselves store no address.
+- **Decided by:** Agent default
+- **Why:** Smallest honest version of what the owner accepted in D-060, consistent with how share links and isolation already behave.
+- **Date:** 2026-12-21
+- **Affects:** AC-006.1 to AC-006.5, non-functional requirements, Out of scope
+- **Superseded in part by D-064:** the play threshold, the server caps, what is stored, and where stats are kept.
+
+## D-063 · 006 conflicts with ADR 0003 · Costly
+
+- **Question:** ADR 0003 says "Only `GET` and `HEAD` are allowed" under `/s`. Reports need a write. How?
+- **Answer:** One exception: `POST /s/<token>/listen`, answered by the share dispatcher before the session check, with the same headers, same-origin rule, single `404` and log masking as the rest of `/s`. Every other path and method under `/s` is unchanged. `sdd-plan` records this as a new ADR that amends ADR 0003; the link shape itself (the one-way door) does not change.
+- **Decided by:** Agent default (implied by the owner's choice in D-060)
+- **Why:** A `GET` with side effects could be triggered by link previewers and prefetchers; a single narrow `POST` keeps the rest of ADR 0003 intact.
+- **Date:** 2026-12-21
+- **Affects:** AC-006.3; `docs/adr/0003-share-links-and-one-step-recordings.md` (amended at plan time)
+- **Superseded in part by D-064:** other methods on `/s/<token>/listen` answer `405` with `Allow: POST`.
+
+## D-064 · 006 spec review fixes (Gemini Neon) · Cheap
+
+- **Question:** How do Neon's review findings on the `006-listen-stats` draft (and the catches it took from the discarded DeepSeek draft) resolve?
+- **Answer:** All applied to `requirements.md`:
+  1. **Forged reports:** a play's first report counts at most 45 s of time listened; heard is capped at twice the play's counted time listened plus 5 s (playback is at most `2×`), as well as at the recording's length. Faking a finished 60-minute play now takes about 30 minutes of real reporting.
+  2. **Short recordings:** the play threshold is 10 s or the whole recording if shorter; finished stays at 90% heard.
+  3. **Take switch:** only the episode's current take is counted (`takes.py` keeps no previous take). A play is tied to the take of its first report; on a take switch the page makes a new play id, so a visit spanning a re-recording can count as two plays. Figures never go down and heard stays within its own recording.
+  4. **No per-day history:** stored are total plays plus today's date and new-play count for the 200/day cap; earlier days are discarded.
+  5. **Failure and race cases:** a damaged stats file is left untouched (not overwritten, so nothing is lost silently), reports for that link aren't counted, playback and the link work, the dialog shows `Couldn't load listening stats.` with **Try again**, and Stop sharing still deletes it. Reports racing with Stop sharing, episode delete or account removal never bring stats back or leave orphan files. **Last played** moves only when a report counts something. **Create link** shows `No plays yet.` at once. Share with stats works while a job runs. Stats are kept next to the share links, outside episode folders, so they count towards no storage cap and can't block `migrate --undo`.
+  6. **Nits:** `Implements: R-009, R-007`; back-pointer under D-042; on `/s/<token>/listen`, `GET`/`HEAD` get the `404` page and other methods `405` with `Allow: POST`; exact formats for Listened (`1 h`, `1 h 12 min`) and Last played (year shown only for earlier years, 24-hour time).
+- **Decided by:** Agent default (owner asked for all six fixes, 2026-12-22)
+- **Why:** Each finding pointed at a real hole or contradiction; none changes what the owner accepted in D-060.
+- **Date:** 2026-12-22
+- **Affects:** AC-006.1 to AC-006.5, non-functional requirements, Out of scope; `specs/product/spec.md` R-009; supersedes parts of D-062 and D-063
+
+## D-065 · 006 approved, run unattended · Cheap
+
+- **Question:** Is `006-listen-stats` approved, and how should it run?
+- **Answer:** Approved as written, with the owner accepting the points listed at approval: plays can still be faked at real-time speed, listeners get no notice or opt-out, a visit spanning a re-recording counts twice, a damaged stats file stops counting until Stop sharing, and the plan needs an ADR amending ADR 0003. The owner asked to run plan, build and validate unattended. The agent treats the plan as agreed once Neon's review is applied, and stops before merge and deploy, which change the live site. Anything on the AGENTS.md stop-and-ask list (a new dependency, a data migration, a new one-way door, scope growth) still stops the run.
+- **Decided by:** Owner (approval and unattended run); agent (where the run stops)
+- **Why:** The owner wants it done without stepping through each "next"; merge and deploy stay with the owner.
+- **Date:** 2026-12-22
+- **Affects:** `specs/features/006-listen-stats/`
