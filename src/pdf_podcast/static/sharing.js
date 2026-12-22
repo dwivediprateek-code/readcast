@@ -25,7 +25,56 @@ function markShared(e, on) {
   document.querySelectorAll('[data-shared-for="' + e.id + '"]').forEach((el) => { el.hidden = !on; });
 }
 
+/* ---------- how the link has been listened to (spec 006) ---------- */
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n) => String(n).padStart(2, "0");
+let statsAsk = 0;         // each load takes a number; an answer that finds a newer number is dropped
+
+function listenedText(seconds) {
+  if (!(seconds >= 60)) return "under 1 min";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes + " min";
+  return Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + (minutes % 60) + " min" : "");
+}
+
+/* "21 Dec, 14:05" in this device's time zone, with the year only when it isn't the current one. Built by hand so no locale changes it. */
+function lastPlayedText(iso, now) {
+  const at = new Date(iso);
+  if (!iso || Number.isNaN(at.getTime())) return "";
+  const year = at.getFullYear() === now.getFullYear() ? "" : " " + at.getFullYear();
+  return at.getDate() + " " + MONTHS[at.getMonth()] + year + ", " + two(at.getHours()) + ":" + two(at.getMinutes());
+}
+
+function drawStats(s) {
+  const box = $("share-stats");
+  if (!(s.plays > 0)) { box.replaceChildren(h("p", { class: "small" }, "No plays yet.")); return; }
+  const item = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
+  box.replaceChildren(
+    h("dl", { class: "stats" }, item("Plays", String(s.plays)), item("Listened", listenedText(s.listened)),
+      item("Finished", s.finished + " of " + s.plays + (s.plays === 1 ? " play" : " plays")), item("Last played", lastPlayedText(s.last, new Date()))),
+    h("p", { class: "soft small" }, "A play is a visit that listened for 10 seconds or more (or to all of a shorter episode). No names or devices are recorded."));
+}
+
+async function loadStats(retry) {
+  const id = sharedNow.id;
+  const mine = ++statsAsk;
+  try {
+    const stats = await api("/api/episodes/" + id + "/share/stats");
+    if (mine !== statsAsk) return;
+    drawStats(stats);
+    if (retry) focusLink();
+  } catch (err) {
+    if (mine !== statsAsk) return;
+    const again = h("button", { class: "btn", type: "button", onclick: (event) => { event.currentTarget.disabled = true; loadStats(true); } }, "Try again");
+    $("share-stats").replaceChildren(h("p", { class: "small" }, "Couldn't load listening stats."), again);
+    if (retry) again.focus();   // a retry that fails again keeps the keyboard on Try again
+  }
+}
+
 function drawShare(link) {
+  statsAsk += 1;   // whatever was being asked for belongs to the last picture
+  $("share-stats").replaceChildren();
   const on = !!link;
   $("share-make").hidden = on;
   $("share-have").hidden = !on;
@@ -50,11 +99,12 @@ async function openShare(e) {
     drawShare(link.shared ? link : null);
   } catch (err) { toast(err.message); return; }
   shareBox.showModal();
-  if ($("share-make").hidden) focusLink(); else $("share-create").focus();
+  if ($("share-make").hidden) { focusLink(); loadStats(false); } else $("share-create").focus();
 }
 
 function closeShare() { shareBox.close(); }
 shareBox.addEventListener("close", () => {
+  statsAsk += 1;
   const button = sharedNow && document.querySelector('[data-share="' + sharedNow.id + '"]');
   if (button) button.focus();
 });
@@ -69,6 +119,7 @@ $("share-create").addEventListener("click", async () => {
     const link = await api("/api/episodes/" + sharedNow.id + "/share", "POST");
     markShared(sharedNow, true);
     drawShare(link);
+    drawStats({ plays: 0 });   // a new link has no plays, so there is nothing to ask
     focusLink();
   } catch (err) { $("share-status").textContent = err.message; } finally { button.disabled = false; }
 });

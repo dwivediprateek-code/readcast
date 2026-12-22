@@ -1,7 +1,7 @@
 # Access
 
 Covers: Accounts, sign-in, session cookies, guess limiting, same-origin protection, episode isolation, usage limits, migration, and password management
-Last changed by: 004-shorter-passwords
+Last changed by: 006-listen-stats
 
 How this part of the product behaves today. Read this, not old feature folders, to learn current behaviour. Feature folders keep the history; this file keeps the present.
 
@@ -9,9 +9,9 @@ How this part of the product behaves today. Read this, not old feature folders, 
 
 ### Default-deny access gate
 
-Every HTTP request on every method (`GET`, `HEAD`, `POST`, `PUT`, `DELETE`) passes one gate before route matching, regardless of whether it arrives via the public tunnel, Tailscale, LAN, or `127.0.0.1`. Without a valid session, `/` and `/index.html` return a standalone sign-in page (app name, username field, password field, and **Sign in** button only — no header, episode titles, covers, or counts), and every other non-open route answers `401` with `Cache-Control: no-store`. Only the sign-in page, `POST /signin`, `GET /signin` (which redirects `303` to `/`), `/static/` assets, per-account private feeds (`/feed/<secret>/...`), and public episode share links (`/s/<token>` and `/s/<token>/{audio,cover,transcript}`) are reachable without a session; if no accounts exist yet, the sign-in page instructs the owner to run `readcast set-password` on the machine and blocks sign-in (`503`).
+Every HTTP request on every method (`GET`, `HEAD`, `POST`, `PUT`, `DELETE`) passes one gate before route matching, regardless of whether it arrives via the public tunnel, Tailscale, LAN, or `127.0.0.1`. Without a valid session, `/` and `/index.html` return a standalone sign-in page (app name, username field, password field, and **Sign in** button only — no header, episode titles, covers, or counts), and every other non-open route answers `401` with `Cache-Control: no-store`. Only the sign-in page, `POST /signin`, `GET /signin` (which redirects `303` to `/`), `/static/` assets, per-account private feeds (`/feed/<secret>/...`), and public episode share links (`/s/<token>`, `/s/<token>/{audio,cover,transcript}` and the listening-report route `POST /s/<token>/listen`) are reachable without a session; if no accounts exist yet, the sign-in page instructs the owner to run `readcast set-password` on the machine and blocks sign-in (`503`).
 
-From: AC-001.1, AC-002.2, AC-003.2
+From: AC-001.1, AC-002.2, AC-003.2, AC-006.3
 
 ### Sign-in on phone and desktop
 

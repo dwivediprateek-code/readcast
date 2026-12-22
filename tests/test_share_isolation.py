@@ -92,6 +92,16 @@ class IsolationCase(ServerCase, unittest.TestCase):
                     cross = self.stranger.request(method, f"/s/{token}{route}", headers={"Sec-Fetch-Site": "cross-site"}, same_origin=False)
                     self.assertEqual(cross.status, 403, (method, route))
 
+    def test_a_listening_report_follows_the_same_gone_rules_as_a_read(self):
+        body = {"take": "abcdef012345", "play": "A" * 22, "listened": 20, "heard": 20}
+        for path in (f"/s/{self.shared}/listen", f"/s/{self.token}/listen?x={self.private}", f"/s/{self.token}/listen;x=1", f"/s/{self.token}/../{self.other_token}/listen", f"/s/{self.token}//listen", f"/s/{self.token.upper()}/listen"):
+            reply = self.stranger.request("POST", path, body=body)
+            self.assertIn(reply.status, (404, 405), path)
+            if reply.status == 404:
+                self.assertEqual(reply.body, self.wrong.body, path)
+        for path in (f"/s/{self.shared}/listen", f"/s/{self.token}/listen?x={self.private}", f"/s/{self.token.upper()}/listen"):
+            self.assertEqual(self.stranger.request("POST", path, body=body).status, 404, path)
+
     def test_a_signed_in_person_sees_the_same_404_for_what_is_not_theirs(self):
         for client in (self.owner, self.member):
             reply = client.get("/s/" + "y" * 32 + "/transcript")

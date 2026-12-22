@@ -9,10 +9,13 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import math
 import re
+import time
+from datetime import date
 from urllib.parse import parse_qs, urlparse
 
-from pdf_podcast import media, takes
+from pdf_podcast import listens, media, takes
 from pdf_podcast.store import account_scope, episode_dir, load_meta, load_script
 from pdf_podcast.voices import get_voice
 
@@ -21,6 +24,9 @@ DUMMY = "A" * 32  # a malformed token still goes through the same lookup, with t
 KINDS = ("audio", "cover", "transcript")
 HEX32 = re.compile(r"[a-f0-9]{32}")  # an episode id: never allowed anywhere in a share address
 TAKE = re.compile(r"[a-f0-9]{12}")
+PLAY = re.compile(r"[A-Za-z0-9_-]{22}")
+REPORT_KEYS = {"take", "play", "listened", "heard"}
+REPORT_LIMIT = 1024  # bytes: a report is four small fields
 PLACEHOLDER = re.compile(r"\{\{(TITLE|DESCRIPTION|IMAGE|BASE|PLACE)\}\}")
 GONE = "This link doesn't work any more. Ask the person who sent it for a new one."
 HEADERS = (("Cache-Control", "no-store"), ("X-Robots-Tag", "noindex"), ("Referrer-Policy", "no-referrer"))
@@ -37,17 +43,81 @@ def _name(voice_id: str | None) -> str:
         return "Host"
 
 
+def _listen_shaped(parts: list[str]) -> bool:
+    return len(parts) == 4 and parts[:2] == ["", "s"] and parts[3] == "listen"
+
+
+def _report(body: bytes):
+    """The four fields of a listening report, or None when anything is off. Strict: exact keys, no booleans, finite numbers."""
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or set(data) != REPORT_KEYS:
+        return None
+    take, play = data["take"], data["play"]
+    if not (isinstance(take, str) and TAKE.fullmatch(take) and isinstance(play, str) and PLAY.fullmatch(play)):
+        return None
+    for name in ("listened", "heard"):
+        value = data[name]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not (0 <= value <= 1e7) or not math.isfinite(value):
+            return None
+    return take, play, float(data["listened"]), float(data["heard"])
+
+
 class SharePageMixin:
     _sharing = False
 
-    def _share_not_allowed(self) -> None:
+    def _share_not_allowed(self, raw: str = "") -> None:
+        parts = raw.split("/")
         body = b'{"error":"Not allowed."}'
         self.send_response(405)
-        self.send_header("Allow", "GET, HEAD")
+        self.send_header("Allow", "POST" if _listen_shaped(parts) else "GET, HEAD")
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _share_listen(self, raw: str) -> None:
+        """POST /s/<token>/listen: one listening report. 204 whether it was counted or ignored; the gone page for a bad link."""
+        parts = raw.split("/")
+        if not _listen_shaped(parts):
+            self._share_not_allowed(raw)
+            return
+        length = self.headers.get("Content-Length") or ""
+        if self.headers.get("Transfer-Encoding") or not length.isascii() or not length.isdigit():
+            self.close_connection = True
+            self._error(400, "That report could not be read.")
+            return
+        if int(length) > REPORT_LIMIT:
+            self.close_connection = True
+            self._error(413, "That report is too large.")
+            return
+        body = self.rfile.read(int(length))
+        auth = self._auth()
+        token = parts[2] if TOKEN.fullmatch(parts[2]) else None
+        found = auth.shares.lookup(token or DUMMY, auth.accounts)  # the same work as a GET, whatever the answer
+        if token is None or found is None or HEX32.search(urlparse(self.path).query) or HEX32.search(raw):
+            self._gone()
+            return
+        account, episode = found
+        with account_scope(account):
+            if not (episode_dir(episode) / "episode.mp3").exists():
+                self._gone()
+                return
+            report = _report(body)
+            if report is None:
+                self._error(400, "That report could not be read.")
+                return
+            take, play, listened, heard = report
+            current = takes.current_light(episode)  # never the episode lock: a busy recording must not slow a share page
+            if current is None:
+                self._gone()
+                return
+            if take == current[0]:
+                listens.record(auth.shares.dir, token, take, current[1], play, listened, heard, time.time(), date.today().isoformat())
+        self.send_response(204)
+        self.end_headers()
 
     def _gone(self) -> None:
         body = media.versioned((media.STATIC / "gone.html").read_text(encoding="utf-8")).replace("{{MESSAGE}}", html.escape(GONE)).encode()

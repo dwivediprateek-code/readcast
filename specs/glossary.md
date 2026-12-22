@@ -25,5 +25,8 @@ Shared terms used across Readcast specs, code, and UI.
 - **Gone page**: The plain `404` HTML page (`gone.html`) returned for any stopped, disabled, missing, or malformed share link, or any invalid path under `/s`.
 - **Topic**: A short label (at most 40 characters) for something the included sources cover, suggested on demand by **Suggest topics** and saved in the episode's `meta.json` under `topics`, tied to the set of included sources it was made from. Added by `005-focus-topics`.
 - **Topic choice**: A topic's setting: neutral, **More** (fuller notes and more script time) or **Leave out** (no notes, so the script can't say it). Sent to the model as lines next to Focus, never inside it.
+- **Play**: One visit to a share link that listened to one recording for 10 seconds of real playing time, or to the end of a recording shorter than that. Plays count visits, not people. Added by `006-listen-stats`.
+- **Time listened**: Real time the audio was playing on a share page, added up over all plays (10 minutes at `2×` is 5 minutes).
+- **Heard**: How much of the recording one play covered, ignoring repeats and skips; a play that heard 90% is **Finished**.
 - **Angle**: A suggested question the episode could answer, returned with the topics. Tapping it adds it to the Focus text.
 - **Skim**: What the topic call reads instead of full text: each included source's title, headings and paragraph openings, capped at 6,000 characters per source and 24,000 in all.

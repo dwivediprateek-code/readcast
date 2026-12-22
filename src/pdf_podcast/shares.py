@@ -14,6 +14,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from pdf_podcast import listens
 from pdf_podcast.authfiles import _read_json, _stat_key, atomic_write, auth_dir, dir_lock
 
 TOKEN_CHARS = 32  # secrets.token_urlsafe(24): 192 bits
@@ -79,12 +80,13 @@ class Shares:
             if self.path.exists() and not (isinstance(data, dict) and data.get("v") == 1 and isinstance(data.get("links"), dict)):
                 raise ShareError("shares.json is damaged. Nothing was changed.")
             links = data["links"] if data else {}
-            before = json.dumps(links, sort_keys=True)
+            before, tokens = json.dumps(links, sort_keys=True), set(links)
             result = fn(links)
             if json.dumps(links, sort_keys=True) != before:
                 atomic_write(self.path, json.dumps({"v": 1, "links": links}))
                 with self._guard:
                     self._key = None  # the next read sees the new file
+                listens.delete(self.dir, tokens - set(links))  # a link's stats go with it, only once the link is really gone
             return result
 
     def create(self, account: str, episode: str) -> str:
@@ -150,3 +152,4 @@ def prune_account(directory: Path, account_id: str) -> None:
     kept = {t: row for t, row in links.items() if not (isinstance(row, dict) and row.get("account") == account_id)}
     if len(kept) != len(links):
         atomic_write(path, json.dumps({"v": 1, "links": kept}))
+        listens.delete(directory, set(links) - set(kept))

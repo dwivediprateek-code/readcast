@@ -26,6 +26,7 @@ ROUTES = [
     ("GET", EP, ""),
     ("GET", EP + "/audio", "/audio"),
     ("GET", EP + "/share", "/share"),
+    ("GET", EP + "/share/stats", "/share/stats"),
     ("GET", EP + "/words", "/words"),
     ("GET", EP + "/cover", "/cover"),
     ("GET", EP + "/chapters.json", "/chapters.json"),
@@ -59,9 +60,10 @@ OPEN = [
     ("GET", "/static/app.css", "/static/"),
     ("GET", "/signin", "/signin"),
     ("POST", "/signin", "/signin"),
-    # Share links answer without a session on purpose (AC-003.2): only GET and HEAD, only with a working token.
+    # Share links answer without a session on purpose (AC-003.2): GET and HEAD, and POST at /s/<token>/listen only (AC-006.3), always with a working token.
     ("GET", "/s", "/s"),
     ("GET", "/s/x", "/s/"),
+    ("POST", "/s/x/listen", "/s/"),
 ]
 APP_ADDRESS = ["/", "/index.html", "/?episode=abc", "/index.html?x=1"]
 

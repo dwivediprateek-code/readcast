@@ -21,6 +21,7 @@ EPISODE_ROUTES = [
     ("GET", ""),
     ("GET", "/audio"),
     ("GET", "/share"),
+    ("GET", "/share/stats"),
     ("GET", "/words"),
     ("GET", "/cover"),
     ("GET", "/chapters.json"),

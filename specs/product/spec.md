@@ -2,7 +2,7 @@
 
 Status: Frozen
 Version: v1.1
-Frozen on: 2026-12-19 (R-009 added 2026-12-20; R-007 password minimum changed by 004 on 2026-12-20; R-002 focus topics added by 005 on 2026-12-20)
+Frozen on: 2026-12-19 (R-009 added 2026-12-20; R-007 password minimum changed by 004 on 2026-12-20; R-002 focus topics added by 005 on 2026-12-20; R-009 listening stats added by 006 on 2026-12-21)
 
 ## One-page summary
 
@@ -66,13 +66,14 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Why:** The owner and members want to send a single episode to a friend without giving them an account.
 - **Rules and limits:** One link per episode, at least 128 random bits, working until its owner chooses Stop sharing. A link reaches only its own episode and only its last recording. Owner and members can both share; on the machine the owner sees counts per account and can stop all of one person's links.
 - **Edge cases:** Deleting the episode or disabling or removing the account stops its link at once. Detail in `specs/features/003-share-episode/requirements.md`.
+- **Change (006-listen-stats):** The Share dialog shows anonymous stats for the episode's link: plays (visits that listened 10 seconds or more, or to all of a shorter episode), total time listened, finished plays and when it was last played. The listener's page looks the same and reports playback progress to `POST /s/<token>/listen`. Stats are kept next to the share links (outside episode folders and storage caps) and deleted with the link. Detail in `specs/features/006-listen-stats/requirements.md`.
 
 ## Privacy and data
 
 - Episode data (sources, notes, scripts, audio, covers, word timings) is stored locally under `episodes/` (excluded from git), separated by account.
 - Playback positions, theme, and highlight mode are stored in browser `localStorage`.
 - Deleting an episode removes its entire folder from disk.
-- Accounts behind username and password (R-007, R-008). Password hashes, session hashes and feed secrets stay on the machine, outside git. Members' episodes are private from other people in the app, but whoever runs the machine can read them on disk; members are told so. An episode someone chooses to share (R-009) can be heard and read by anyone with its link, until they stop sharing it.
+- Accounts behind username and password (R-007, R-008). Password hashes, session hashes and feed secrets stay on the machine, outside git. Members' episodes are private from other people in the app, but whoever runs the machine can read them on disk; members are told so. An episode someone chooses to share (R-009) can be heard and read by anyone with its link, until they stop sharing it. Plays of a shared link are counted anonymously (plays, time listened, how much was heard, when); no names, IP addresses, cookies or device ids are stored for this, and the counts are deleted when the link stops.
 
 ## Non-functional requirements
 

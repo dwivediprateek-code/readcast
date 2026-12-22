@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 006 Listening stats
+
+- **See if your link landed**: **Share** on a shared episode now shows how many times it was played, the total time listened, how many plays reached the end, and when it was last played. A new link says "No plays yet."
+- **Nothing changes for listeners**: The listener's page looks and plays the same. Stats are anonymous (no names, devices or IP addresses), and they're deleted when you stop sharing.
+
 ### 005 Focus topics
 
 - **Suggest topics**: On the Sources screen, **Suggest topics** reads a skim of your sources and shows the topics they cover, plus a few angles the episode could take. Nothing runs until you press it, so writing without it is exactly as before.

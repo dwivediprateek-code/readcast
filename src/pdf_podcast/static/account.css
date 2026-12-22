@@ -35,6 +35,15 @@ dialog.feed { width: min(480px, calc(100vw - 24px)); padding: 0; border: 0; bord
 .ep-tools .shared-tag { margin: 0 8px 0 0; }
 .feed .row[hidden], .feed .ask[hidden] { display: none; }
 
+/* How a share link has been listened to: four figures, two to a row on a narrow screen. */
+#share-stats { display: grid; gap: 10px; justify-items: start; margin: 12px 0; }
+#share-stats p { margin: 0; }
+#share-stats .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; width: 100%; }
+#share-stats .stats div { display: grid; gap: 2px; align-content: start; }
+#share-stats dt { font-size: var(--text-small); color: var(--soft); }
+#share-stats dd { margin: 0; }
+@media (min-width: 520px) { #share-stats .stats { grid-template-columns: repeat(4, auto); justify-content: space-between; } }
+
 /* A narrow phone can't fit the tabs, Shared, Share and Delete on one line (it clipped Delete at 390 and Share at 320):
    the tabs keep their underline and the actions get their own row beneath, so nothing is cut off or pushed past the edge. */
 @media (max-width: 600px) {
