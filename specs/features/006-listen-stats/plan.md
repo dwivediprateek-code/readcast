@@ -1,6 +1,6 @@
 # 006 Listening stats for share links: plan
 
-Status: Draft
+Status: Agreed
 
 Spec: [requirements.md](requirements.md). Decisions: D-060 to D-065. ADR: [0004](../../../docs/adr/0004-listen-reports-under-share-links.md) (amends 0003).
 
@@ -46,44 +46,46 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
 - [ ] 1. **Counting rules and the stats store** (AC-006.4, AC-006.5). This task adds the new `src/pdf_podcast/listens.py`, with these functions:
   - `key(token)`;
   - `path_for(dir, token)`;
-  - `load(dir, token)`, which returns the figures, `None` for no file, or raises `Damaged`;
+  - `load(dir, token)`, which returns the figures, `None` for no file, or raises `Damaged`. Don't use `authfiles._read_json`, because it returns `None` both for a missing file and for an unreadable one. `FileNotFoundError` means no file. Any other `OSError`, `UnicodeDecodeError` or `ValueError`, or the wrong shape, means `Damaged`, and a damaged file is never written over;
   - `record(dir, token, take_id, duration, play, listened, heard, now, today)`, which returns True when it counted something;
   - `delete(dir, tokens)`, which the caller runs while holding the lock.
 
   Inside `record`, under `dir_lock`, the steps run in this order:
   1. Check the token is still in `shares.json`, or do nothing.
   2. Load the file. If it is damaged, return False.
-  3. Prune open plays whose `start` is more than 6 h ago.
-  4. If the play is open but tied to another take, ignore it.
-  5. If the play is new:
-     - require `listened >= 10`, or `duration < 10` and `heard >= duration - 0.5`;
+  3. If `duration <= 0`, ignore the report.
+  4. If the play is open and its `start` is more than 6 h ago, ignore the report. Expired plays stay in `open` as tombstones, so they can't come back as new plays. Prune only plays whose `start` is more than 12 h ago. The page also stops reporting a play 6 h after it began.
+  5. If the play is open but tied to another take, ignore it.
+  6. If the play is new:
+     - require `listened >= 10`, or `duration < 10` and both `listened >= duration / 2 - 0.5` (playback is at most `2×`) and `heard >= duration - 0.5`. Check heard after step 8's cap;
      - reset `day`/`day_plays` when `today` changed;
      - ignore it when `day_plays >= 200`;
      - count the play, with listened capped at `min(reported, 45, 3 * duration)`.
-  6. If the play is already open, cap listened at `min(reported, prev + (now - seen) + 5, 3 * duration)` and never lower it.
-  7. Cap heard at `min(reported, duration, 2 * listened + 5)` and never lower it.
-  8. Count finished once, when heard reaches `0.9 * duration`.
-  9. Set `seen` and `last` only when something grew.
+  7. If the play is already open, cap listened at `min(reported, prev + (now - seen) + 5, 3 * duration)` and never lower it.
+  8. Cap heard at `min(reported, duration, 2 * listened + 5)` and never lower it.
+  9. Count finished once, when heard reaches `0.9 * duration`.
+  10. Set `seen` and `last` only when something grew.
 
-  The task also wires `delete` into `Shares.stop`, `Shares.stop_all` and `shares.prune_account`, inside the lock they already hold. A delete removes the file even when it is damaged, and ignores a file that is missing.
+  The task also wires `delete` into `Shares.stop`, `Shares.stop_all` and `shares.prune_account`, inside the lock they already hold, and *after* `shares.json` has been written, so a failed write doesn't drop stats. `listens/` is removed when it becomes empty. Check that `readcast migrate --undo` is not blocked by a `listens/` folder, empty or not, once every link is stopped. A delete removes the file even when it is damaged, and ignores a file that is missing.
 
-  Tests go in `tests/test_listens.py`. They cover every cap and its boundary, the daily-cap reset, the 6 h expiry, the take tie, never lowering a figure, repeated and out-of-order reports, Last played moving only when something grew, the threshold for short recordings, and file modes. They also cover a damaged file left byte-for-byte untouched, a restart (a new process reads the same file), and deletion by each of the four paths. A thread race fires reports during `stop()` and asserts that no file is left and nothing came back. A test also checks that the stored keys are exactly the allowed set.
+  Tests go in `tests/test_listens.py`. They cover every cap and its boundary, the daily-cap reset, the 6 h expiry (a report for an expired play is ignored, and doesn't become a new play), a forged short-recording play with `listened = 0` not being counted, the take tie, never lowering a figure, repeated and out-of-order reports, Last played moving only when something grew, the threshold for short recordings, and file modes. They also cover a damaged file left byte-for-byte untouched, a restart (a new process reads the same file), and deletion by each of the four paths. A thread race fires reports during `stop()` and asserts that no file is left and nothing came back. A test also checks that the stored keys are exactly the allowed set.
 - [ ] 2. **The report route** (AC-006.3, AC-006.4, AC-006.5).
-  - Add `takes.current_light(episode_id)`, which returns `(take_id, duration)` or None and takes no lock.
-  - In `gate.py`, under `self._sharing`, send `POST` to `self._share_listen(raw)` and keep `_share_not_allowed()` for every other non-read method.
+  - Add `takes.current_light(episode_id)`, which returns `(take_id, duration)` or None and takes no lock. It uses the same fallback as `takes._current`: with no `take.json`, the id comes from `_stamp(folder)` and the duration from `meta.json`. So older episodes report against the same take id that `/transcript` gives the page. It returns None on `OSError` or `AccountGone`.
+  - In `gate.py`, under `self._sharing`, send `POST` to `self._share_listen(raw)`, and every other non-read method to `self._share_not_allowed(raw)`. `share_page.py` decides `Allow: POST` or `Allow: GET, HEAD` from the path shape; `gate.py` doesn't.
   - In `share_page.py`, add `_share_listen`:
-    1. Answer anything other than `/s/<token>/listen` with `405`, `Allow: GET, HEAD`, exactly as today.
+    1. Check only the path *shape*, `["", "s", <anything>, "listen"]`. Answer any other shape with `405`, `Allow: GET, HEAD`, exactly as today. Don't check the token here: a malformed token on the listen path (`POST /s/bad/listen`) must get the gone `404`, not `405`.
     2. Read `Content-Length`. If it is missing, not digits, or comes with `Transfer-Encoding`, answer `400`. If it is over 1024, answer `413` and set `close_connection`.
     3. Read the body.
-    4. Run the same constant-work `lookup` as GET. If that fails, answer the gone `404`.
+    4. Run the same constant-work `lookup` as GET (`TOKEN.fullmatch`, otherwise `DUMMY`, plus the `HEX32` checks on the path and query, as in `_share_request`). If any of these fails, answer the gone `404`.
     5. If the episode has no `episode.mp3`, answer `404`.
-    6. Validate strictly. That means exact keys, no booleans, and finite numbers from 0 to 1e7. If anything fails, answer `400` with one line.
+    6. Validate strictly. That means exact keys, `take` matching `[a-f0-9]{12}`, `play` matching `[A-Za-z0-9_-]{22}`, no booleans, and finite numbers from 0 to 1e7. If anything fails, answer `400` with one line.
     7. If `take` isn't the current take, answer `204`.
     8. Otherwise call `listens.record(..., now=time.time(), today=date.today().isoformat())` and answer `204`.
-  - Make `_share_not_allowed` take an `allow` argument, so `/s/<token>/listen` with `PUT`/`DELETE`/`PATCH` answers `405 Allow: POST`.
+  - `_share_not_allowed(raw)` answers `/s/<token>/listen` with `PUT`/`DELETE`/`PATCH` with `405 Allow: POST`.
   - The headers stay those of `/s` (`noindex`, `no-referrer`, `no-store`), with no `Set-Cookie`.
   - Tests go in a new `tests/test_listen_routes.py`, run against a real `ReadcastServer` on a temp home:
-    - every status above;
+    - every status above, including `GET` and `HEAD` on `/s/<token>/listen` (the gone `404`), `PUT`/`DELETE`/`PATCH` there (`405 Allow: POST`), and `POST /s/<malformed>/listen` (the gone `404`);
+    - an episode with no `take.json` counts reports against its stamp id;
     - cross-site `403`;
     - a stopped, disabled or wrong token returns a body byte-identical to the GET gone page;
     - other `/s` paths still `405 Allow: GET, HEAD` for `POST`;
@@ -104,10 +106,10 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - Stop sharing, then Create link, shows zeros;
     - disable then enable keeps the figures;
     - re-recording keeps the figures.
-- [ ] 4. **The listener page reports** (AC-006.2). This task adds `static/share-report.js`, about 80 lines, loaded by `share.html` after `share.js`.
-  - It exposes `shareReport.watch(audio, base)` and `shareReport.take(takeId, duration)`. `share.js` calls `take()` from `show()` whenever a take is shown, including a take switch.
+- [ ] 4. **The listener page reports** (AC-006.2). This task adds `static/share-report.js`, about 80 lines, loaded by `share.html` *before* `share.js`.
+  - It exposes `shareReport.watch(audio, base)` and `shareReport.take(takeId, duration)`. `share.js` calls `take()` from `show()` whenever a take is shown, including a take switch, and it must do so *before* setting `audio.src`. Changing `src` clears `audio.played`, so the old play's final report has to be sent first.
   - On a new take, it sends the old play's final report if anything grew, then starts a fresh play id. The id is 16 random bytes from `crypto.getRandomValues`, base64url, 22 characters, and is kept only in a variable.
-  - Listened is wall-clock time while the audio is playing: add `performance.now()` deltas between `timeupdate`s when `!audio.paused && !audio.seeking && audio.readyState >= 3`, with each delta capped at 1.5 s.
+  - Listened is wall-clock time while the audio is playing: add `performance.now()` deltas between `timeupdate`s when `!audio.paused && !audio.seeking && audio.readyState >= 3`, with each delta capped at 1.5 s. Reset the tick time on `pause`, `waiting`, `seeking` and `ended`, and add the tail delta before sending on `pause`, `ended`, `visibilitychange` and `pagehide`. A throttled background tab may undercount, which the spec allows.
   - Heard is the sum of `audio.played` ranges, capped at `duration`.
   - The threshold is reached at listened ≥ 10, or at `ended` when `duration < 10`. From then on it sends a report:
     - at once;
@@ -120,17 +122,24 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - `document.cookie` is unchanged and the `localStorage` keys are unchanged;
     - aborted reports (`route.abort()`) leave playback, seeking and the transcript working;
     - a take switch makes a new play id;
-    - no report is sent below the threshold.
-  - To reach the threshold quickly, use `playbackRate = 2` and Playwright's clock where it applies. Keep the new tests under about 30 s of wall time.
+    - no report is sent below the threshold;
+    - a `404` on `/listen` (the link stopped mid-play) is dropped quietly and does *not* show the gone view;
+    - a recording shorter than 10 s reaches the threshold on `ended`;
+    - `pause` sends a report, and a second `pause` with nothing new sends none.
+  - **Timing:** native `<audio>` plays in real time. `page.clock` doesn't speed it up, and `playbackRate` doesn't shorten wall-clock listening. So:
+    - use a recording shorter than 10 s for the threshold-on-`ended` test (generate one in the test fixture, as the existing fixtures do);
+    - use one real 10–12 s play at `1×` for the 10-second threshold test;
+    - don't test the 30 s interval in the browser; keep it a named constant checked by reading the code path.
+  - Start playback by a real click/tap (and `Space` on desktop), not only `audio.play()`. Keep the new tests under about 45 s of wall time per project.
   - The page's existing visual snapshots must not change. Do not update them.
 - [ ] 5. **The Share dialog shows stats** (AC-006.1).
   - In `index.html`, add `<div id="share-stats" aria-live="polite">` inside `#share-have`, below the link.
-  - In `sharing.js`, after `drawShare(link)` for a shared episode, fetch `/share/stats` once:
-    - on success, render a `<dl>` with four `div`s (`dt` label, `dd` figure) and the quiet note line (exact text in AC-006.1);
+  - In `sharing.js`, clear `#share-stats` as soon as the dialog opens. Then, *after* `showModal()` and without blocking it, fetch `/share/stats` once. Guard the fetch with a request counter, so an answer that arrives after the dialog closed, moved to another episode, or after Create link or Stop sharing is dropped:
+    - on success, render a `<dl>` with four `div`s (`dt` label, `dd` figure) and the quiet note line (exact text in AC-006.1). Finished reads `N of 1 play` or `N of M plays`;
     - with zero plays, show one line, `No plays yet.`;
     - on any failure (including a network error), show `Couldn't load listening stats.` and a **Try again** button (`button`, 44 px, reachable by `Tab`) that fetches once more.
   - **Create link** draws `No plays yet.` with no request.
-  - Add the pure helpers `listenedText(seconds)` and `lastPlayedText(iso, now)`. They use `Intl.DateTimeFormat` with `day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"`, plus the year only when it isn't the current year. They must produce exactly `21 Dec, 14:05` and `21 Dec 2025, 14:05` in the `en-GB` locale. Build the string from `formatToParts`, not the locale's default joiner, so the comma is exact.
+  - Add the pure helpers `listenedText(seconds)` and `lastPlayedText(iso, now)`. `lastPlayedText` uses the `Date` local getters (`getDate`, `getMonth`, `getFullYear`, `getHours`, `getMinutes`), so it follows the device's time zone. Months come from a fixed `["Jan", …, "Dec"]` list and hours and minutes are zero-padded, so no locale quirk (`Sept`, `24:05`) leaks in. Show the year only when `getFullYear()` differs from `now`'s. The output must be exactly `21 Dec, 14:05` or `21 Dec 2025, 14:05`.
   - Figures are set with `textContent` only.
   - In the stylesheet that already styles `#share` (find it with `grep -l share src/pdf_podcast/static/*.css`), lay out two columns on narrow screens and four on wide ones. Use tokens only (`node scripts/check-tokens.mjs`).
   - Tests go in `e2e/share-dialog.spec.mjs`:
@@ -138,7 +147,12 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - `No plays yet.` after Create link, with no stats request (counted with `page.on("request")`);
     - the load error and **Try again** working, by touch and by `Tab`/`Enter`;
     - an unshared episode shows no stats;
-    - 360 px with no sideways scroll;
+    - close and reopen fetches again, and the figures don't change while the dialog stays open;
+    - `1 of 1 play` and `2 of 3 plays`;
+    - Copy and Stop sharing still work while the load error shows;
+    - a slow stats answer that arrives after Stop sharing doesn't draw;
+    - the `dt`/`dd` pairs (each label is read with its figure);
+    - at 360 px, two rows with no sideways scroll;
     - the formats checked via `page.evaluate` under `timezoneId` and a fixed clock;
     - new snapshots: stats, no plays and error, at 360 px and desktop, light and dark (12 pictures).
 

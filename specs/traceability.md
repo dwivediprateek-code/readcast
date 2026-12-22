@@ -32,8 +32,8 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 | R-002 | 005-focus-topics | AC-005.3 | `tests/test_prompt_golden.py`, `tests/test_topics.py`, `tests/test_topics_routes.py` | Done |
 | R-002 | 005-focus-topics | AC-005.4 | `e2e/topics.spec.mjs` | Done |
 | R-002 | 005-focus-topics | AC-005.5 | `tests/test_topics.py`, `tests/test_topics_routes.py`, `e2e/topics.spec.mjs` | Done |
-| R-009 | 006-listen-stats | AC-006.1 | _(sdd-plan)_ | Approved |
-| R-009 | 006-listen-stats | AC-006.2 | _(sdd-plan)_ | Approved |
-| R-009, R-007 | 006-listen-stats | AC-006.3 | _(sdd-plan)_ | Approved |
-| R-009 | 006-listen-stats | AC-006.4 | _(sdd-plan)_ | Approved |
-| R-009 | 006-listen-stats | AC-006.5 | _(sdd-plan)_ | Approved |
+| R-009 | 006-listen-stats | AC-006.1 | `tests/test_share_routes.py`, `e2e/share-dialog.spec.mjs` | Approved |
+| R-009 | 006-listen-stats | AC-006.2 | `e2e/share-page.spec.mjs` | Approved |
+| R-009, R-007 | 006-listen-stats | AC-006.3 | `tests/test_listen_routes.py`, route tables | Approved |
+| R-009 | 006-listen-stats | AC-006.4 | `tests/test_listens.py`, `tests/test_listen_routes.py` | Approved |
+| R-009 | 006-listen-stats | AC-006.5 | `tests/test_listens.py`, `tests/test_share_routes.py` | Approved |

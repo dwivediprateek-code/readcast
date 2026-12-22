@@ -696,3 +696,24 @@ After the spec is frozen, change notes go here too.
 - **Why:** The owner wants it done without stepping through each "next"; merge and deploy stay with the owner.
 - **Date:** 2026-12-22
 - **Affects:** `specs/features/006-listen-stats/`
+
+## D-066 · 006 plan review (Gemini Neon) and plan agreed · Cheap
+
+- **Question:** How do Neon's findings on the `006-listen-stats` plan resolve, and is the plan agreed?
+- **Answer:** All applied to `plan.md`:
+  - **Blocker: 6-hour expiry.** Expired plays are kept as tombstones for up to 12 h, so a late report is ignored rather than counted again as a new play.
+  - **Blocker: malformed tokens.** `POST /s/<bad>/listen` gets the gone `404`, not `405`, because the path shape is checked before the token.
+  - **Blocker: script order.** `share-report.js` loads before `share.js`, and a take's final report is sent before `audio.src` changes, which would clear `audio.played`.
+  - **Short-recording forgery.** A play only counts when listened is at least half the duration minus 0.5 s, and a duration of `0` is ignored.
+  - **Damaged and missing files.** A damaged file is told apart from a missing one without `_read_json`.
+  - **Older episodes.** `current_light` uses the same fallback as `_current`, so episodes with no `take.json` still count.
+  - **Order of writes.** Stats are deleted only after `shares.json` is written, and `listens/` is removed when it becomes empty.
+  - **Stale dialog answers.** A request counter in the dialog drops answers that arrive too late.
+  - **Allow header.** `share_page.py` decides the `Allow` value.
+  - **Dates.** Built from fixed month names instead of locale formatting.
+  - **Realistic e2e timing.** A short fixture is used for the threshold-on-end test, and one real 10–12 s play for the 10 s threshold.
+  - **Missing tests added.** Stop mid-play doesn't trigger the gone view; a pause with nothing new sends no report; reopening the dialog fetches again; `1 of 1 play`; Copy works while the error shows; the methods on `/listen`; the screen-reader label pairs.
+- **Decided by:** Agent (applied the review); owner pre-agreed the plan under the unattended run in D-065.
+- **Why:** Each finding pointed at a real defect or test gap, and none changes the approved spec. The only spec edit is that each open play stores the time of its latest counted report, which the time cap needs.
+- **Date:** 2026-12-22
+- **Affects:** `specs/features/006-listen-stats/plan.md`, `requirements.md` AC-006.5
