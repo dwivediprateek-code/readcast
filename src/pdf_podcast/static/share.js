@@ -8,6 +8,7 @@ const view = $("view");
 const bar = $("bar");
 const audio = h("audio", { id: "player", preload: "metadata" });
 document.body.append(audio);
+shareReport.watch(audio, BASE);
 
 const mem = {
   key: (name) => "readcast-listen-" + (name === "place" ? PLACE : name),
@@ -186,6 +187,7 @@ function show(next, resume, playing) {
   });
   heroWatch.observe(grand);
 
+  shareReport.take(data.take, total);   // before the audio changes: that clears what the last recording played
   audio.src = BASE + "/audio?take=" + encodeURIComponent(data.take);
   audio.playbackRate = audio.defaultPlaybackRate = rate();
   audio.addEventListener("loadedmetadata", () => { if (at) audio.currentTime = at; }, { once: true });

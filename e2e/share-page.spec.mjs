@@ -181,3 +181,103 @@ for (const scheme of ["light", "dark"]) {
     expect(page2.violations.map((v) => v.id + ": " + v.nodes.map((n) => n.target).join(" "))).toEqual([]);
   });
 }
+
+// ---------- AC-006.2: the page reports what is heard, invisibly ----------
+
+/** Catch the listening reports (answered 204, or by `answer`). Returns the list of parsed bodies, and the raw requests. */
+async function catchReports(page, answer = { status: 204, body: "" }) {
+  const reports = [];
+  const requests = [];
+  await page.route("**/listen", (route) => {
+    requests.push(route.request());
+    reports.push(JSON.parse(route.request().postData() || "null"));
+    return answer === "abort" ? route.abort() : route.fulfill(answer);
+  });
+  return { reports, requests };
+}
+const play = (page, testInfo) => press(page.locator("#view .play.big"), testInfo);
+const takeOf = async (page, where = path) => (await (await page.request.get(where + "/transcript")).json()).take;
+
+test("a play is reported once it passes 10 seconds, on pause, and not again when nothing is new", async ({ page, context }, testInfo) => {
+  const { reports, requests } = await catchReports(page);
+  await open(page);
+  const take = await takeOf(page);
+  await play(page, testInfo);
+  await page.waitForTimeout(4000);
+  expect(reports).toHaveLength(0); // under the threshold: nothing is sent
+  await expect.poll(() => reports.length, { timeout: 15_000 }).toBe(1);
+  const first = reports[0];
+  expect(Object.keys(first).sort()).toEqual(["heard", "listened", "play", "take"]);
+  expect(first.take).toBe(take);
+  expect(first.play).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  expect(first.listened).toBeGreaterThanOrEqual(10);
+  expect(first.listened).toBeLessThan(14);
+  expect(first.heard).toBeGreaterThanOrEqual(9);
+  await play(page, testInfo); // pause
+  await expect.poll(() => reports.length).toBe(2);
+  expect(reports[1].play).toBe(first.play);
+  expect(reports[1].listened).toBeGreaterThanOrEqual(first.listened);
+  await page.evaluate(() => document.getElementById("player").dispatchEvent(new Event("pause"))); // a second pause with nothing new
+  await page.waitForTimeout(600);
+  expect(reports).toHaveLength(2);
+  // Nothing was stored, sent or drawn for it.
+  expect(await context.cookies()).toEqual([]);
+  expect(requests.every((r) => !("cookie" in r.headers()))).toBe(true);
+  const keys = await page.evaluate(() => Object.keys(localStorage).sort());
+  expect(keys.every((k) => /^readcast-listen-(rate|mark|[a-f0-9]{12})$/.test(k))).toBe(true); // the page's own place, speed and highlight, nothing new
+  expect(await page.evaluate(() => document.cookie)).toBe("");
+  expect(await page.locator(".notice").count()).toBe(0);
+});
+
+test("failing reports change nothing for the listener: playback, seeking and the transcript carry on", async ({ page }, testInfo) => {
+  const { reports } = await catchReports(page, "abort");
+  await open(page);
+  await play(page, testInfo);
+  await expect.poll(() => reports.length, { timeout: 15_000 }).toBe(1);
+  const before = await position(page);
+  await page.waitForTimeout(1500);
+  expect(await position(page)).toBeGreaterThan(before); // still playing
+  await press(page.locator("#view .words .w", { hasText: /^Let$/ }), testInfo);
+  await expect.poll(() => position(page)).toBeGreaterThanOrEqual(30);
+  await expect(page.locator("#view .words .s.now")).toContainText("Let us wrap up");
+  await holdStill(page);
+  await expect(page.locator(".notice")).toHaveCount(0);
+  await expect(page.locator("body.gone")).toHaveCount(0);
+  expect(reports.length).toBeGreaterThanOrEqual(1);
+});
+
+test("a recording shorter than 10 seconds counts when it ends, and a stopped link's 404 is dropped quietly", async ({ page }, testInfo) => {
+  const short = files.server.seedRecorded({ title: "Short One", seconds: 4 });
+  const where = files.server.share(short);
+  const { reports } = await catchReports(page, { status: 404, contentType: "text/html", body: "gone" });
+  await open(page, where);
+  await play(page, testInfo);
+  await expect.poll(() => reports.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  const last = reports[reports.length - 1];
+  expect(last.take).toBe(await takeOf(page, where));
+  expect(last.listened).toBeGreaterThanOrEqual(3);
+  expect(last.heard).toBeGreaterThanOrEqual(3.5);
+  await page.waitForTimeout(500);
+  await expect(page.locator("h1")).toHaveText("Short One"); // the 404 did not turn the page into the gone view
+  await expect(page.locator("body.gone")).toHaveCount(0);
+});
+
+test("a new recording is a new play with a new id", async ({ page }, testInfo) => {
+  const mine = files.server.seedRecorded({ title: "First Take", seconds: 4 });
+  const where = files.server.share(mine);
+  const { reports } = await catchReports(page);
+  await open(page, where);
+  await play(page, testInfo);
+  await expect.poll(() => reports.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  const one = reports[reports.length - 1];
+  files.server.reRecord(mine, { title: "Second Take", seconds: 4 });
+  await askAgain(page);
+  await expect(page.locator("h1")).toHaveText("Second Take");
+  const seen = reports.length;
+  await play(page, testInfo);
+  await expect.poll(() => reports.length, { timeout: 15_000 }).toBeGreaterThan(seen);
+  const two = reports[reports.length - 1];
+  expect(two.take).not.toBe(one.take);
+  expect(two.play).not.toBe(one.play);
+  expect(two.take).toBe(await takeOf(page, where));
+});

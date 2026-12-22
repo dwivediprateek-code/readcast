@@ -106,7 +106,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - Stop sharing, then Create link, shows zeros;
     - disable then enable keeps the figures;
     - re-recording keeps the figures.
-- [ ] 4. **The listener page reports** (AC-006.2). This task adds `static/share-report.js`, about 80 lines, loaded by `share.html` *before* `share.js`.
+- [x] 4. **The listener page reports** (AC-006.2). This task adds `static/share-report.js`, about 80 lines, loaded by `share.html` *before* `share.js`.
   - It exposes `shareReport.watch(audio, base)` and `shareReport.take(takeId, duration)`. `share.js` calls `take()` from `show()` whenever a take is shown, including a take switch, and it must do so *before* setting `audio.src`. Changing `src` clears `audio.played`, so the old play's final report has to be sent first.
   - On a new take, it sends the old play's final report if anything grew, then starts a fresh play id. The id is 16 random bytes from `crypto.getRandomValues`, base64url, 22 characters, and is kept only in a variable.
   - Listened is wall-clock time while the audio is playing: add `performance.now()` deltas between `timeupdate`s when `!audio.paused && !audio.seeking && audio.readyState >= 3`, with each delta capped at 1.5 s. Reset the tick time on `pause`, `waiting`, `seeking` and `ended`, and add the tail delta before sending on `pause`, `ended`, `visibilitychange` and `pagehide`. A throttled background tab may undercount, which the spec allows.
