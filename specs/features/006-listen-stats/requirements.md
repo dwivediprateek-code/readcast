@@ -90,7 +90,7 @@ Words used below:
 - **And** re-recording the episode keeps the link's stats; later plays are measured against the new recording.
 - **And** stats survive a server restart. A damaged or unreadable stats file is left untouched rather than overwritten: reports for that link are answered `204` and not counted, the link keeps playing, and the dialog shows the load error (AC-006.1) until **Stop sharing** clears it.
 - **And** stats are kept on the machine next to the share links, outside the episode folders, so they count towards no member's storage cap. Since they go when the links go, they leave nothing behind for `readcast migrate --undo` to refuse over.
-- **And** what is stored per link is only: total plays, total time listened, the number of finished plays, the time of the latest counted report, today's date with today's count of new plays (for the daily cap; earlier days are discarded, so no per-day history is kept), and, for plays still open, the play id, its take, start time, time listened and heard. No name, IP address, user agent, referrer, cookie or device id is stored.
+- **And** what is stored per link is only: total plays, total time listened, the number of finished plays, the time of the latest counted report, today's date with today's count of new plays (for the daily cap; earlier days are discarded, so no per-day history is kept), and, for plays still open, the play id, its take, start time, the time of its latest counted report, time listened and heard. No name, IP address, user agent, referrer, cookie or device id is stored.
 
 ## Changes to existing behaviour
 
