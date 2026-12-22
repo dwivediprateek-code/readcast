@@ -32,8 +32,8 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 | R-002 | 005-focus-topics | AC-005.3 | `tests/test_prompt_golden.py`, `tests/test_topics.py`, `tests/test_topics_routes.py` | Done |
 | R-002 | 005-focus-topics | AC-005.4 | `e2e/topics.spec.mjs` | Done |
 | R-002 | 005-focus-topics | AC-005.5 | `tests/test_topics.py`, `tests/test_topics_routes.py`, `e2e/topics.spec.mjs` | Done |
-| R-009 | 006-listen-stats | AC-006.1 | `tests/test_share_routes.py` (`StatsTests`), `e2e/share-dialog.spec.mjs` | Validated |
-| R-009 | 006-listen-stats | AC-006.2 | `e2e/share-page.spec.mjs` | Validated |
-| R-009, R-007 | 006-listen-stats | AC-006.3 | `tests/test_listen_routes.py`, `tests/test_auth_routes.py`, `tests/test_isolation_routes.py`, `tests/test_share_isolation.py` | Validated |
-| R-009 | 006-listen-stats | AC-006.4 | `tests/test_listens.py`, `tests/test_listens_load.py`, `tests/test_listen_routes.py` | Validated |
-| R-009 | 006-listen-stats | AC-006.5 | `tests/test_listens.py`, `tests/test_listen_routes.py`, `tests/test_share_routes.py` | Validated |
+| R-009 | 006-listen-stats | AC-006.1 | `tests/test_share_routes.py` (`StatsTests`), `e2e/share-dialog.spec.mjs` | Done |
+| R-009 | 006-listen-stats | AC-006.2 | `e2e/share-page.spec.mjs` | Done |
+| R-009, R-007 | 006-listen-stats | AC-006.3 | `tests/test_listen_routes.py`, `tests/test_auth_routes.py`, `tests/test_isolation_routes.py`, `tests/test_share_isolation.py` | Done |
+| R-009 | 006-listen-stats | AC-006.4 | `tests/test_listens.py`, `tests/test_listens_load.py`, `tests/test_listen_routes.py` | Done |
+| R-009 | 006-listen-stats | AC-006.5 | `tests/test_listens.py`, `tests/test_listen_routes.py`, `tests/test_share_routes.py` | Done |
