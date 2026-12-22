@@ -66,8 +66,9 @@ async function loadStats(retry) {
     if (retry) focusLink();
   } catch (err) {
     if (mine !== statsAsk) return;
-    $("share-stats").replaceChildren(h("p", { class: "small" }, "Couldn't load listening stats."),
-      h("button", { class: "btn", type: "button", onclick: (event) => { event.currentTarget.disabled = true; loadStats(true); } }, "Try again"));
+    const again = h("button", { class: "btn", type: "button", onclick: (event) => { event.currentTarget.disabled = true; loadStats(true); } }, "Try again");
+    $("share-stats").replaceChildren(h("p", { class: "small" }, "Couldn't load listening stats."), again);
+    if (retry) again.focus();   // a retry that fails again keeps the keyboard on Try again
   }
 }
 

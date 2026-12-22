@@ -52,7 +52,7 @@ def _int(value) -> bool:
 
 
 def _valid(data) -> bool:
-    if not isinstance(data, dict) or set(data) != FILE_FIELDS or data["v"] != 1:
+    if not isinstance(data, dict) or set(data) != FILE_FIELDS or not (type(data["v"]) is int and data["v"] == 1):
         return False
     if not (_int(data["plays"]) and _int(data["finished"]) and _int(data["day_plays"]) and _num(data["listened"]) and data["listened"] >= 0):
         return False
@@ -63,7 +63,7 @@ def _valid(data) -> bool:
     for play, row in data["open"].items():
         if not isinstance(play, str) or not isinstance(row, dict) or set(row) != PLAY_FIELDS:
             return False
-        if not (isinstance(row["take"], str) and isinstance(row["done"], bool) and all(_num(row[k]) for k in ("start", "seen", "listened", "heard"))):
+        if not (isinstance(row["take"], str) and isinstance(row["done"], bool) and all(_num(row[k]) for k in ("start", "seen", "listened", "heard")) and row["listened"] >= 0 and row["heard"] >= 0):
             return False
     return True
 
@@ -79,7 +79,7 @@ def load(directory: Path, token: str) -> dict | None:
         raise Damaged(str(exc)) from exc
     try:
         data = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise Damaged("not JSON") from exc
     if not _valid(data):
         raise Damaged("wrong shape")
@@ -151,8 +151,8 @@ def record(directory: Path, token: str, take_id: str, duration: float, play: str
             grew = True
         else:
             capped = min(listened, row["listened"] + max(0.0, now - row["seen"]) + SLACK, LENGTH_FACTOR * duration)
-            more = max(row["listened"], capped)
-            heard_now = max(row["heard"], min(heard, duration, SPEED_LIMIT * more + SLACK))
+            more = round(max(row["listened"], capped), 3)  # rounded first, so a sub-millisecond bump is not growth
+            heard_now = round(max(row["heard"], min(heard, duration, SPEED_LIMIT * more + SLACK)), 3)
             if more > row["listened"] or heard_now > row["heard"]:
                 data["listened"] += more - row["listened"]
                 row["listened"], row["heard"], grew = more, heard_now, True

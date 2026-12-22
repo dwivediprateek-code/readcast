@@ -14,7 +14,7 @@ const shareReport = (() => {
   let takeId = "";
   let length = 0;
   let play = "";                 // this play's id: made here, kept in this variable only
-  let began = 0;
+  let began = 0;                // Date.now() when the threshold was met, as the server starts the play then
   let listened = 0;              // seconds of real time the audio was playing
   let last = 0;                  // performance.now() of the last tick while playing, else 0
   let reached = false;           // the play's threshold has been met
@@ -59,9 +59,15 @@ const shareReport = (() => {
   }
 
   function halt() { if (timer) { clearInterval(timer); timer = null; } }
-  function every() { tick(); if (!reached && listened >= THRESHOLD) reached = true; send(); }
+  function reach(short) {        // the play begins once its threshold is met, which may happen in a tail added on pause or close
+    if (reached || !(listened >= THRESHOLD || short)) return;
+    reached = true;
+    began = Date.now();
+  }
+  function every() { tick(); reach(false); send(); }
   function leave() {             // hidden or closing: add what has played since the last tick, and report what is known
     if (last) { listened += step(); last = playing() ? performance.now() : 0; }
+    reach(false);
     send();
   }
 
@@ -71,13 +77,13 @@ const shareReport = (() => {
       audio = element;
       base = address;
       audio.addEventListener("playing", () => { last = performance.now(); if (!timer) timer = setInterval(every, EVERY); });
-      audio.addEventListener("timeupdate", () => { tick(); if (!reached && listened >= THRESHOLD) { reached = true; send(); } });
+      audio.addEventListener("timeupdate", () => { tick(); if (!reached) { reach(false); if (reached) send(); } });
       for (const name of ["waiting", "seeking"]) audio.addEventListener(name, settle);
       for (const name of ["pause", "ended"]) {
         audio.addEventListener(name, () => {
           settle();
           halt();
-          if (name === "ended" && length > 0 && length < THRESHOLD) reached = true;   // a recording shorter than the threshold counts when it ends
+          reach(name === "ended" && length > 0 && length < THRESHOLD);   // a recording shorter than the threshold counts when it ends
           send();
         });
       }
@@ -86,11 +92,12 @@ const shareReport = (() => {
     },
     /** A recording is about to be shown (call before its audio is set): the play of the one before it ends here, and a new play begins. */
     take(id, duration) {
-      if (audio && play) { settle(); send(); }
+      if (audio && play) { settle(); reach(false); send(); }
+      halt();
       takeId = id;
       length = Number(duration) > 0 ? Number(duration) : 0;
       play = newId();
-      began = Date.now();
+      began = 0;
       listened = 0;
       last = 0;
       reached = false;
