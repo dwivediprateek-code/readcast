@@ -132,7 +132,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - don't test the 30 s interval in the browser; keep it a named constant checked by reading the code path.
   - Start playback by a real click/tap (and `Space` on desktop), not only `audio.play()`. Keep the new tests under about 45 s of wall time per project.
   - The page's existing visual snapshots must not change. Do not update them.
-- [ ] 5. **The Share dialog shows stats** (AC-006.1).
+- [x] 5. **The Share dialog shows stats** (AC-006.1).
   - In `index.html`, add `<div id="share-stats" aria-live="polite">` inside `#share-have`, below the link.
   - In `sharing.js`, clear `#share-stats` as soon as the dialog opens. Then, *after* `showModal()` and without blocking it, fetch `/share/stats` once. Guard the fetch with a request counter, so an answer that arrives after the dialog closed, moved to another episode, or after Create link or Stop sharing is dropped:
     - on success, render a `<dl>` with four `div`s (`dt` label, `dd` figure) and the quiet note line (exact text in AC-006.1). Finished reads `N of 1 play` or `N of M plays`;

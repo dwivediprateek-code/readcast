@@ -135,6 +135,20 @@ export async function startServer({ password = PASSWORD } = {}) {
         [env.READCAST_AUTH_DIR, as, episode],
       );
     },
+    /** Count listens on an episode's link, as the listener's page would have reported them: [[listened, heard, epoch seconds], ...] for a 20-second recording.
+     *  With `damage`, leave an unreadable stats file there instead. */
+    seedListens(episode, plays, { as = "owner", damage = false } = {}) {
+      return py(
+        "import json, sys\nfrom pathlib import Path\nfrom pdf_podcast import listens\nfrom pdf_podcast.accounts import Accounts\nfrom pdf_podcast.shares import Shares\n" +
+          "auth = Path(sys.argv[1])\n" +
+          "who = Accounts(auth, n=%d).by_username(sys.argv[2])\n".replace("%d", FAST) +
+          "token = Shares(auth).token_for(who['id'], sys.argv[3])\n" +
+          "if sys.argv[5] == '1':\n    p = listens.path_for(auth, token); p.parent.mkdir(mode=0o700, exist_ok=True); p.write_text('{broken')\n" +
+          "for n, (listened, heard, at) in enumerate(json.loads(sys.argv[4])):\n    listens.record(auth, token, 'abcdef012345', 20, 'play%018d' % (n + int(at)), listened, heard, at, '2026-01-01')",
+        env,
+        [env.READCAST_AUTH_DIR, as, episode, JSON.stringify(plays), damage ? "1" : "0"],
+      );
+    },
     /** `readcast stop-sharing`, for one account. */
     stopSharing({ as = "owner" } = {}) {
       py(
