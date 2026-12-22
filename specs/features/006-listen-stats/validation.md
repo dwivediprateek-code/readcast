@@ -1,8 +1,8 @@
 # 006 Listening stats for share links: validation
 
-Validated on: 2026-12-22
-Commit: `66a8d01` (`66a8d01cdd8fd11361f4e0d3d82706aadffdfdac`)
-Verdict: **Not yet** (2 Should-fix bugs in `share-report.js`; 1 unrelated pre-existing WebKit flake in full `check.sh`; 12 new snapshot baselines await owner sign-off)
+Validated on: 2026-12-23
+Commit: `c2474fc` (first validation by Neon on `66a8d01`)
+Verdict: **Validated** (final verdict by Opus 5.5 after the review fixes in `c2474fc`; the full `bash scripts/check.sh` passed clean on it. The 12 new Share-dialog snapshot baselines await the owner's look.)
 
 ## Automated
 
@@ -54,6 +54,21 @@ Walked on a live `ReadcastServer` using an isolated temp `PDF_PODCAST_HOME` and 
 
 - Library shelf (`Shared` tag appears/clears cleanly), episode workspace tabs (`Sources`, `Script`, `Listen`), **Account** menu, and **Podcast feed** dialog all verified working on the live temp server and across all existing `e2e/` suites (`account`, `members`, `signin`, `topics`, `share-dialog`, `share-page`, and targeted `listen`).
 - Public listener page (`/s/<token>`) visual layout, `share.css`, `gone.html`, and existing snapshots are completely untouched; `app.js` is untouched; `server.py` remains at 348 lines (≤350).
+
+## Fixes after the review
+
+On `c2474fc`, the full `bash scripts/check.sh` ended `ok unit tests`, `ok browser tests`, `check: ok`, with no flake this time.
+
+- **Should-fix: play start time.** `share-report.js` now stamps `began` when the threshold is met, not when the take is shown. A tab opened more than 6 h before pressing Play now reports.
+- **Should-fix: threshold crossed in the tail.** A threshold crossed in the tail added on pause, end, hide/close or a take switch now starts the play and sends its report. Both paths go through the new `reach()`.
+- **Nits:**
+  - `listens._valid` rejects a boolean `v` and negative stored `listened`/`heard`;
+  - `load()` treats `RecursionError` as damaged;
+  - growth is compared after rounding to 3 decimals;
+  - `take()` stops the interval;
+  - a failed retry keeps focus on **Try again**.
+  - New tests are in `tests/test_listens_load.py`.
+- **Not done:** `tabular-nums` on the figures (Polish, taste). It would shift the new snapshots for a cosmetic gain, so it's left for `sdd-polish`.
 
 ## Independent review
 
