@@ -26,6 +26,7 @@ ROUTES = [
     ("GET", EP, ""),
     ("GET", EP + "/audio", "/audio"),
     ("GET", EP + "/share", "/share"),
+    ("GET", EP + "/share/stats", "/share/stats"),
     ("GET", EP + "/words", "/words"),
     ("GET", EP + "/cover", "/cover"),
     ("GET", EP + "/chapters.json", "/chapters.json"),

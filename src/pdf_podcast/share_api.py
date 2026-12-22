@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import sys
 
+from pdf_podcast import listens
 from pdf_podcast.netrules import private_address, public_url
 from pdf_podcast.store import episode_dir
 
@@ -36,7 +37,22 @@ class ShareApiMixin:
         base = self._public_base()
         self._json(200, {"shared": True, "url": f"{base}/s/{token}", "private": private_address(base)})
 
-    def _share(self, method: str, episode_id: str) -> None:
+    def _share_stats(self, episode_id: str) -> None:
+        """The listening figures of this episode's link. 404 when it has none (or isn't the caller's, which looks the same)."""
+        shares = self._auth().shares
+        token = shares.token_for(self._account, episode_id)
+        if token is None:
+            self._error(404, "Not found.")
+            return
+        try:
+            self._json(200, listens.figures(shares.dir, token))
+        except listens.Damaged:
+            self._error(500, "Couldn't load listening stats.")
+
+    def _share(self, method: str, episode_id: str, rest: str = "/share") -> None:
+        if rest == "/share/stats":
+            self._share_stats(episode_id)
+            return
         shares = self._auth().shares
         if method == "POST":
             if not (episode_dir(episode_id) / "episode.mp3").exists():

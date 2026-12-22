@@ -84,8 +84,8 @@ class Handler(AccountApiMixin, ShareApiMixin, SharePageMixin, EpisodeCreateMixin
             if episode_id and rest == "/audio":
                 self._audio(episode_id)
                 return
-            if episode_id and rest == "/share":
-                self._share("GET", episode_id)
+            if episode_id and rest in ("/share", "/share/stats"):
+                self._share("GET", episode_id, rest)
                 return
             if episode_id and rest == "/words":
                 from pdf_podcast.timing import load_words

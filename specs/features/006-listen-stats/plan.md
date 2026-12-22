@@ -93,7 +93,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - no `Set-Cookie`, and the `Cookie` header is ignored;
     - writes don't take `episode_lock` (patch it to fail if entered).
   - Add the new route to the route tables in `tests/test_auth_routes.py`, `tests/test_isolation_routes.py` and `tests/test_share_hardening.py`, wherever they list `/s` methods.
-- [ ] 3. **The stats API** (AC-006.1, AC-006.5).
+- [x] 3. **The stats API** (AC-006.1, AC-006.5).
   - In `share_api.py`, add `_share_stats(episode_id)`. Route it from `server.py` by extending the existing `rest == "/share"` GET line to also match `"/share/stats"`. `server.py` is at 348 lines and must stay at or below 350, so add no new lines there, and put the logic in `share_api.py`.
   - The answers are those in Data and API changes.
   - Tests go in `tests/test_share_routes.py`:

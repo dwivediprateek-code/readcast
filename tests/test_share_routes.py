@@ -11,7 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pdf_podcast import jobs, store, takes
+from pdf_podcast.accounts import Accounts
+from pdf_podcast import jobs, listens, store, takes
 from tests.auth_helpers import PASSWORD, ServerCase, seed_account
 from tests.recorded_fixture import make_recorded
 from tests.test_takes import FakeRender, _script
@@ -327,6 +328,97 @@ class LifecycleTests(ShareCase):
         self.assertEqual(new["turns"][0]["text"], "Recording number 5.")
         self.assertEqual(self.stranger.get(f"{self.path}/audio?take={old['take']}").status, 404)
         self.assertEqual(self.stranger.get(f"{self.path}/audio?take={new['take']}").body, b"ID3-5")
+
+
+class StatsTests(ShareCase):
+    """GET /api/episodes/<id>/share/stats (006, AC-006.1 and AC-006.5)."""
+
+    def setUp(self):
+        super().setUp()
+        self.token = self.link()[3:]
+
+    def stats(self, client=None, episode=None):
+        return (client or self.owner).get(f"/api/episodes/{episode or self.mine}/share/stats")
+
+    def count(self, play="A" * 22, listened=30, now=1_800_000_000.0, token=None):
+        return listens.record(self.auth_dir, token or self.token, "abc", 600, play, listened, listened, now, "2026-12-22")
+
+    def test_the_figures_after_some_reports(self):
+        self.count()
+        self.count("B" * 22, 45)
+        reply = self.stats()
+        self.assertEqual(reply.status, 200)
+        self.assertEqual(reply.json(), {"plays": 2, "listened": 75, "finished": 0, "last": "2027-01-15T08:00:00+00:00"})
+        self.assertEqual(reply.headers["Cache-Control"], "private")
+
+    def test_a_link_nobody_played_has_zeros_and_no_file_is_made(self):
+        self.assertEqual(self.stats().json(), {"plays": 0, "listened": 0, "finished": 0, "last": None})
+        self.assertFalse((self.auth_dir / listens.FOLDER).exists())
+
+    def test_an_episode_that_is_not_shared_has_no_stats(self):
+        self.share(method="DELETE")
+        reply = self.stats()
+        self.assertEqual((reply.status, reply.json()), (404, {"error": "Not found."}))
+        self.assertEqual(self.stats(episode="f" * 32).status, 404)
+
+    def test_nobody_reads_someone_elses_stats(self):
+        self.link(self.member, self.theirs)
+        self.assertEqual(self.stats(self.member, self.theirs).status, 200)
+        for client, episode in ((self.owner, self.theirs), (self.member, self.mine)):
+            self.assertEqual(self.stats(client, episode).status, 404)
+        self.assertEqual(self.stats(self.stranger).status, 401)
+
+    def test_a_damaged_file_gives_500_with_one_line_and_the_link_still_works(self):
+        path = listens.path_for(self.auth_dir, self.token)
+        path.parent.mkdir(mode=0o700)
+        path.write_bytes(b"{broken")
+        reply = self.stats()
+        self.assertEqual((reply.status, reply.json()), (500, {"error": "Couldn't load listening stats."}))
+        self.assertEqual(self.share(method="GET").json()["shared"], True)
+        self.assertEqual(self.stranger.get("/s/" + self.token).status, 200)
+        self.share(method="DELETE")  # Stop sharing clears it
+        self.assertFalse(path.exists())
+        self.share()
+        self.assertEqual(self.stats().json()["plays"], 0)
+
+    def test_it_works_while_a_job_runs_and_over_every_limit(self):
+        self.count()
+        with self.in_scope():
+            jobs.claim(self.mine)
+        self.addCleanup(self.cleanup_claim)
+        Accounts(self.auth_dir).set_limits("sam", 0, 0, 0.1)
+        self.assertEqual(self.stats().json()["plays"], 1)
+
+    def cleanup_claim(self):
+        with self.in_scope():
+            jobs.release(self.mine)
+
+    def test_stop_sharing_then_create_link_starts_at_zero(self):
+        self.count()
+        self.share(method="DELETE")
+        self.share()
+        self.assertEqual(self.stats().json(), {"plays": 0, "listened": 0, "finished": 0, "last": None})
+
+    def test_disabling_and_enabling_keeps_the_figures(self):
+        self.count()
+        accounts = Accounts(self.auth_dir)
+        accounts.set_active("sam", False)
+        accounts.set_active("sam", True)
+        self.assertEqual(self.stats().json()["plays"], 1)
+
+    def test_re_recording_keeps_the_figures(self):
+        self.count()
+        render = FakeRender()
+        with mock.patch("pdf_podcast.mix.render_episode", render), mock.patch("pdf_podcast.jobs._finish_audio", lambda eid, script, chapters: jobs._clean_chapters(chapters)):
+            with self.in_scope():
+                store.save_script(self.mine, _script(5))
+                jobs.claim(self.mine)
+                jobs._run_render(self.mine, "af_heart", "am_michael", 1.0)
+        self.assertEqual(self.stats().json()["plays"], 1)
+
+    def test_the_figures_are_text_numbers_only(self):
+        self.count()
+        self.assertEqual(set(self.stats().json()), {"plays", "listened", "finished", "last"})
 
 
 if __name__ == "__main__":
