@@ -157,7 +157,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - new snapshots: stats, no plays and error, at 360 px and desktop, light and dark (12 pictures).
 
   Existing dialog snapshots that change because of the new block need the owner's look in validation. Name them in the commit.
-- [ ] 6. **Records and docs** (all). Update `specs/architecture.md`, which needs `listens.py`, `share-report.js` and the new routes, and add the tests to `specs/traceability.md`. Run the full `bash scripts/check.sh`. Leave the capability files to `sdd-replan`.
+- [x] 6. **Records and docs** (all). Update `specs/architecture.md`, which needs `listens.py`, `share-report.js` and the new routes, and add the tests to `specs/traceability.md`. Run the full `bash scripts/check.sh`. Leave the capability files to `sdd-replan`.
 
 ## Test strategy
 
