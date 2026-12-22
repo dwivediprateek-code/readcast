@@ -1,6 +1,6 @@
 # 006 Listening stats for share links
 
-Status: Approved
+Status: Implementing
 Implements: R-009, R-007
 Devices: both
 Capabilities: sharing, access

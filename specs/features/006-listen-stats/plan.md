@@ -43,7 +43,7 @@ Spec: [requirements.md](requirements.md). Decisions: D-060 to D-065. ADR: [0004]
 
 Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>` green. The builder ends with the full `bash scripts/check.sh`.
 
-- [ ] 1. **Counting rules and the stats store** (AC-006.4, AC-006.5). This task adds the new `src/pdf_podcast/listens.py`, with these functions:
+- [x] 1. **Counting rules and the stats store** (AC-006.4, AC-006.5). This task adds the new `src/pdf_podcast/listens.py`, with these functions:
   - `key(token)`;
   - `path_for(dir, token)`;
   - `load(dir, token)`, which returns the figures, `None` for no file, or raises `Damaged`. Don't use `authfiles._read_json`, because it returns `None` both for a missing file and for an unreadable one. `FileNotFoundError` means no file. Any other `OSError`, `UnicodeDecodeError` or `ValueError`, or the wrong shape, means `Damaged`, and a damaged file is never written over;
