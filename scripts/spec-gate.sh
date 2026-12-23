@@ -3,6 +3,7 @@
 #   feat/NNN-slug      needs a frozen product spec, an approved feature spec and an agreed plan
 #   main, master, fix/ chore/ docs/ spec/   pass (Fast Lane, tooling and spec work)
 #   anything else      fails, because the gate cannot tell what the branch is for
+#   a feat/ branch that merged another feat/ branch fails
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -23,6 +24,12 @@ case "$branch" in
 esac
 
 slug="${branch#feat/}"
+
+# A feature branch takes in only the main branch, never another feature's branch: that ties two
+# features together, so neither can be checked, merged or dropped alone.
+base=main; git rev-parse -q --verify main >/dev/null || base=master
+other="$(git log "$base..HEAD" --merges --format=%s 2>/dev/null | grep -E "^Merge branch 'feat/" | grep -vF "'$branch'" | head -n 1 || true)"
+[ -z "$other" ] || fail "this branch merged another feature's branch ($other). Merge only $base into it; wait for the other feature to reach $base"
 [[ "$slug" =~ ^[0-9]{3}-[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "branch must look like feat/007-short-slug, got '$branch'"
 
 product=specs/product/spec.md

@@ -1,21 +1,36 @@
 # Models
 
 Which model does each step. `next` and the skills read this table. Change it here, not in the skills.
-Checked against T3 Code's `orchestrator_capabilities` on 2026-12-17, and tested on the task app's code that day (see "How these were chosen").
+Checked against T3 Code's `orchestrator_capabilities` on 2026-12-17, and tested on the task app's code that day. The kit owns this file and `sdd-sync.sh` copies it into every project; a project's own exceptions go in `docs/sdd/models-local.md`, with the same columns as the table below (Work, Provider instance, Model, Options) (see "How these were chosen").
+
+## Until 2027-01-03: Claude first
+
+The owner decided on 2026-12-22: until 2027-01-03, use the Claude account (`claudeAgent_claude_personal`) for all writing and chores. Gemini stays only as the independent reviewer. These rows win over the table below. From 2027-01-03 on, ignore this section and use the table below again.
+
+| Work | Provider instance | Model | Options |
+|---|---|---|---|
+| Build, simple | `claudeAgent_claude_personal` | `claude-sonnet-5-6` | `effort: medium` |
+| Chores | `claudeAgent_claude_personal` | `claude-haiku-5-5` | `effort: medium` |
+| Backup review | `claudeAgent_claude_personal` | `claude-opus-5-6` | `effort: high` (report says "not independent") |
+| Second reviewer for sensitive features (`commercial-mvp`) | `claudeAgent_claude_personal` | `claude-opus-5-6` | `effort: high` (report says "not independent") |
+
+Unchanged: Think and judge (Opus), Build, risky (Sonnet), and Check, Independent review and Stuck (Neon). Don't use DeepSeek, GLM or Hydrogen in this period. Opus and Sonnet moved from 5.5 to 5.6 on 2026-12-22 at the owner's request, untested here before the switch; if 5.6 misbehaves, fall back to the 5.5 model of the same name. The other Claude account (`claudeAgent`) is turned off in T3 Code, so backups that name it use `claudeAgent_claude_personal` instead.
+
+## Default models
 
 **The principle: Claude and DeepSeek write, Google checks.** A model is poor at spotting its own family's mistakes, so whoever writes the spec or the code doesn't review it. Neon, Google's strongest model, does every checking job. Hydrogen does the chores. Antigravity runs only Google's own models.
 
 | Work | Steps | Provider instance | Model | Options |
 |---|---|---|---|---|
-| Think and judge | `spec-interview`, `sdd-foundation`, `spec-feature`, `sdd-plan`, the final verdict in `sdd-validate` (risky features, `commercial-mvp` gear) | `claudeAgent_claude_personal` | `claude-opus-5-5` | `effort: high` |
+| Think and judge | `spec-interview`, `sdd-foundation`, `spec-feature`, `sdd-plan`, the final verdict in `sdd-validate` (risky features, `commercial-mvp` gear) | `claudeAgent_claude_personal` | `claude-opus-5-6` | `effort: high` |
 | Build, simple | `sdd-implement`, `sdd-quickfix`, non-risky `sdd-bugfix` | `opencode` | `opencode-go/deepseek-v4.1-flash` | `variant: low` |
-| Build, risky | `sdd-implement` for a risky feature (below), risky `sdd-bugfix`, `sdd-polish` | `claudeAgent_claude_personal` | `claude-sonnet-5-5` | `effort: high` |
+| Build, risky | `sdd-implement` for a risky feature (below), risky `sdd-bugfix`, `sdd-polish` | `claudeAgent_claude_personal` | `claude-sonnet-5-6` | `effort: high` |
 | Check | `sdd-validate` (read-only on product code; delegates fixes to Builder), and the merge in `sdd-replan` after it in the same thread | `antigravity` | `gemini-4-neon` | `thought_level: high` |
 | Independent review | `spec-review`, the plan review in `sdd-plan` (risky features), code + visual review inside `sdd-validate` (direct when `sdd-validate` runs on Neon; delegated to Neon if on backup) | `antigravity` | `gemini-4-neon` | `thought_level: high` |
 | Stuck | Diagnosis only, when `sdd-implement` is stuck (below) | `antigravity` | `gemini-4-neon` | `thought_level: xhigh` |
 | Chores | Helper tasks: the records step of `sdd-replan`, status, what's next, unmerged branches, merging a branch that merges cleanly, updating the live copy | `antigravity` | `gemini-4-hydrogen` | `thought_level: medium` |
 | Backup review | When Neon fails or is out of quota | `opencode` | `opencode-go/glm-5.3-flash` | `variant: high` |
-| Last-resort review | When both reviewers above fail | `claudeAgent_claude_personal` | `claude-opus-5-5` | `effort: high` |
+| Last-resort review | When both reviewers above fail | `claudeAgent_claude_personal` | `claude-opus-5-6` | `effort: high` |
 
 A feature is **risky** if its requirements or plan touch saving, retrying, syncing, offline use, two devices, sign-in, personal data, deleting data, **multi-step workflows / state machines**, or **cross-feature shared state**. If unsure, it is risky.
 
@@ -23,16 +38,17 @@ A feature is **risky** if its requirements or plan touch saving, retrying, synci
 
 | Work | Backup |
 |---|---|
-| Think and judge | `claude-opus-5-5` on `claudeAgent` (the other Claude account) |
+| Think and judge | `claude-opus-5-6` on `claudeAgent` (the other Claude account) |
 | Build, simple | Build, risky |
-| Build, risky | `claude-sonnet-5-5` on `claudeAgent` (the other Claude account), `effort: high` |
-| Check | `claude-sonnet-5-5` on `claudeAgent_claude_personal`, `effort: medium` |
-| Stuck | `claude-opus-5-5` on `claudeAgent_claude_personal`, `effort: max` |
-| Chores | `claude-sonnet-5-5` on `claudeAgent_claude_personal`, `effort: low` |
+| Build, risky | `claude-sonnet-5-6` on `claudeAgent` (the other Claude account), `effort: high` |
+| Check | `claude-sonnet-5-6` on `claudeAgent_claude_personal`, `effort: medium` |
+| Stuck | `claude-opus-5-6` on `claudeAgent_claude_personal`, `effort: max` |
+| Chores | `claude-sonnet-5-6` on `claudeAgent_claude_personal`, `effort: low` |
 | Review | Backup review, then last-resort review (table above) |
 
 ## Rules
 
+- **Look the model up when you start a thread.** Before every `t3_thread_launch` and `delegate_task`, run `node scripts/model-for.mjs "<Work>"` (such as `"Build, simple"`) and pass what it prints as `{instanceId, model, options}`. It applies an "Until" section that hasn't ended and `models-local.md`. Never take a model from memory, from an older brief or from the thread you are in, and name the Work row in the brief. A backup comes from the Backups table below.
 - **Antigravity runs Google models only:** Neon and Hydrogen. Never run Claude, GPT or any other company's model through it. The owner decided this on 2026-12-17.
 - **Never use** Grok (anywhere, including inside OpenCode), Claude Fable, Kimi K3.1 Pro, Gemini 4 Carbon, the Orchestrator models (Neon, Carbon or Argon), Gemini 4 Argon through OpenCode, or OpenCode's free and experimental models. Why:
   - The owner ruled out Grok, Fable and Kimi.

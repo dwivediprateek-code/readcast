@@ -14,6 +14,6 @@ description: Run a short interview for a new feature or change request and write
    - **Match rigor to the feature:** only add heavy stress criteria (large-list speed benchmarks, multi-timezone midnight travel, multi-tab sync races) when this feature actually changes scale, dates or sync.
 6. **Sync.** Update the product spec, `specs/traceability.md` and the roadmap, and add a change note to `specs/interview/decision-log.md`.
 7. **Review.** If it touches auth, payments, PII or data migration, run `spec-review`.
-8. **Approve.** Say in plain words what a person will be able to do, on phone and on desktop, and what is left out. Link to the criteria. Only after a yes, set `Status: Approved` and commit on the main branch.
+8. **Approve.** Say in plain words what a person will be able to do, on phone and on desktop, and what is left out. Link to the criteria. Only after a yes, set `Status: Approved` and commit on the main branch. If you end your turn waiting for an answer, commit the Draft first: never leave spec changes uncommitted on main, where another thread can overwrite them.
 
 After a yes, continue with `sdd-plan` in this thread.

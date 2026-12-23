@@ -52,7 +52,7 @@ If unsure, it needs a spec.
 
 ## Workflow
 
-`next` works out the current step and starts it, in the right thread and on the right model. The models are in `docs/sdd/models.md`.
+`next` works out the current step and starts it, in the right thread and on the right model. The models are in `docs/sdd/models.md`. Before starting any thread or `delegate_task`, by `next` or not, run `node scripts/model-for.mjs "<Work>"` and use what it prints.
 
 | Step | Skill | Result |
 |---|---|---|

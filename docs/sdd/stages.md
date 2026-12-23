@@ -14,7 +14,7 @@ Moving up a gear later means adding the missing checks to the whole product, not
 | Token and file size checks | On | On | On |
 | Plan review (Neon) | Off | Risky features | Risky features |
 | Code and visual review (Neon) in `sdd-validate` | Risky features | Every feature | Every feature |
-| Second reviewer (GLM) for sensitive features | Off | Off | On |
+| Second reviewer for sensitive features (model in `models.md`) | Off | Off | On |
 | Opus final verdict | Off | Off | Risky features |
 | Accessibility check (axe) | Main screens | Every screen | Every screen, light and dark |
 | CI | None, local checks only | Fast checks and unit tests | Everything, browser tests in parallel shards |
