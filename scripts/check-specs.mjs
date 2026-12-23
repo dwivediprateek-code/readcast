@@ -8,9 +8,12 @@
 //   - a capability file names a criterion that doesn't exist
 //   - a feature with Status: Done has a criterion no capability file names (once specs/capabilities/ exists),
 //     unless a Done feature's "Removes AC-x.y" line retired it
+//   - on the main branch: a feature merged into main isn't Done and has no "Waiting for owner:" line
+//     saying what it waits for, so its status and git disagree
 // Usage: node scripts/check-specs.mjs [--root .]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 
 const args = process.argv.slice(2);
 const root = args.includes("--root") ? args[args.indexOf("--root") + 1] : ".";
@@ -76,6 +79,23 @@ if (existsSync(capsDir)) {
     if (f.status === "Done") {
       const missing = f.ids.filter((id) => !named.has(id) && !removed.has(id));
       if (missing.length) problems.push(`${f.where}: Done, but no capability file names ${missing.join(", ")} (sdd-replan merges them)`);
+    }
+  }
+}
+
+// Status and git must agree. Only on main or master, where merges into the main line are visible.
+const git = (...a) => { try { return execFileSync("git", ["-C", root, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } };
+const branch = git("symbolic-ref", "--quiet", "--short", "HEAD");
+if (branch === "main" || branch === "master") {
+  const merged = new Set();
+  for (const subject of (git("log", "--first-parent", "--merges", "--format=%s", "HEAD") ?? "").split("\n")) {
+    const m = subject.match(/^Merge (?:branch ')?feat\/(\d{3})-/);
+    if (m && !/ into (?!main|master)/.test(subject)) merged.add(m[1]);
+  }
+  for (const f of features) {
+    const num = f.dir.slice(0, 3);
+    if (merged.has(num) && f.status !== "Done" && !/^Waiting for owner:\s*\S/m.test(f.text)) {
+      problems.push(`${f.where}: merged into ${branch} but Status is ${f.status || "missing"}. Set Done, or add a "Waiting for owner:" line saying what is left`);
     }
   }
 }

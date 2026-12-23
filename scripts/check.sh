@@ -8,6 +8,15 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+# Each checkout gets its own pair of test ports, so two full checks at once (a build in a worktree
+# and planning in the main checkout) never start servers on the same port. Test configs read
+# TEST_PORT and TEST_PORT_2; set them yourself to override.
+if [ -z "${TEST_PORT:-}" ]; then
+  sum="$(pwd -P | cksum | cut -d' ' -f1)"
+  export TEST_PORT=$((20000 + (sum % 4000) * 2))
+fi
+export TEST_PORT_2="${TEST_PORT_2:-$((TEST_PORT + 1))}"
+
 bash scripts/spec-gate.sh
 if command -v node >/dev/null; then node scripts/check-specs.mjs; fi
 

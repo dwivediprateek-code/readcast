@@ -25,7 +25,7 @@ Commit the records together with a `Spec: NNN` trailer.
 
 ## 2. Merge, when the owner says so
 
-1. Set `Status: Done` in `requirements.md` and commit.
+1. Set `Status: Done` in `requirements.md` and commit. If part of it can only be proved by the owner or a real account (their phone, a live address), keep its status and add a line under it instead: `Waiting for owner: <what, and where it is listed>`. The check fails on main if a merged feature has neither.
 2. Check if the main branch moved since validation:
    - If main moved with code changes, merge main into the feature branch and run full `bash scripts/check.sh`.
    - If main did not move (or only added unrelated docs), skip the redundant full rerun — `bash scripts/check.sh --fast` is enough.

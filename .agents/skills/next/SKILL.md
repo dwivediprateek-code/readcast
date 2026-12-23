@@ -25,7 +25,7 @@ The owner asking for "next" is their OK to open a thread. Tell them in one line 
 | `sdd-implement`, new branch | `{type: "worktree", branch: <branch>, baseRef: <local main branch>, startFromOrigin: false}` |
 | `sdd-implement` on an existing branch, `sdd-validate`, `sdd-replan` | `{type: "existing_worktree", worktreePath: <from git worktree list>}` |
 
-  - `modelSelection`: the row for this step in `docs/sdd/models.md`, as `{instanceId, model, options}`
+  - `modelSelection`: what `node scripts/model-for.mjs "<Work row for this step>"` prints now, as `{instanceId, model, options}`. Never a model from memory
   - `title`: feature number, name and step, such as "003 Sharing: build"
   - `message`: `Use the <step> skill for feature <feature>.` Add anything the owner just said that isn't in a file yet
   - `clientRequestId`: one per launch, reused on a retry
@@ -33,6 +33,10 @@ The owner asking for "next" is their OK to open a thread. Tell them in one line 
 Give the owner the thread's `link`, and say what will come back to them and when. Don't do the step in this thread as well.
 
 If `t3_thread_launch` is missing or refused, say so and tell them what to type in a fresh thread instead.
+
+## Unattended run
+
+If the owner says they will be away or asleep and wants the work run without them, copy `docs/sdd/templates/unattended-run.md` to `specs/unattended-run.md`, fill it in (their exact words, the order, the limit), commit it, and become its coordinator. Ask before they go for anything the template says they approve first: the specs, and the limit. Then follow the file.
 
 ## 3. New product (step is `new-product`)
 
