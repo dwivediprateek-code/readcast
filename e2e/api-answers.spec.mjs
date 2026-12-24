@@ -65,3 +65,10 @@ test("Space does not start the episode behind the Change password dialog", async
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => window.__plays)).toBe(0);
 });
+
+test("a link to an episode that is gone says so in words", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/?episode=00000000000000000000000000000000");
+  await expect(page.locator("#view")).toContainText("This episode isn't here. It may have been deleted, or the link is wrong.");
+  await expect(page.getByRole("link", { name: "Back to your episodes" })).toBeVisible();
+});

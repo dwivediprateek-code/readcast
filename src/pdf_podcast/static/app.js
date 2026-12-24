@@ -245,7 +245,7 @@ async function route() {
     return poll();
   }
   let data;
-  try { data = await api("/api/episodes/" + id); } catch (err) { if (mine === visit) broken(err); return; }
+  try { data = await api("/api/episodes/" + id); } catch (err) { if (mine === visit) broken(err.status === 404 ? new Error("This episode isn't here. It may have been deleted, or the link is wrong.") : err); return; }
   if (mine !== visit) return;
   adopt(data, query.get("tab"));
   scrollTo(0, 0);

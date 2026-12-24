@@ -86,6 +86,7 @@ input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; accent-color:
 .top-end { display: flex; gap: 4px; }
 main { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter) 80px; }
 .loading { padding: 80px 0; color: var(--soft); }
+.loading p + p { margin-top: 12px; }   /* the way back sits under the message, as on the page for a link that does not work */
 
 /* Home */
 .make { padding: clamp(28px, 6vw, 64px) 0 56px; max-width: 820px; }
