@@ -213,6 +213,11 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter) 80px; }
 .src small { color: var(--soft); font-size: 14px; overflow-wrap: anywhere; }
 .src.out strong { color: var(--soft); text-decoration: line-through; }
 .src .warn { color: var(--record); display: block; }
+@media (max-width: 560px) {   /* on a phone the action goes under the source, so a long title keeps the width */
+  .src { flex-wrap: wrap; row-gap: 4px; }
+  .src > span { flex-basis: calc(100% - 34px); }
+  .src .quiet { align-self: flex-start; margin-left: 24px; }   /* 34px less its own 10px padding: its words line up with the title */
+}
 .claims { margin-bottom: 30px; }
 .claims h3 { font-size: 17px; margin-bottom: 8px; }
 .claims li { padding: 9px 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; font-size: 15px; }
