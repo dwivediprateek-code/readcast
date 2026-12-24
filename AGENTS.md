@@ -52,7 +52,7 @@ If unsure, it needs a spec.
 
 ## Workflow
 
-`next` works out the current step and starts it, in the right thread and on the right model. The models are in `docs/sdd/models.md`. Before starting any thread or `delegate_task`, by `next` or not, run `node scripts/model-for.mjs "<Work>"` and use what it prints.
+`next` works out the current step and starts it, in the right thread and on the right model. When you stop for the owner, add a row to `specs/owner-inbox.md`, and delete it once they answer (see the `inbox` skill). The models are in `docs/sdd/models.md`. Before starting any thread or `delegate_task`, by `next` or not, run `node scripts/model-for.mjs "<Work>"` and use what it prints.
 
 | Step | Skill | Result |
 |---|---|---|
