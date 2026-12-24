@@ -85,6 +85,12 @@ def pdftotext(path: Path) -> str:
     except FileNotFoundError as exc:
         raise RuntimeError("pdftotext is not installed.") from exc
     except subprocess.CalledProcessError as exc:
+        # pdftotext exits 1 when it can't open the file (damaged, password-protected, or not a PDF) and
+        # 3 when the PDF forbids copying its text. Both are the file's fault, so anyone may be told.
+        if exc.returncode == 1:
+            raise ValueError("This PDF could not be opened. It may be damaged, password-protected, or not a PDF.") from exc
+        if exc.returncode == 3:
+            raise ValueError("This PDF does not allow its text to be copied, so it can't be read aloud.") from exc
         raise RuntimeError(f"Could not read the PDF (exit {exc.returncode}).") from exc
 
 
