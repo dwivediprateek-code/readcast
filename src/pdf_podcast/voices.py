@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 # lang 'a' is American English, 'b' is British English.
 VOICES: list[dict[str, str]] = [
     {"id": "af_heart", "name": "Heart", "region": "American", "gender": "woman", "grade": "A", "lang": "a"},
@@ -50,3 +52,22 @@ def get_voice(voice_id: str) -> dict[str, str]:
 
 def voice_label(voice: dict[str, str]) -> str:
     return f"{voice['name']} · {voice['region']} {voice['gender']} · grade {voice['grade']}"
+
+
+SLOWEST, FASTEST = 0.8, 1.3
+
+
+def pace(value) -> float:
+    """A speaking pace from a request: missing is 1×, a number is kept within what Kokoro is asked to speak
+    (0.8× to 1.3×), anything else is refused. A NaN saved in meta.json would make the episode unreadable JSON."""
+    if value is None or value == "":
+        return 1.0
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError("Choose a speaking pace between 0.8× and 1.3×.")
+    try:
+        number = float(value)
+    except ValueError:
+        raise ValueError("Choose a speaking pace between 0.8× and 1.3×.") from None
+    if not math.isfinite(number):
+        raise ValueError("Choose a speaking pace between 0.8× and 1.3×.")
+    return min(FASTEST, max(SLOWEST, number))

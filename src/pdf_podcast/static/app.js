@@ -108,11 +108,11 @@ function toggle(e) {
 
 function rateButton() {
   return h("button", {
-    class: "quiet rate num", type: "button", "aria-label": "Playback speed", title: "Playback speed",
+    class: "quiet rate num", type: "button", "aria-label": rate() + "× playback speed", title: "Playback speed",   // the name holds the words on the button
     onclick: () => {
       store.set("rate", String(RATES[(RATES.indexOf(rate()) + 1) % RATES.length]));
       audio.playbackRate = audio.defaultPlaybackRate = rate();
-      document.querySelectorAll(".rate").forEach((b) => { b.textContent = rate() + "×"; });
+      document.querySelectorAll(".rate").forEach((b) => { b.textContent = rate() + "×"; b.setAttribute("aria-label", rate() + "× playback speed"); });
     },
   }, rate() + "×");
 }
@@ -145,8 +145,8 @@ function drawBar() {
       scrubber(e, now.turns, "seek", scrubs(e)),
       h("div", { class: "end" },
         h("span", { class: "clock num small soft" }),
-        h("button", { class: "quiet skip", type: "button", "aria-label": "Back 15 seconds", onclick: () => seek(e, audio.currentTime - 15) }, "−15"),
-        h("button", { class: "quiet skip", type: "button", "aria-label": "Forward 15 seconds", onclick: () => seek(e, audio.currentTime + 15) }, "+15"),
+        h("button", { class: "quiet skip", type: "button", "aria-label": "−15, back 15 seconds", onclick: () => seek(e, audio.currentTime - 15) }, "−15"),
+        h("button", { class: "quiet skip", type: "button", "aria-label": "+15, forward 15 seconds", onclick: () => seek(e, audio.currentTime + 15) }, "+15"),
         rateButton())));
   }
   showBar();
@@ -245,7 +245,7 @@ async function route() {
     return poll();
   }
   let data;
-  try { data = await api("/api/episodes/" + id); } catch (err) { if (mine === visit) broken(err); return; }
+  try { data = await api("/api/episodes/" + id); } catch (err) { if (mine === visit) broken(err.status === 404 ? new Error("This episode isn't here. It may have been deleted, or the link is wrong.") : err); return; }
   if (mine !== visit) return;
   adopt(data, query.get("tab"));
   scrollTo(0, 0);
@@ -645,22 +645,17 @@ async function includeSource(source, box) {
   } catch (err) { box.checked = !box.checked; fail(err); }
 }
 
-async function write() {
-  try {
-    if (!await flush()) return;
-    const data = await api("/api/episodes/" + ep.id + "/script", "POST", {
-      model: form.model, job: form.job, minutes: form.minutes, focus: form.focus, record: form.straight ? voiceSettings() : undefined,
-    });
-    started(data);
-  } catch (err) { fail(err); }
+let starting = false;   // a second tap while a job is being started would only earn "already working"
+async function once(run) {
+  if (starting) return;
+  starting = true;
+  try { if (await flush()) await run(); } catch (err) { fail(err); } finally { starting = false; }
 }
 
-async function record() {
-  try {
-    if (!await flush()) return;
-    started(await api("/api/episodes/" + ep.id + "/render", "POST", voiceSettings()));
-  } catch (err) { fail(err); }
-}
+const write = () => once(async () => started(await api("/api/episodes/" + ep.id + "/script", "POST", {
+  model: form.model, job: form.job, minutes: form.minutes, focus: form.focus, record: form.straight ? voiceSettings() : undefined,
+})));
+const record = () => once(async () => started(await api("/api/episodes/" + ep.id + "/render", "POST", voiceSettings())));
 
 function started(data) {
   heardVersion = ep.audio_version;
@@ -756,7 +751,7 @@ function drawScript(root) {
     const turns = draft.turns;
     const change = (focusOn, caret) => { touched(); put(focusOn, caret); };
     const tools = locked ? null : h("span", { class: "tools" },
-      duo ? tool("Switch", "Give this line to the other host", () => { turn.speaker = guest ? "host" : "guest"; change(i, area.selectionStart); }) : null,
+      duo ? tool("Switch", "Switch: give this line to the other host", () => { turn.speaker = guest ? "host" : "guest"; change(i, area.selectionStart); }) : null,
       tool("Up", "Move this line up", () => {
         if (!i) return;
         if (turns[i - 1].section !== turn.section) { turn.section = turns[i - 1].section; change(i); } else { turns.splice(i - 1, 0, turns.splice(i, 1)[0]); change(i - 1); }
@@ -833,12 +828,7 @@ async function flush() {
 }
 window.addEventListener("beforeunload", (event) => { if (dirty && !leaving) event.preventDefault(); });  // leaving = signing in or out: a late save failure must not bring the prompt back
 
-async function rewrite(section) {
-  try {
-    if (!await flush()) return;
-    started(await api("/api/episodes/" + ep.id + "/script/section", "POST", { section }));
-  } catch (err) { fail(err); }
-}
+const rewrite = (section) => once(async () => started(await api("/api/episodes/" + ep.id + "/script/section", "POST", { section })));
 
 async function listVersions(root) {
   try {
@@ -873,9 +863,9 @@ function drawListen(root) {
     h("div", { class: "hero" }, h("img", { src: coverOf(e), alt: "", width: 232, height: 232 }),
       h("div", { class: "text" }, h("h1", {}, e.title), script.dek ? h("p", { class: "dek" }, script.dek) : null,
         h("div", { class: "transport" }, playButton(e, "big"),
-          h("span", { class: "clock num" }, time(positionOf(e)) + " / " + time(total)),
-          h("button", { class: "quiet", type: "button", "aria-label": "Back 15 seconds", onclick: () => seek(e, positionOf(e) - 15) }, "−15 sec"),
-          h("button", { class: "quiet", type: "button", "aria-label": "Forward 15 seconds", onclick: () => seek(e, positionOf(e) + 15) }, "+15 sec"),
+          h("span", { class: "clock num" }, time(positionOf(e)) + " / " + time(total)), h("span", { class: "break", "aria-hidden": "true" }),
+          h("button", { class: "quiet", type: "button", "aria-label": "−15 sec, back 15 seconds", onclick: () => seek(e, positionOf(e) - 15) }, "−15 sec"),
+          h("button", { class: "quiet", type: "button", "aria-label": "+15 sec, forward 15 seconds", onclick: () => seek(e, positionOf(e) + 15) }, "+15 sec"),
           rateButton(),
           h("button", { class: "quiet", type: "button", onclick: () => {
             along.follow = true;
@@ -926,7 +916,7 @@ function drawListen(root) {
 /* ---------- keys, theme, start ---------- */
 
 window.addEventListener("keydown", (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey || $("voices").open || $("feed").open || $("share").open) return;
+  if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector("dialog[open]")) return;   // any dialog, Change password too
   if (event.target.closest("input, textarea, select, button, a, summary")) return;
   const e = now ? now.ep : ep && ep.audio ? ep : null;
   if (!e) return;
@@ -950,5 +940,15 @@ $("theme").addEventListener("click", () => {
 nameTheme();
 $("home").addEventListener("click", link);
 window.addEventListener("popstate", async () => { await flush(); route(); });
+document.addEventListener("visibilitychange", async () => {   // back on this tab: take edits made on another device before any are typed here, so an old copy never saves over them
+  if (document.visibilityState !== "visible" || !ep || dirty || saving || starting) return;
+  const mine = visit, id = ep.id;
+  try {
+    const data = await api("/api/episodes/" + id);
+    if (mine !== visit || !ep || ep.id !== id || dirty || saving) return;
+    if (JSON.stringify(data.script) === JSON.stringify(ep.script) && data.status === ep.status && data.title === ep.title) return;
+    const y = scrollY; adopt(data, tab); scrollTo(0, y);
+  } catch (err) { /* the next thing they do reports any trouble */ }
+});
 
 api("/api/options").then((data) => { options = data; return route(); }).catch(broken);

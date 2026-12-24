@@ -231,20 +231,25 @@ def _run_render(episode_id: str, host_voice: str, guest_voice: str, speed: float
             )
 
         from pdf_podcast.mix import render_episode
+        from pdf_podcast.speak import between_chunks
         from pdf_podcast.timing import save_words
 
         # Everything is written under staged names. Nothing a listener reads changes until the commit.
-        chapters = render_episode(
-            script,
-            host_voice,
-            guest_voice,
-            speed,
-            stage["wav"],
-            stage["mp3"],
-            on_turn,
-            music=music,
-            on_words=lambda cues, words: save_words(folder, cues, words, name=stage["words"].name, wav=stage["wav"]),
-        )
+        stop_check = between_chunks.set(lambda: _raise_if_cancelled(episode_id))  # Stop is heard inside a long line too
+        try:
+            chapters = render_episode(
+                script,
+                host_voice,
+                guest_voice,
+                speed,
+                stage["wav"],
+                stage["mp3"],
+                on_turn,
+                music=music,
+                on_words=lambda cues, words: save_words(folder, cues, words, name=stage["words"].name, wav=stage["wav"]),
+            )
+        finally:
+            between_chunks.reset(stop_check)
         try:
             clean, cues, duration = _finish_audio(episode_id, script, chapters)
         except Exception:
