@@ -65,7 +65,8 @@ async function api(path, method, body, type) {
     init.headers = { "Content-Type": type || "application/json" };
   }
   const response = await request(path, init);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "That did not work (" + response.status + ").");
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error((data && data.error) || "That did not work (" + response.status + ").");
+  if (data === null && response.status !== 204) throw new Error("Readcast sent an answer it couldn't read. Reload the page to try again.");   // not {}: that fails later, far from the cause
   return data;
 }
