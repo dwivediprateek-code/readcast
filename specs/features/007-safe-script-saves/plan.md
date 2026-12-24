@@ -48,8 +48,8 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
 - [ ] 2. **The server checks the version under the lock** (AC-007.1, AC-007.3, AC-007.4, AC-007.6).
   - `store.py`: add `load_script_version(episode_id) -> (script or None, version or None)`. It reads the bytes once, parses those bytes and hashes those bytes. `load_script` returns its first item. `public_view` uses it for both fields.
   - `store_upkeep.py`: add `replace_script(episode_id, script)`, which takes `episode_lock`, then runs `archive_script` and `save_script`. Add it to `store._MOVED`. Use it in `jobs._run_script`, `jobs_more._run_section`, `jobs_more._import_script` and `restore_script`.
-  - `episode_jobs._rename`: hold `episode_lock` from loading the script to saving it. Today a rename can undo a save that lands between the two.
-  - `jobs.claim`: take `episode_lock(episode_id)` around the existing `_BUSY_LOCK` block. A job then can't start between a save's busy check and its write. Always take the episode lock first, never the other way round.
+  - `episode_jobs._rename`: hold `episode_lock` around both the `meta.json` and the `script.json` change. Today a rename can undo a save that lands between the two.
+  - `jobs.claim`: take `episode_lock(episode_id)` around the existing `_BUSY_LOCK` block. A job then can't start between a save's busy check and its write. Always take the episode lock first, never the other way round. Checked while planning: every `_BUSY_LOCK` block in `jobs.py` only touches the two in-memory sets, `is_busy` reads the same set `claim` writes, and `public_view` takes no other lock.
   - `_save_script`: read the body, then do everything below inside one `with episode_lock(episode_id)`. Send the answer **after** leaving the lock, so a slow connection never holds it.
     1. Load `meta`. If busy, answer today's `409`, without `conflict`.
     2. Read `previous, version = load_script_version(...)`. Set `moved = not keep and base is not None and base != version`.
@@ -58,7 +58,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     5. If `moved` and the finished script differs from `previous`, answer the conflict. If they are equal, carry on and answer `200`: this is a resend of a save that already landed.
     6. For `keep_mine`, call `archive_script` first, but only when the finished script differs from `previous`, so a resend doesn't add a second copy.
     7. Save, update `meta` as today, and build `public_view` **still inside the lock**. Built later, it could carry another device's version, and the page would then overwrite that device's edit.
-  - `keep_mine` keeps the sender's cast. The mode is `duo` if any sent turn has speaker `guest`, otherwise `solo`. Validate with that mode, and write it to the script and to `meta`. Take `names` from the body (only `host` and `guest`, only non-empty strings, trimmed to 80 characters) and `imported` as a boolean. Take `model`, `job` and `minutes` from `previous`, as today.
+  - `keep_mine` keeps the sender's cast. The mode is `duo` if any sent turn has speaker `guest`, otherwise `solo`. Validate with that mode, and write it to the script and to `meta`. Look at `turns` only when it is a list, and only at the items that are objects, so a malformed body still gets `validate_script`'s `400` and not a `500`. Take `names` from the body when it is an object: only `host` and `guest` (`host` alone for `solo`), only strings, trimmed and then cut to 80 characters, empty ones dropped. No names left means no `names` field. Take `imported` as a boolean. Take `model`, `job` and `minutes` from `previous`, as today.
   - Tests, new `tests/test_script_saves.py`, against a real server (`ServerCase`):
     - an old `base_version` gets `409` with `conflict`; `script.json`, `meta.json`, `recorded.json` and the version list are byte for byte unchanged;
     - the busy `409` has no `conflict`;
@@ -68,8 +68,9 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - each of save, rename, restore, import, section rewrite and script job answers or ends with a `script_version` that the next save can use (stub the model calls as `tests/test_phase2.py` does);
     - a music-only `PUT` and a source tick leave the version alone;
     - the same body sent twice with the same base: `200` both times, no extra version;
-    - `keep_mine` archives the server's copy exactly, saves the sender's, and gives the other device a `409` next; sent twice, it archives once;
+    - `keep_mine` archives the server's copy exactly, saves the sender's lines, title (also in `meta.json`), description and show notes, and gives the other device a `409` next; sent twice, it archives once;
     - `keep_mine` after the other device changed two voices to one, and the reverse: saved, with the sender's mode and names;
+    - `keep_mine` with `turns` as text, `turns: [null]` or `names: []`: never a `500`, and nothing written when refused;
     - an old copy that no longer validates for the new cast gets the conflict, not `400`;
     - no `base_version`, and `base_version: null`: the last save wins; `base_version: ""` or a number: conflict;
     - `script_version` appears in no share or feed answer.
@@ -77,34 +78,48 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
 
 - [ ] 3. **The page saves one at a time and knows its version** (AC-007.4, AC-007.5 held draft). In `saving.js`:
   - New state: `base`, `conflict` (false) and `unsure` (null). Add `follow(data)`: draft = a clone of `data.script` or null, `base = data.script_version`, `dirty` and `conflict` false, `unsure` null.
-  - Call `follow` in `adopt` (before `restoreHeldDraft`), in `advance` where the status changed, and after a restore, replacing the lines that clone the draft there. Also call `follow(ep)` at the top of `drawEpisode` when `!dirty && !saving`; that covers ticking a source, topics and `started`. Never call it without a redraw after it: the line editors hold on to the old draft's turns, so typing would go nowhere.
+  - Call `follow` in `adopt` (before `restoreHeldDraft`), in `advance` where the status changed and the draft isn't dirty, and after a restore, replacing the lines that clone the draft there. Also call `follow(ep)` at the top of `drawEpisode` when `!dirty && !saving`; that covers ticking a source, topics and `started`. Never call it without a redraw after it: the line editors hold on to the old draft's turns, so typing would go nowhere.
+  - In `advance`, when a job ends while the draft is dirty (typed just as the job started), keep the draft and its `base`, redraw, and call `save()`. If the job changed the script, that shows the conflict. Today the typed text is dropped.
   - `save()` chains on the save before it and clears `saving` when the last one ends. Today `saving` stays set after the first autosave, so the "reload when you come back" mitigation stops working from then on. This fixes it.
-  - The sending step returns at once when nothing is dirty. It sends `{...draft, base_version: base}` as it is at that moment. On success it sets `base` from the answer.
-  - **Lost answer:** when the request fails with no status, or with 500 or above, remember that exact body and its `revision` in `unsure`. The next save sends that body again first, then the newer draft from the version that comes back. Any other answer clears `unsure`.
+  - The sending step starts with `if (conflict) return false; if (!dirty) return true;`, checked when its turn comes and not when it was queued. Otherwise a save queued behind a refused one would send again. It sends `{...draft, base_version: base}` as it is at that moment. On success it sets `base` from the answer, and `dirty` to false only if `revision` hasn't moved since sending.
+  - Every request in `saving.js` remembers `ep.id` before it goes. If the page is on another episode when the answer comes, change nothing: not `base`, `dirty`, `conflict` or `unsure`, and no notice.
+  - **Lost answer:** when the request fails with no status, or with 500 or above, remember that exact body and its `revision` in `unsure`. The next save sends that body again first, unchanged. Then:
+    - `200`: set `base`, clear `unsure`. If `revision` is still the remembered one, the draft is clean. Otherwise send the current draft at once, from the new `base`.
+    - no answer again, 500 or above, or the busy `409` (no `conflict`): keep `unsure` as it was. Never replace it with a newer body.
+    - a conflict or any other answer: clear `unsure`.
+  - An answer with `conflict` sets `conflict` and says the sentence from AC-007.1. The buttons come in Task 4, so don't release Task 3 alone.
   - `visibilitychange` compares `data.script_version` with `base` instead of the two scripts.
-  - `core.js`, `api()`: the thrown error also carries `conflict: true` when the answer has it.
-  - `account.js`: the held draft stores `base`, and restoring sets it. A held draft with no `base` gets `""`, which never matches, so the person is asked.
-  - Tests, new `e2e/safe-saves.spec.mjs`:
+  - `core.js`, `api()`: the thrown error already has `status`. It also carries `conflict: true` when the answer has it.
+  - `account.js`: the held draft stores `base`, and restoring sets it. Anything but a non-empty string becomes `""` (never `null`, which would mean "last save wins"), and `""` never matches, so the person is asked. Set `draft` and `base` before the `touched()` that is already there; it marks the draft dirty, so `drawEpisode` leaves it alone.
+  - Tests, new `e2e/safe-saves.spec.mjs`, on all three projects (`phone`, `desktop`, `desktop-safari`):
     - with each `PUT` slowed to 1.5 s and typing through it, never two at once, each `base_version` is the version from the answer before, and all the text is stored;
-    - an answer lost after the server saved (`await route.fetch()`, then `route.abort()`), then more typing: saved, with no conflict;
-    - no conflict on the next edit after a title change, the music setting, a source tick, a restore, a word-for-word import, and a section rewrite that finishes with the page open (fake its poll answers with `page.route`);
+    - an answer lost after the server saved (`await route.fetch()`, then `route.abort()`), then more typing: saved, with no conflict. The same with a busy `409` between the two;
+    - no conflict on the next edit after a title change, the music setting, a source tick, a restore, a word-for-word import, and a section rewrite and a new script that finish with the page open (fake their poll answers with `page.route`);
+    - a save queued behind one that gets a conflict sends nothing;
+    - text typed as a job starts survives the job's end;
     - after one autosave, coming back to the tab still picks up the other device's edit;
     - ticking a source after another device's edit, then editing: both edits are kept.
   - Run also: `e2e/api-answers.spec.mjs e2e/members.spec.mjs e2e/account.spec.mjs e2e/topics.spec.mjs`
 
 - [ ] 4. **The conflict notice** (AC-007.1, AC-007.2, AC-007.3, AC-007.5).
-  - In `drawScript`, wrap the status line: `div.save-state > div.save-in > [p#saved[role=status][tabindex=-1], div#clash[hidden]]`. The buttons sit in `#clash`, outside `role=status`, so only the sentence is announced.
+  - In `drawScript`, wrap the status line: `div.save-state > div.save-in > [p#saved[role=status][tabindex=-1], div#clash[hidden]]`. The buttons sit in `#clash`, outside `role=status`, so only the sentence is announced. If `drawScript` runs while `conflict` is set, it draws the sentence, the buttons and the conflict class again, so the choices can't vanish.
   - When the answer has `conflict`: set `conflict`, clear the timer and `unsure`, say `Not saved: this script was changed on another device.`, and show `#clash`. While `conflict` is set, `touched()` still marks the draft dirty but doesn't clear the sentence or start a timer, and `flush()` returns false with the usual toast and sends nothing.
-  - Buttons: **Load the latest**, with `(drops your unsaved edits here)` as small text inside the button, and **Keep mine**. Both are at least 44 px tall and 8 px apart. `.btn` doesn't wrap, so allow wrapping here. One guard variable stops double presses. Don't use `disabled`, which would drop keyboard focus.
+  - Buttons: **Load the latest**, with `(drops your unsaved edits here)` as small text inside the button, and **Keep mine**. Both are `type="button"`, at least 44 px tall and 8 px apart, stacked when they don't fit side by side. Put a real space before the small text, for screen readers. `.btn` doesn't wrap, so allow wrapping here. One guard variable stops double presses across both buttons, shown with `aria-disabled`. Don't use `disabled`, which would drop keyboard focus.
   - **Load the latest:** get the episode, then `dirty = false`, `adopt(data, "script")`, keep the scroll position, say `Loaded the latest.` and focus `#saved` without scrolling. If the request fails, show a toast and leave everything as it was.
-  - **Keep mine:** run the empty-title and empty-line checks first, then send the draft with `keep_mine: true`. On success, set `base` from the answer, hide the notice, show the toast from the spec and focus `#saved`. If the person typed meanwhile, the draft stays dirty and autosave starts again. On any failure, including a working episode, show the reason in a toast and keep the notice.
-  - **Back button:** in the `popstate` listener, when `flush()` returns false and `conflict` is set, put the episode's address back with `history.pushState` and don't call `route()`. Other failed saves keep today's behaviour.
-  - `removeEpisode` clears `conflict` too.
-  - **Phone:** at 820 px and below, the panel is above the script, so someone editing line 20 would never see it. While in conflict, `.save-in` there is `position: fixed` at the top, inside the side gutters, below `env(safe-area-inset-top)`. The top, not the bottom, because the keyboard covers the bottom. `.save-state` keeps its height so the text doesn't jump. On wider screens it stays in the sticky panel. Put the styles in `app.css`, colours from tokens only (`node scripts/check-tokens.mjs --dir src/pdf_podcast/static --baseline scripts/baselines/tokens.json`).
+  - **Keep mine:** run the empty-title and empty-line checks first, remember `ep.id` and `revision`, and send the draft with `keep_mine: true`. On success, in this order:
+    1. `ep` = the answer, `base` = its version, `conflict = false`, hide the notice;
+    2. if `revision` hasn't moved, `dirty = false` and say the usual `Saved.` line; if it has, call `touched()`, so autosave sends the rest;
+    3. if Earlier scripts is open, load its list again;
+    4. show the toast from the spec and focus `#saved` with `preventScroll`.
+
+    On any failure, including a working episode, show the reason in a toast and keep the notice.
+  - **Back button:** in the `popstate` listener, when `await flush()` gives false and `conflict` is set, call `history.pushState({}, "", urlOf(ep.id, tab))` and don't call `route()`. The browser has already changed `location`, so don't build the address from it. Other failed saves keep today's behaviour.
+  - `removeEpisode` also clears `conflict` and `unsure`.
+  - **Phone:** at 820 px and below, the panel is above the script, so someone editing line 20 would never see it. While in conflict, `.save-in` there is `position: fixed` at the top, inside the side gutters, below `env(safe-area-inset-top)`. The top, not the bottom, because the keyboard covers the bottom. Place it with `left` and `right`, not `width: 100%`. Give it a solid `var(--sheet)` background, a `var(--edge)` border and `z-index: 6` (above the player bar, below the toast), so script text never shows through. Before adding the conflict class, set `.save-state`'s `min-height` to its measured height, and clear that when the conflict ends, so the page doesn't jump. On wider screens it stays in the sticky panel. Put the styles in `app.css`, colours from tokens only (`node scripts/check-tokens.mjs --dir src/pdf_podcast/static --baseline scripts/baselines/tokens.json`).
   - Tests, in `e2e/safe-saves.spec.mjs`, two pages open on one episode, by tap at 375 px on `phone` and by Tab and Enter on both desktop projects:
     - the conflict: exact sentence, B's text still there and selectable, A's script stored, no more `PUT`s while B types on, `beforeunload` is prevented, and tabs and Back stay on the script;
-    - Load the latest: A's text shown, the next edit saves;
-    - Keep mine: B's text stored, A's copy under Earlier scripts, the toast, and A gets the notice on its next save;
+    - Load the latest: the button reads `Load the latest (drops your unsaved edits here)`, A's text shown, the next edit saves;
+    - Keep mine: B's lines, title and show notes stored, A's copy under Earlier scripts, the toast, no `Not saved` left on the status line, text typed while it was on its way also saved, and A gets the notice on its next save;
     - Keep mine with an empty line, and while the episode is working: a toast, and the notice stays;
     - signed out mid-edit while the other device saves, then signed in again: the notice, with the held text. The same for a held draft with no `base`;
     - the notice is inside the viewport while the last of 30 lines has focus, both buttons measure at least 44 px, there is no sideways scroll, and `#saved` changes to the sentence exactly once (`MutationObserver`);
@@ -124,6 +139,10 @@ Rules and races are tested on the server, where they are fast and exact. The bro
 | AC-007.4 | Every writer's version is usable, resend | Slow saves, lost answer, each action then an edit |
 | AC-007.5 | (none: page behaviour) | Size, position, Tab and Enter or tap, announced once, held draft |
 | AC-007.6 | No version, `null` | (none: the old page is any caller that names no version) |
+
+## Plan review
+
+Gemini Neon, 2026-12-25, 13 findings. Added: the conflict check inside the save queue, answers for another episode ignored, the exact Keep mine order, keeping `unsure` through a busy answer, text typed as a job starts, malformed Keep mine bodies, the phone notice's styling, and the missing tests. Checked in the code and already fine: lock order, `meta` title and voices, `err.status`, the old server ignoring the new fields. Not applicable: a rename from the page, because there is none.
 
 ## Risks and stop points
 
