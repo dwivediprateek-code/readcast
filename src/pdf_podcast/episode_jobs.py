@@ -31,7 +31,7 @@ from pdf_podcast.store import (
     save_script,
 )
 from pdf_podcast.topics import source_key
-from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, get_voice
+from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, get_voice, pace
 
 
 class EpisodeJobsMixin:
@@ -50,7 +50,7 @@ class EpisodeJobsMixin:
             record = {
                 "host_voice": get_voice(str(record.get("host_voice") or DEFAULT_HOST))["id"],
                 "guest_voice": get_voice(str(record.get("guest_voice") or DEFAULT_GUEST))["id"],
-                "speed": float(record.get("speed") or 1.0),
+                "speed": pace(record.get("speed")),
                 "music": bool(record.get("music")),
             }
         else:
@@ -91,9 +91,9 @@ class EpisodeJobsMixin:
 
     def _start_render(self, episode_id: str) -> None:
         body = self._read_json()
-        host_voice = str(body.get("host_voice") or DEFAULT_HOST)
-        guest_voice = str(body.get("guest_voice") or DEFAULT_GUEST)
-        speed = float(body.get("speed") or 1.0)
+        host_voice = get_voice(str(body.get("host_voice") or DEFAULT_HOST))["id"]
+        guest_voice = get_voice(str(body.get("guest_voice") or DEFAULT_GUEST))["id"]
+        speed = pace(body.get("speed"))
         music = bool(body.get("music"))
         if load_script(episode_id) is None:
             raise ValueError("Write a script before rendering audio.")
@@ -217,7 +217,7 @@ class EpisodeJobsMixin:
     def _preview_voice(self) -> None:
         body = self._read_json()
         voice_id = str(body.get("voice") or DEFAULT_HOST)
-        speed = float(body.get("speed") or 1.0)
+        speed = pace(body.get("speed"))
         voice = get_voice(voice_id)
         from pdf_podcast.speak import SAMPLE_RATE, synthesize
 
