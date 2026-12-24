@@ -14,11 +14,12 @@ from pdf_podcast.jobs import (
     cancel,
     claim,
     clear_cancel,
+    is_busy,
     release,
     spawn,
 )
 from pdf_podcast.providers import DEFAULT_MODEL
-from pdf_podcast.script import JOBS, cast_for
+from pdf_podcast.script import JOBS, cast_for, validate_script
 from pdf_podcast.store import (
     ensure_sources,
     episode_dir,
@@ -211,6 +212,33 @@ class EpisodeJobsMixin:
             status="done" if has_audio else "script_ready",
             error="",
             message=f"Version {n} restored. Record again to put it in the audio." if has_audio else f"Version {n} restored.",
+        )
+        self._json(200, public_view(episode_id))
+
+    def _save_script(self, episode_id: str) -> None:
+        body = self._read_json()
+        meta = load_meta(episode_id)
+        if is_busy(episode_id):
+            self._error(409, "This episode is working. Edit the script when it finishes.")
+            return
+        script = validate_script(body, meta.get("mode") or "duo")
+        previous = load_script(episode_id) or {}
+        script["words"] = len(" ".join(turn["text"] for turn in script["turns"]).split())
+        script["model"] = previous.get("model") or meta.get("model")
+        script["mode"] = meta.get("mode") or previous.get("mode")
+        script["minutes"] = meta.get("minutes") or previous.get("minutes")
+        script["job"] = previous.get("job") or meta.get("job") or "deep"
+        for key in ("names", "imported"):
+            if previous.get(key):
+                script[key] = previous[key]
+        save_script(episode_id, script)
+        has_audio = _audio_exists(episode_id)
+        _update(
+            episode_id,
+            title=script["title"],
+            status="done" if has_audio else "script_ready",
+            error="",
+            message="Script saved. Record again to put the changes in the audio." if has_audio else "Script saved.",
         )
         self._json(200, public_view(episode_id))
 

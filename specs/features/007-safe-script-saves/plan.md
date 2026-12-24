@@ -37,7 +37,7 @@ Spec: [requirements.md](requirements.md). Decisions: [decisions.md](decisions.md
 
 Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>` green. End with the full `bash scripts/check.sh`.
 
-- [ ] 1. **Move the saving code, changing nothing** (prepares every criterion). `app.js` is at its 954-line cap and `server.py` is 2 lines under 350.
+- [x] 1. **Move the saving code, changing nothing** (prepares every criterion). `app.js` is at its 954-line cap and `server.py` is 2 lines under 350.
   - New `static/saving.js`, moved word for word from `app.js`: the state `saveTimer`, `saving`, `dirty`, `revision`; the functions `say`, `touched`, `save`, `flush`, `listVersions`; the `beforeunload` and `visibilitychange` listeners. Delete them from `app.js`: a second top-level `let` with the same name stops the page from loading.
   - Load it in `index.html` just before `app.js`, with `?v={{V}}`. It may use `app.js` state only inside functions, like `topics.js`.
   - Move the `/script` part of `Handler._put` into `EpisodeJobsMixin._save_script(episode_id)` in `episode_jobs.py`. `_put` calls it and keeps its `except` lines.

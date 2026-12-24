@@ -1,6 +1,6 @@
 # 007 Safe script saves across devices
 
-Status: Approved
+Status: Implementing
 Implements: R-004
 Devices: both
 Capabilities: writing
