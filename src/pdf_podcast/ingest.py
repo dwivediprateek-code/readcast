@@ -66,13 +66,16 @@ def html_to_text(html: str) -> str:
     return text.strip()
 
 
-def _bundle(title: str, author: str, text: str, source: str, warnings: list[str]) -> dict:
+LINK_SHORT = "Almost no article text came out of this link."
+
+
+def _bundle(title: str, author: str, text: str, source: str, warnings: list[str], short: str | None = LINK_SHORT) -> dict:
     text = text.strip()
     if len(text) > _MAX_CHARS:
         text = text[:_MAX_CHARS]
         warnings.append(f"The page was shortened to the first {_MAX_CHARS:,} characters.")
-    if word_count(text) < 40:
-        warnings.append("Almost no article text came out of this link.")
+    if short and word_count(text) < 40:
+        warnings.append(short)
     return {
         "title": title,
         "author": author,
@@ -177,7 +180,11 @@ def read_docx(data: bytes) -> str:
 
 
 def text_document(title: str, text: str, filename: str = "") -> dict:
-    bundle = _bundle(title or filename or "Pasted text", "", text, "", [])
+    """A file's or a paste's words. Pasted text is what the person chose, so it gets no "short" warning."""
+    pasted = filename == "pasted.txt"
+    if not word_count(text):
+        raise ValueError("Paste some text." if pasted else "There are no words in this file to read.")
+    bundle = _bundle(title or filename or "Pasted text", "", text, "", [], None if pasted else "Almost no text came out of this file.")
     bundle["kind"] = "text"
     bundle["filename"] = filename
     return bundle

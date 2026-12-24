@@ -3,7 +3,7 @@
 import unittest
 
 from pdf_podcast.import_script import read_script
-from pdf_podcast.ingest import ingest_upload
+from pdf_podcast.ingest import ingest_upload, text_document
 
 SCRIPT = (
     "Alex: Welcome back to the show. Today we're talking about tidal energy.\n"
@@ -35,6 +35,25 @@ class TextUploadTests(unittest.TestCase):
     def test_utf8_text_is_unchanged(self):
         bundle = ingest_upload("notes.txt", "日本語 and émigré 🎧".encode())
         self.assertIn("日本語 and émigré 🎧", bundle["text"])
+
+
+
+class ShortTextTests(unittest.TestCase):
+    """BUG-008, BUG-009: an empty file is refused like empty pasted text; a short one is not called a link."""
+
+    def test_a_file_with_no_words_is_refused(self):
+        for name in ("empty.txt", "empty.md", "blank.json"):
+            with self.subTest(name=name), self.assertRaises(ValueError) as caught:
+                ingest_upload(name, b" \n\n\t ")
+            self.assertIn("no words", str(caught.exception))
+
+    def test_a_short_file_is_not_called_a_link(self):
+        bundle = ingest_upload("note.txt", b"Just a short note.")
+        self.assertNotIn("link", " ".join(bundle["warnings"]))
+        self.assertEqual(bundle["warnings"], ["Almost no text came out of this file."])
+
+    def test_short_pasted_text_has_no_warning(self):
+        self.assertEqual(text_document("Pasted text", "Just a short note.", "pasted.txt")["warnings"], [])
 
 
 if __name__ == "__main__":
