@@ -34,6 +34,7 @@ Readcast is a locally hosted web application (`https://readcast.prateekdwivedi.c
 - **Why:** Enables fast iteration without regenerating an entire episode.
 - **Rules and limits:** Recording keeps a snapshot (`recorded.json`) so Listen stays in sync with audio even if the script is later edited.
 - **Edge cases:** Editing is blocked with `409 Conflict` while a generation or render job is running.
+- **Change (007-safe-script-saves, Draft):** A save made from an old copy of the script (another device saved since) is refused with `409`; the page says so and offers **Load the latest** or **Keep mine** (the other copy goes to Earlier scripts). Saves that name no version behave as before. Detail in `specs/features/007-safe-script-saves/requirements.md`.
 
 ### R-005 Local speech synthesis, caching, and publishing
 - **Requirement:** Users can preview and choose from 28 graded Kokoro-82M English voices, adjust speaking pace (`0.8×–1.3×`), toggle optional music cues, and render an MP3 with deterministic `1400×1400` cover art, ID3 chapter marks, `/chapters.json`, and an RSS feed (private link since R-007).

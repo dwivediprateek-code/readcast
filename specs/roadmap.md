@@ -8,3 +8,4 @@ Planned features in priority order. Each feature goes through `$spec-feature` �
 4. `004-shorter-passwords` — Lower the shortest allowed password from 12 to 8 characters everywhere (CLI, Change password, docs); no blocklist. Done (merged 2026-12-20).
 5. `005-focus-topics` — On-demand **Suggest topics**: topics and angles from the included sources, each topic set to More or Leave out to steer the notes and script. Done (merged 2026-12-20).
 6. `006-listen-stats` — Anonymous listening stats for each share link (plays, time listened, finished, last played) in the Share dialog; the listener's page looks the same. Done (merged 2026-12-23).
+7. `007-safe-script-saves` — A script save from an old copy (another device saved since) is refused and explained, with **Load the latest** or **Keep mine**; found as BUG-013 in the overnight bug hunt. Draft.

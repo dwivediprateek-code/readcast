@@ -717,3 +717,13 @@ After the spec is frozen, change notes go here too.
 - **Why:** Each finding pointed at a real defect or test gap, and none changes the approved spec. The only spec edit is that each open play stores the time of its latest counted report, which the time cap needs.
 - **Date:** 2026-12-22
 - **Affects:** `specs/features/006-listen-stats/plan.md`, `requirements.md` AC-006.5
+
+## D-067 · Spec change · Cheap
+
+- **Question:** Should script saves stop a stale copy from overwriting newer edits (BUG-013, overnight bug hunt)?
+- **Answer:** Yes: new feature `007-safe-script-saves` (Draft), changing R-004. Feature-level choices are in `specs/features/007-safe-script-saves/decisions.md`.
+- **Decided by:** Owner ("spec it", 2026-12-24)
+- **Why:** The overnight hunt showed a phone edit silently replaced by an open desktop tab. The client-only mitigation on `fix/overnight-bugfix-2026-12-24` doesn't cover two windows open at once.
+- **Date:** 2026-12-24
+- **Affects:** R-004, `specs/roadmap.md` item 7, `specs/traceability.md`
+
