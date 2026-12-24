@@ -18,10 +18,19 @@ Severity: P0 data loss or security hole · P1 a main flow broken or content lost
 | BUG-009 | P3 | ingest copy | Short pasted text and short files are warned "Almost no article text came out of this link." | fixed | 9f805a4 |
 | BUG-010 | P2 | app | A double click on Record again (or Write, Rewrite) sends two starts; the person sees "This episode is already working." | fixed | 4c0a882 |
 | BUG-011 | P3 | app | Deleting an episode uses the browser's own confirm(); every other confirmation is an in-app dialog | logged, Needs Prateek | |
+| BUG-012 | P3 | Sources (phone) | A source's "Read word for word" button keeps its width, so a long title wraps over ten lines in 132px | fixed | 5d73f2a |
+| BUG-013 | P1 | Script editor | Edit on the phone, then edit in a desktop tab that was already open: the desktop's old copy silently replaces the phone's edit | mitigated; full fix Needs Prateek | e3745dc |
+| BUG-014 | P3 | Script editor | A typed "[laughs]" shows "Saved." but is stripped on the server (stage directions); the field keeps it until reload | logged | |
+| BUG-015 | P3 | Listen keys | With Change password open, Space started the episode behind the dialog | fixed | 0416750 |
+| BUG-016 | P3 | app copy | A link to a missing episode showed the bare "Not found." flush against "Back to your episodes" | fixed | 9762a77 |
+| BUG-017 | P2 | render | Stop during a long word-for-word line took 136 s ("Stopping after this step.") | fixed | 8c3f74c |
 | BUG-002 | P3 | Listen a11y | App's ±15 buttons are named "Back 15 seconds" while showing "−15 sec" (label-in-name); the share page already does it right | fixed | 852f21d |
 
 ## Progress
 - Full check after 6 fixes (BUG-001..007): green.
+- Full check after BUG-008..013: green.
+- Pass 2 (fresh eyes, changed areas first): tour at every width and theme again (no overflow, only expected 404s); found BUG-015, 016 (P3) and 017 (P2), all fixed.
+- Stopped here: the thread hit its length limit. The last pass still found a P2, so the "clean pass" stop rule was not met; see MORNING_REPORT.md.
 
 ## Details
 
@@ -61,7 +70,25 @@ Severity: P0 data loss or security hole · P1 a main flow broken or content lost
 ### BUG-011 (P3) native delete confirm (not fixed)
 - `app.js` `confirm("Delete …?")`. Works and is accessible on every device; replacing it is a visible design change, so it waits for Prateek.
 
+### BUG-013 (P1) lost update between devices
+- Repro: open the same script on two devices. Edit line 1 on A (Saved). Without reloading B, edit line 3 on B (Saved). Server: line 3 changed, line 1 back to the old text.
+- Cause: `PUT /script` replaces the whole script; nothing tells an open page it changed.
+- Mitigation shipped: a page that becomes visible again with nothing unsaved reloads the episode first (e2e `api-answers.spec.mjs`).
+- Still open: two windows side by side, both visible. Needs a version on `PUT /script` (send the version the draft came from; 409 when it moved) and a conflict message. API contract change, so Needs Prateek.
+
+### BUG-014 (P3) brackets vanish after save (not fixed)
+- `script.validate_script` → `clean_spoken` strips `[...]` (spec R-003, stage directions). The editor keeps showing them with "Saved." until reload. Options: strip in the field too, or say "Bracketed words are not spoken". Product call.
+
+### BUG-017 (P2) slow Stop
+- Repro: word-for-word a 3,600-word paste with no paragraphs (2 lines of 1,800 words), Record, Stop after 6 s → still rendering 136 s later. After the fix: stopped 1 s after Stop.
+
 ## Not bugs (checked)
+- Unticking the only source is refused: "Leave at least one source in this recording."
+- Tablet (768) shelf, script, listen, sources: nothing new.
+- Dialogs (Account menu, Podcast feed, Change password, Share, voice picker) at 375 and 1280: focus goes in, Escape closes, focus returns to the opener.
+- RSS: valid XML, titles with `& < > "` and emoji escaped; audio answers `Range` with 206 and HEAD with 200.
+- Sign-in: username is case- and space-insensitive; `next=//evil.com` and `/\evil.com` go to `/`.
+- App Listen chapters are marked only once the episode is in the player (share page marks at 0:00): "what is playing", deliberate.
 - Typing then reloading or leaving the page: the browser's "Leave site?" prompt appears (beforeunload). In-app Back flushes the draft first (popstate → flush).
 - Double-click Add on the shelf: already guarded (`adding`).
 - Delete line → Undo restores it, and the server keeps 6 turns.
