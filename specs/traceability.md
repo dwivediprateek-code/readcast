@@ -37,9 +37,9 @@ Tests are filled in by `sdd-plan` and `sdd-implement`. R-001 to R-006 predate th
 | R-009, R-007 | 006-listen-stats | AC-006.3 | `tests/test_listen_routes.py`, `tests/test_auth_routes.py`, `tests/test_isolation_routes.py`, `tests/test_share_isolation.py` | Done |
 | R-009 | 006-listen-stats | AC-006.4 | `tests/test_listens.py`, `tests/test_listens_load.py`, `tests/test_listen_routes.py` | Done |
 | R-009 | 006-listen-stats | AC-006.5 | `tests/test_listens.py`, `tests/test_listen_routes.py`, `tests/test_share_routes.py` | Done |
-| R-004 | 007-safe-script-saves | AC-007.1 | (filled in by sdd-plan) | Draft |
-| R-004 | 007-safe-script-saves | AC-007.2 | (filled in by sdd-plan) | Draft |
-| R-004 | 007-safe-script-saves | AC-007.3 | (filled in by sdd-plan) | Draft |
-| R-004 | 007-safe-script-saves | AC-007.4 | (filled in by sdd-plan) | Draft |
-| R-004 | 007-safe-script-saves | AC-007.5 | (filled in by sdd-plan) | Draft |
-| R-004 | 007-safe-script-saves | AC-007.6 | (filled in by sdd-plan) | Draft |
+| R-004 | 007-safe-script-saves | AC-007.1 | (filled in by sdd-plan) | Approved |
+| R-004 | 007-safe-script-saves | AC-007.2 | (filled in by sdd-plan) | Approved |
+| R-004 | 007-safe-script-saves | AC-007.3 | (filled in by sdd-plan) | Approved |
+| R-004 | 007-safe-script-saves | AC-007.4 | (filled in by sdd-plan) | Approved |
+| R-004 | 007-safe-script-saves | AC-007.5 | (filled in by sdd-plan) | Approved |
+| R-004 | 007-safe-script-saves | AC-007.6 | (filled in by sdd-plan) | Approved |
