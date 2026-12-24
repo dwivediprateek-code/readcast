@@ -1,6 +1,6 @@
 # 007 Safe script saves across devices: plan
 
-Status: Draft
+Status: Agreed
 
 Spec: [requirements.md](requirements.md). Decisions: [decisions.md](decisions.md) (D-007-1 to D-007-6). No ADR: nothing here is hard to undo. Build with the **Build, risky** model (saving, two devices).
 

@@ -47,7 +47,7 @@ Newest last. Format: `docs/sdd/templates/decision-log.md`.
   - AC-007.1: the browser's Back button inside Readcast dropped unsaved text without asking. During a conflict it now stays on the script.
   - AC-007.3: "whole copy" includes one voice or two and their names, because the other device may have changed the cast.
   - AC-007.5: a held draft that names no version gets the notice.
-- **Decided by:** Agent default, for the owner to confirm with the plan
+- **Decided by:** Agent default; owner confirmed with the plan ("next", 2026-12-25)
 - **Why:** Each keeps the promise already approved (nothing lost, no false conflicts). None adds a screen or a choice.
 - **Date:** 2026-12-24
 - **Affects:** AC-007.1, AC-007.3, AC-007.4, AC-007.5
