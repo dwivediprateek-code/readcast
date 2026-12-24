@@ -1,0 +1,27 @@
+---
+name: inbox
+description: List everything waiting for the owner across all projects and threads, most urgent first. Use when the owner asks "what's on me", "what's pending", "my actions", "inbox", or in the scheduled digest.
+---
+
+# Owner inbox
+
+Change nothing, except settling threads as in step 3.
+
+1. **Files and git.** Run `node scripts/owner-inbox.mjs --json`. It reads every project in `~/.config/sdd-kit/projects.txt`: each `specs/owner-inbox.md`, open questions, `Waiting for owner:` lines, branches never merged, and uncommitted work on main.
+2. **Threads.** Call `t3_thread_list` with `allProjects: true`, `settled: false`, without subagents, and page until threads are older than 14 days. A thread needs the owner if any of these holds:
+   - it has a pending request (`pendingRequestCount` > 0) or its status is `waiting`;
+   - it is `completed` or `interrupted` and its last message (`t3_thread_read`, `limit: 1`) asks the owner something, or ends with "reply …";
+   - it is `failed`.
+   Read only the last message of each candidate. Don't read whole threads.
+3. **Tidy as you go.** A `completed` thread whose last message asks for nothing, and whose work is merged or recorded, is finished: settle it with `t3_thread_organize` (`settle`). Never settle a running, waiting or failed thread, or one that asks the owner something. Count what you settled.
+4. **Join and rank.** Merge items about the same thing (an inbox row and the thread that wrote it are one item). Drop records that are plainly out of date, for example a question the decision log has answered, and say which records need fixing. Rank:
+   1. something blocked until the owner answers (a thread waiting, a merge, a yes);
+   2. a live problem (a failed thread, a live site check);
+   3. checks on the owner's devices or accounts, grouped into one sitting per project;
+   4. tidy-up: old branches, uncommitted work, old questions.
+5. **Reply** with the list, at most 12 items, grouped by those four headings. One line each: project, what to do, about how long, and the thread's `link` (or the file's absolute path). Say what you settled, and which records are out of date. If nothing waits, say "Nothing is waiting for you."
+
+## Keeping the inbox true (every thread, every project)
+
+- **When you stop for the owner** (a question, a yes, a merge, something on their devices or accounts), add one row to `specs/owner-inbox.md` (from `docs/sdd/templates/owner-inbox.md` if it doesn't exist): date, what they need to do, about how long, and your thread's title. Commit it with your other changes.
+- **When they answer**, delete the row in the same commit as the work their answer unblocks.
