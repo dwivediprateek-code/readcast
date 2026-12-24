@@ -916,7 +916,7 @@ function drawListen(root) {
 /* ---------- keys, theme, start ---------- */
 
 window.addEventListener("keydown", (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey || $("voices").open || $("feed").open || $("share").open) return;
+  if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector("dialog[open]")) return;   // any dialog, Change password too
   if (event.target.closest("input, textarea, select, button, a, summary")) return;
   const e = now ? now.ep : ep && ep.audio ? ep : null;
   if (!e) return;

@@ -51,3 +51,17 @@ test("coming back to a tab picks up script edits made on another device", async 
   const after = await (await page.request.get(`/api/episodes/${shared}`)).json();
   expect(after.script.turns.map((t) => t.text)).toEqual(["Changed on the phone.", "Four five six seven."]);
 });
+
+test("Space does not start the episode behind the Change password dialog", async ({ page }) => {
+  const heard = files.server.seedRecorded({ title: "Behind Glass", seconds: 30 });
+  await page.addInitScript(() => { window.__plays = 0; const real = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function (...a) { window.__plays += 1; return real.apply(this, a); }; });
+  await signIn(page);
+  await page.goto(`/?episode=${heard}&tab=listen`);
+  await expect(page.locator("#view .play.big")).toBeVisible();
+  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("menuitem", { name: "Change password" }).click();
+  await page.locator("#password-title").click();
+  await page.keyboard.press(" ");
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.__plays)).toBe(0);
+});
