@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from contextvars import ContextVar
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,9 @@ import numpy as np
 from pdf_podcast.voices import get_voice
 
 SAMPLE_RATE = 24_000
+# Set by a recording job: called before each chunk so Stop is heard inside one long line (a word-for-word
+# paragraph can take minutes to speak), not only between lines. It raises to stop.
+between_chunks: ContextVar = ContextVar("between_chunks", default=None)
 _PIPELINES: dict[str, object] = {}
 
 
@@ -120,6 +124,9 @@ def _speak(text: str, voice_id: str, speed: float, sound: bool) -> tuple[np.ndar
     words: list[list] = []
     position = 0
     for chunk in speech_chunks(pronounce(text)):
+        check = between_chunks.get()
+        if check is not None:
+            check()
         produced = False
         for result in pipeline(chunk, voice=voice_id, speed=speed, model=model):
             begin = position / SAMPLE_RATE
