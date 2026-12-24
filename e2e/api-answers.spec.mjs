@@ -16,3 +16,18 @@ test("an unreadable episode answer says so and offers the way back", async ({ pa
   await expect(page.getByRole("link", { name: "Back to your episodes" })).toBeVisible();
   await expect(page.locator("#view")).not.toContainText("Cannot read properties");
 });
+
+test("a double click on Record starts one recording and shows no error", async ({ page }) => {
+  const recorded = files.server.seedRecorded({ title: "Double Tap", seconds: 30 });
+  await signIn(page);
+  let posts = 0;
+  await page.route(`**/api/episodes/${recorded}/render`, async (route) => {
+    posts += 1;
+    await new Promise((r) => setTimeout(r, 400)); // a slow start, as on a phone
+    await route.fulfill({ status: 409, contentType: "application/json", body: '{"error": "stub"}' });
+  });
+  await page.goto(`/?episode=${recorded}&tab=script`);
+  await page.getByRole("button", { name: "Record again" }).dblclick();
+  await expect(page.locator("#toast")).toContainText("stub");
+  expect(posts).toBe(1);
+});

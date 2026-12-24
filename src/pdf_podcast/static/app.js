@@ -645,22 +645,17 @@ async function includeSource(source, box) {
   } catch (err) { box.checked = !box.checked; fail(err); }
 }
 
-async function write() {
-  try {
-    if (!await flush()) return;
-    const data = await api("/api/episodes/" + ep.id + "/script", "POST", {
-      model: form.model, job: form.job, minutes: form.minutes, focus: form.focus, record: form.straight ? voiceSettings() : undefined,
-    });
-    started(data);
-  } catch (err) { fail(err); }
+let starting = false;   // a second tap while a job is being started would only earn "already working"
+async function once(run) {
+  if (starting) return;
+  starting = true;
+  try { if (await flush()) await run(); } catch (err) { fail(err); } finally { starting = false; }
 }
 
-async function record() {
-  try {
-    if (!await flush()) return;
-    started(await api("/api/episodes/" + ep.id + "/render", "POST", voiceSettings()));
-  } catch (err) { fail(err); }
-}
+const write = () => once(async () => started(await api("/api/episodes/" + ep.id + "/script", "POST", {
+  model: form.model, job: form.job, minutes: form.minutes, focus: form.focus, record: form.straight ? voiceSettings() : undefined,
+})));
+const record = () => once(async () => started(await api("/api/episodes/" + ep.id + "/render", "POST", voiceSettings())));
 
 function started(data) {
   heardVersion = ep.audio_version;
@@ -833,12 +828,7 @@ async function flush() {
 }
 window.addEventListener("beforeunload", (event) => { if (dirty && !leaving) event.preventDefault(); });  // leaving = signing in or out: a late save failure must not bring the prompt back
 
-async function rewrite(section) {
-  try {
-    if (!await flush()) return;
-    started(await api("/api/episodes/" + ep.id + "/script/section", "POST", { section }));
-  } catch (err) { fail(err); }
-}
+const rewrite = (section) => once(async () => started(await api("/api/episodes/" + ep.id + "/script/section", "POST", { section })));
 
 async function listVersions(root) {
   try {
