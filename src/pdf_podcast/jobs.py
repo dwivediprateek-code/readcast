@@ -14,13 +14,13 @@ from pdf_podcast.script import write_script
 from pdf_podcast.topics import active, steer_lines
 from pdf_podcast.store import (
     AccountGone,
-    archive_script,
     episode_dir,
+    episode_lock,
     load_meta,
     load_script,
     load_sources,
+    replace_script,
     save_cards,
-    save_script,
     update_meta,
 )
 
@@ -53,7 +53,8 @@ def is_busy(episode_id: str) -> bool:
 
 
 def claim(episode_id: str) -> bool:
-    with _BUSY_LOCK:
+    # The episode's lock first (never the other way round), so a job can't start between a save's busy check and its write.
+    with episode_lock(episode_id), _BUSY_LOCK:
         key = _key(episode_id)
         if key in _BUSY:
             return False
@@ -141,8 +142,7 @@ def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str,
             steer,
         )
         save_cards(episode_id, cards)
-        archive_script(episode_id)
-        save_script(episode_id, script)
+        replace_script(episode_id, script)
         _update(
             episode_id,
             status="script_ready",

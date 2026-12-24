@@ -45,7 +45,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - Lower the `app.js` number in `scripts/baselines/file-size.json` to its new length.
   - Tests: `tests/test_member_errors.py tests/test_import_api.py tests/test_static_versions.py e2e/api-answers.spec.mjs e2e/members.spec.mjs`
 
-- [ ] 2. **The server checks the version under the lock** (AC-007.1, AC-007.3, AC-007.4, AC-007.6).
+- [x] 2. **The server checks the version under the lock** (AC-007.1, AC-007.3, AC-007.4, AC-007.6).
   - `store.py`: add `load_script_version(episode_id) -> (script or None, version or None)`. It reads the bytes once, parses those bytes and hashes those bytes. `load_script` returns its first item. `public_view` uses it for both fields.
   - `store_upkeep.py`: add `replace_script(episode_id, script)`, which takes `episode_lock`, then runs `archive_script` and `save_script`. Add it to `store._MOVED`. Use it in `jobs._run_script`, `jobs_more._run_section`, `jobs_more._import_script` and `restore_script`.
   - `episode_jobs._rename`: hold `episode_lock` around both the `meta.json` and the `script.json` change. Today a rename can undo a save that lands between the two.

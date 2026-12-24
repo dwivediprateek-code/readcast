@@ -18,14 +18,17 @@ from pdf_podcast.jobs import (
     release,
     spawn,
 )
-from pdf_podcast.providers import DEFAULT_MODEL
+from pdf_podcast.providers import DEFAULT_MODEL, ProviderError
 from pdf_podcast.script import JOBS, cast_for, validate_script
 from pdf_podcast.store import (
+    archive_script,
     ensure_sources,
     episode_dir,
+    episode_lock,
     load_cards,
     load_meta,
     load_script,
+    load_script_version,
     load_sources,
     public_view,
     restore_script,
@@ -217,30 +220,9 @@ class EpisodeJobsMixin:
 
     def _save_script(self, episode_id: str) -> None:
         body = self._read_json()
-        meta = load_meta(episode_id)
-        if is_busy(episode_id):
-            self._error(409, "This episode is working. Edit the script when it finishes.")
-            return
-        script = validate_script(body, meta.get("mode") or "duo")
-        previous = load_script(episode_id) or {}
-        script["words"] = len(" ".join(turn["text"] for turn in script["turns"]).split())
-        script["model"] = previous.get("model") or meta.get("model")
-        script["mode"] = meta.get("mode") or previous.get("mode")
-        script["minutes"] = meta.get("minutes") or previous.get("minutes")
-        script["job"] = previous.get("job") or meta.get("job") or "deep"
-        for key in ("names", "imported"):
-            if previous.get(key):
-                script[key] = previous[key]
-        save_script(episode_id, script)
-        has_audio = _audio_exists(episode_id)
-        _update(
-            episode_id,
-            title=script["title"],
-            status="done" if has_audio else "script_ready",
-            error="",
-            message="Script saved. Record again to put the changes in the audio." if has_audio else "Script saved.",
-        )
-        self._json(200, public_view(episode_id))
+        with episode_lock(episode_id):
+            code, answer = _store_script(episode_id, body)
+        self._json(code, answer)  # after the lock, so a slow connection never holds it
 
     def _preview_voice(self) -> None:
         body = self._read_json()
@@ -283,9 +265,65 @@ class EpisodeJobsMixin:
                 self._json(200, public_view(episode_id))
                 return
             raise ValueError("A title is needed.")
-        _update(episode_id, title=title)
-        script = load_script(episode_id)
-        if script:
-            script["title"] = title
-            save_script(episode_id, script)
+        with episode_lock(episode_id):
+            _update(episode_id, title=title)
+            script = load_script(episode_id)
+            if script:
+                script["title"] = title
+                save_script(episode_id, script)
         self._json(200, public_view(episode_id))
+
+
+_CONFLICT = {"error": "This script was changed on another device.", "conflict": True}
+
+
+def _sent_cast(body: dict) -> dict:
+    """One voice or two, their names, and whether it was imported, as the sender has them. The other device may have changed these."""
+    turns = body.get("turns") if isinstance(body.get("turns"), list) else []
+    duo = any(isinstance(turn, dict) and str(turn.get("speaker") or "").strip().lower() == "guest" for turn in turns)
+    sent = body.get("names") if isinstance(body.get("names"), dict) else {}
+    names = {role: sent[role].strip()[:80] for role in (("host", "guest") if duo else ("host",)) if isinstance(sent.get(role), str) and sent[role].strip()}
+    return {"mode": "duo" if duo else "solo", "names": names, "imported": body.get("imported") is True}
+
+
+def _store_script(episode_id: str, body: dict) -> tuple[int, dict]:
+    """Check and save one script from the page; returns the status and the answer. The caller holds the episode's lock."""
+    meta = load_meta(episode_id)
+    if is_busy(episode_id):
+        return 409, {"error": "This episode is working. Edit the script when it finishes."}
+    previous, version = load_script_version(episode_id)
+    previous = previous or {}
+    keep = body.get("keep_mine") is True
+    base = body.get("base_version")  # a page from before versions names none: the last save wins
+    moved = not keep and base is not None and base != version
+    cast = _sent_cast(body) if keep else {"mode": meta.get("mode"), "names": previous.get("names"), "imported": previous.get("imported")}
+    try:
+        script = validate_script(body, cast["mode"] or "duo")
+    except ProviderError:
+        if moved:  # the other device may have changed the cast, which makes this copy invalid for the new one
+            return 409, _CONFLICT
+        raise
+    script["words"] = len(" ".join(turn["text"] for turn in script["turns"]).split())
+    script["model"] = previous.get("model") or meta.get("model")
+    script["mode"] = cast["mode"] or previous.get("mode")
+    script["minutes"] = meta.get("minutes") or previous.get("minutes")
+    script["job"] = previous.get("job") or meta.get("job") or "deep"
+    for key in ("names", "imported"):
+        if cast[key]:
+            script[key] = cast[key]
+    changed = script != previous
+    if moved and changed:  # unchanged means this is a resend of a save that already landed
+        return 409, _CONFLICT
+    if keep and changed:
+        archive_script(episode_id)
+    save_script(episode_id, script)
+    has_audio = _audio_exists(episode_id)
+    _update(
+        episode_id,
+        title=script["title"],
+        status="done" if has_audio else "script_ready",
+        error="",
+        message="Script saved. Record again to put the changes in the audio." if has_audio else "Script saved.",
+        **({"mode": cast["mode"]} if keep else {}),
+    )
+    return 200, public_view(episode_id)  # built under the lock, so its version is this save's and nobody else's

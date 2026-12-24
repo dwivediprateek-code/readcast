@@ -14,6 +14,7 @@ from pdf_podcast.store import (
     _read,
     _write,
     episode_dir,
+    episode_lock,
     episodes_dir,
     save_script,
     update_meta,
@@ -35,6 +36,13 @@ def archive_script(episode_id: str) -> int | None:
     n = max(numbers, default=0) + 1
     shutil.copyfile(current, folder / f"script.v{n}.json")
     return n
+
+
+def replace_script(episode_id: str, script: dict) -> None:
+    """Put a new script in place of the working one, which is kept. One locked step, so no save lands in between."""
+    with episode_lock(episode_id):
+        archive_script(episode_id)
+        save_script(episode_id, script)
 
 
 def list_script_versions(episode_id: str) -> list[dict]:
@@ -66,8 +74,7 @@ def restore_script(episode_id: str, n: int) -> dict:
         data = None
     if not isinstance(data, dict) or not data.get("turns"):
         raise ValueError("That version is not here.")
-    archive_script(episode_id)
-    save_script(episode_id, data)
+    replace_script(episode_id, data)
     return data
 
 
