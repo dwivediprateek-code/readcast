@@ -183,6 +183,16 @@ def text_document(title: str, text: str, filename: str = "") -> dict:
     return bundle
 
 
+def read_text(data: bytes) -> str:
+    """A text file's words. Editors on Windows start UTF-8 files with a byte-order mark; it is not text,
+    and left in it hides the first `Name:` of a script. A file that is not UTF-8 is almost always Windows'
+    own encoding (Notepad, older Word "Save as text"), so read it as that instead of losing every accent."""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", "replace")
+
+
 def ingest_upload(filename: str, data: bytes, pdf_path: Path | None = None) -> dict:
     """A PDF, a text file, Markdown, or an EPUB, as the same bundle a link returns."""
     name = filename or "upload"
@@ -201,7 +211,7 @@ def ingest_upload(filename: str, data: bytes, pdf_path: Path | None = None) -> d
     if lower.endswith(".docx"):
         return text_document(Path(name).stem, read_docx(data), name)
     if lower.endswith((".txt", ".md", ".markdown", ".json")):
-        return text_document(Path(name).stem, data.decode("utf-8", "replace"), name)
+        return text_document(Path(name).stem, read_text(data), name)
     raise ValueError("Upload a PDF, a Word document, a text or Markdown file, a JSON script, or an EPUB.")
 
 
