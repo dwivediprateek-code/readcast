@@ -17,11 +17,26 @@ if [ -z "${TEST_PORT:-}" ]; then
 fi
 export TEST_PORT_2="${TEST_PORT_2:-$((TEST_PORT + 1))}"
 
+# Only one full check at a time on this computer. Browser suites fill every core, and two at once
+# make tests time out for no reason of their own. --fast and --feature never wait.
+case "${1:-}" in
+  --fast|--feature) ;;
+  *)
+    if command -v flock >/dev/null && [ -z "${CI:-}" ]; then
+      lock="${XDG_RUNTIME_DIR:-/tmp}/sdd-full-check.lock"
+      exec 9>"$lock"
+      if ! flock -n 9; then
+        echo "check: another full check is running on this computer, waiting for it to finish"
+        flock 9
+      fi
+    fi ;;
+esac
+
 bash scripts/spec-gate.sh
-if command -v node >/dev/null; then node scripts/check-specs.mjs; fi
+if command -v node >/dev/null; then node scripts/check-specs.mjs 9>&-; fi
 
 if [ -f scripts/project-checks.sh ]; then
-  bash scripts/project-checks.sh "$@"
+  bash scripts/project-checks.sh "$@" 9>&-   # children never hold the queue
   echo "check: ok"
   exit 0
 fi

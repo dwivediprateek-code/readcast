@@ -10,8 +10,10 @@
 //     unless a Done feature's "Removes AC-x.y" line retired it
 //   - on the main branch: a feature merged into main isn't Done and has no "Waiting for owner:" line
 //     saying what it waits for, so its status and git disagree
+//   - a test file still names a criterion that a finished or merged feature removed ("Removes AC-x.y")
+//   - a picture in specs/features/ is larger than 500 KB (screenshots belong in test-results/)
 // Usage: node scripts/check-specs.mjs [--root .]
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
@@ -22,6 +24,14 @@ const capsDir = join(root, "specs/capabilities");
 if (!existsSync(featuresDir)) process.exit(0);
 
 const problems = [];
+function execGit(a) {
+  try {
+    return execFileSync("git", ["-C", root, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 << 20 }).trim();
+  } catch {
+    return null;
+  }
+}
+const git = (...a) => execGit(a);
 const known = new Map(); // id -> feature folder
 const features = [];
 
@@ -54,10 +64,13 @@ for (const dir of readdirSync(featuresDir).sort()) {
 }
 
 const removed = new Set();
+const retired = new Map(); // id -> feature that removed it, once that feature is finished or merged
 for (const f of features) {
+  const landed = f.status === "Done" || /^Waiting for owner:\s*\S/m.test(f.text);
   for (const m of f.text.matchAll(/^\s*-\s+(Changes|Removes)\s+(AC-\d{3}\.\d+)/gm)) {
     if (!known.has(m[2])) problems.push(`${f.where}: "${m[1]} ${m[2]}" names a criterion that doesn't exist`);
     if (m[1] === "Removes" && f.status === "Done") removed.add(m[2]);
+    if (m[1] === "Removes" && landed) retired.set(m[2], f.dir);
   }
 }
 
@@ -83,8 +96,29 @@ if (existsSync(capsDir)) {
   }
 }
 
+// Tests of removed behaviour must go, or they keep costing time and guard nothing.
+const tracked = (() => {
+  const out = execGit(["ls-files"]);
+  return out === null ? [] : out.split("\n").filter(Boolean);
+})();
+if (retired.size) {
+  const testFile = /(^|\/)(tests?|e2e|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$/;
+  for (const file of tracked.filter((t) => testFile.test(t))) {
+    let text;
+    try { text = readFileSync(join(root, file), "utf8"); } catch { continue; }
+    for (const [id, by] of retired) {
+      if (new RegExp(`${id.replace(".", "\\.")}(?!\\d)`).test(text)) problems.push(`${file}: tests ${id}, which ${by} removed. Delete or rewrite that test`);
+    }
+  }
+}
+for (const file of tracked.filter((t) => /^specs\/features\/.+\.(png|jpe?g|webp|gif|mp4|webm)$/i.test(t))) {
+  try {
+    const kb = Math.round(statSync(join(root, file)).size / 1024);
+    if (kb > 500) problems.push(`${file}: ${kb} KB. Keep pictures in specs/features/ under 500 KB; screenshots go in test-results/`);
+  } catch {}
+}
+
 // Status and git must agree. Only on main or master, where merges into the main line are visible.
-const git = (...a) => { try { return execFileSync("git", ["-C", root, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } };
 const branch = git("symbolic-ref", "--quiet", "--short", "HEAD");
 if (branch === "main" || branch === "master") {
   const merged = new Set();

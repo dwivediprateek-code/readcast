@@ -8,7 +8,7 @@ description: Prove a built feature meets its acceptance criteria on phone and de
 When running on the **Check** model (Neon), you are **strictly read-only on product code** — you check, walk the app, review code and visuals, write `validation.md` / records, and delegate any product-code fixes back to the feature's Builder (`Build, risky` or `Build, simple`). That keeps *"Claude and DeepSeek write, Google checks"* airtight.
 
 0. **Packet.** Run `bash scripts/review-packet.sh` and work from it: changed files, status, and which tests name each criterion. Give it, not the whole branch, to every reviewer you start.
-1. **Check.** Run `bash scripts/check.sh` once on a clean tree (if `sdd-implement` already ran it on the exact same HEAD commit with a clean tree and printed the output, you don't need to re-run it before reviewing). Paste the real result into `validation.md`.
+1. **Check.** Run `PW_ALL_BROWSERS=1 bash scripts/check.sh` once on a clean tree. It is this feature's one run in every browser engine; `sdd-implement` ran only the usual two. In a project with a single engine, plain `check.sh` is enough, and you may skip it if `sdd-implement` ran it on the same HEAD with a clean tree and printed the output. Re-checks after a fix use plain `check.sh`. Paste the result line into `validation.md`.
 2. **Trace.** Every acceptance criterion needs a test or a device check. The packet lists criteria no test names; each needs a device check or is a gap.
 3. **Use it.** Run the app and go through each Given/When/Then a person can see, on every device on the `Devices:` line:
    - phone size with touch only, upright and sideways
