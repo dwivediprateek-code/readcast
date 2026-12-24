@@ -940,5 +940,15 @@ $("theme").addEventListener("click", () => {
 nameTheme();
 $("home").addEventListener("click", link);
 window.addEventListener("popstate", async () => { await flush(); route(); });
+document.addEventListener("visibilitychange", async () => {   // back on this tab: take edits made on another device before any are typed here, so an old copy never saves over them
+  if (document.visibilityState !== "visible" || !ep || dirty || saving || starting) return;
+  const mine = visit, id = ep.id;
+  try {
+    const data = await api("/api/episodes/" + id);
+    if (mine !== visit || !ep || ep.id !== id || dirty || saving) return;
+    if (JSON.stringify(data.script) === JSON.stringify(ep.script) && data.status === ep.status && data.title === ep.title) return;
+    const y = scrollY; adopt(data, tab); scrollTo(0, y);
+  } catch (err) { /* the next thing they do reports any trouble */ }
+});
 
 api("/api/options").then((data) => { options = data; return route(); }).catch(broken);

@@ -31,3 +31,23 @@ test("a double click on Record starts one recording and shows no error", async (
   await expect(page.locator("#toast")).toContainText("stub");
   expect(posts).toBe(1);
 });
+
+test("coming back to a tab picks up script edits made on another device", async ({ page }) => {
+  const shared = files.server.seedEpisode("Two Devices");
+  await signIn(page);
+  await page.goto(`/?episode=${shared}&tab=script`);
+  const first = page.getByRole("textbox", { name: "Host, line 1" });
+  await expect(first).toHaveValue("One two three.");
+  // The phone changes line 1 while this tab is in the background.
+  const view = await (await page.request.get(`/api/episodes/${shared}`)).json();
+  const edited = { ...view.script, turns: view.script.turns.map((t, i) => (i === 0 ? { ...t, text: "Changed on the phone." } : t)) };
+  expect((await page.request.put(`/api/episodes/${shared}/script`, { data: edited, headers: { Origin: new URL(page.url()).origin } })).ok()).toBe(true);
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+  await expect(first).toHaveValue("Changed on the phone.");
+  // An edit typed here now keeps the phone's line.
+  const second = page.getByRole("textbox", { name: "Host, line 2" });
+  await second.fill("Four five six seven.");
+  await expect(page.locator("#saved")).toContainText("Saved");
+  const after = await (await page.request.get(`/api/episodes/${shared}`)).json();
+  expect(after.script.turns.map((t) => t.text)).toEqual(["Changed on the phone.", "Four five six seven."]);
+});
