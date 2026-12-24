@@ -1,6 +1,7 @@
 // Safe script saves across devices (007): the page sends one save at a time, each naming the version it started from.
 // "Another device" is a second request or page on the same episode. The model is never called: job answers are faked.
-import { expect, serverForFile, signIn, test } from "./fixtures.mjs";
+import AxeBuilder from "@axe-core/playwright";
+import { PASSWORD, expect, serverForFile, signIn, test } from "./fixtures.mjs";
 
 const files = serverForFile();
 const CLASH = "Not saved: this script was changed on another device.";
@@ -240,3 +241,214 @@ test("ticking a source after another device's edit keeps both edits", async ({ p
   await expect(saved(page)).toHaveText(/^Saved\./);
   expect(await texts(page, id)).toEqual(["Theirs.", "Mine."]);
 });
+
+// ---------- the conflict notice (AC-007.1, .2, .3, .5): two pages open on one episode ----------
+
+const NOTICE_NAME = "Load the latest (drops your unsaved edits here)";
+const loadButton = (page) => page.getByRole("button", { name: NOTICE_NAME });
+const keepButton = (page) => page.getByRole("button", { name: "Keep mine" });
+const choices = (page) => page.locator("#clash");
+
+/** A tap on the phone. On a desktop, Tab from the status line to the button, then Enter. */
+async function choose(page, testInfo, button) {
+  if (testInfo.project.name === "phone") return button.tap();
+  await saved(page).focus();
+  for (let i = 0; i < 4 && !(await button.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
+const putsOf = (page, id) => {
+  const seen = [];
+  page.on("request", (r) => { if (r.method() === "PUT" && r.url().endsWith(`/api/episodes/${id}/script`)) seen.push(r.postDataJSON()); });
+  return seen;
+};
+
+/** Page A (another window) saves line 2, then page B, still on the old copy, edits line 1. */
+async function conflict(context, page, title, mine = "Mine, line one.") {
+  const id = await open(page, title);
+  const other = await context.newPage();
+  await other.goto(`/?episode=${id}&tab=script`);
+  await line(other, 2).fill("Theirs, line two.");
+  await expect(saved(other)).toHaveText(/^Saved\./);
+  await line(page).fill(mine);
+  await expect(saved(page)).toHaveText(CLASH);
+  return { id, other };
+}
+
+test("the conflict: the sentence, the text kept, nothing more sent, and the page stays put", async ({ page, context }, testInfo) => {
+  const id = files.server.seedEpisode("Stays put");
+  await signIn(page);
+  await press(page.getByRole("link", { name: "Stays put" }), testInfo);   // inside the app, so Back stays inside it
+  await expect(line(page)).toHaveValue("One two three.");
+  const other = await context.newPage();
+  await other.goto(`/?episode=${id}&tab=script`);
+  await line(other, 2).fill("Theirs, line two.");
+  await expect(saved(other)).toHaveText(/^Saved\./);
+  const puts = putsOf(page, id);
+  await line(page).fill("Mine, line one.");
+  await expect(saved(page)).toHaveText(CLASH);
+  await expect(loadButton(page)).toBeVisible();
+  await expect(keepButton(page)).toBeVisible();
+  const theirs = ["One two three.", "Theirs, line two."];
+  expect(await texts(page, id)).toEqual(theirs);
+  expect(await line(page).evaluate((el) => { el.select(); return el.value.slice(el.selectionStart, el.selectionEnd); })).toBe("Mine, line one.");
+
+  await line(page).fill("Mine, line one, and more.");
+  await wait(1500);
+  expect(puts.length).toBe(1);
+  await expect(saved(page)).toHaveText(CLASH);
+  expect(await page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })).toBe(true);
+
+  // At the top of a phone screen the notice lies over the tabs and the header, so those two are clicked from code there.
+  const click = (locator) => (testInfo.project.name === "phone" ? locator.evaluate((el) => el.click()) : locator.click());
+  for (const leave of [() => click(page.getByRole("tab", { name: "Sources" })), () => click(page.locator("#home")), () => page.goBack()]) {
+    await leave();
+    await expect(page.locator("#toast")).toHaveText(CLASH);
+    await expect(page).toHaveURL(new RegExp(`episode=${id}`));
+    await expect(page.getByRole("tab", { name: "Script" })).toHaveAttribute("aria-selected", "true");
+    await expect(line(page)).toHaveValue("Mine, line one, and more.");
+    await page.evaluate(() => { document.getElementById("toast").hidden = true; });
+  }
+  await expect(page).toHaveURL(new RegExp(`episode=${id}&tab=script`));   // Back had moved the address: it is the script's again
+  await comeBack(page);
+  await wait(500);
+  await expect(line(page)).toHaveValue("Mine, line one, and more.");
+  expect(puts.length).toBe(1);
+});
+
+test("Load the latest takes the other copy, and the next edit saves", async ({ page, context }, testInfo) => {
+  const { id } = await conflict(context, page, "Load it");
+  await choose(page, testInfo, loadButton(page));
+  await expect(line(page, 2)).toHaveValue("Theirs, line two.");
+  await expect(line(page)).toHaveValue("One two three.");
+  await expect(saved(page)).toHaveText("Loaded the latest.");
+  await expect(saved(page)).toBeFocused();
+  await expect(choices(page)).toBeHidden();
+  await line(page).fill("After loading.");
+  await expect(saved(page)).toHaveText(/^Saved\./);
+  expect(await texts(page, id)).toEqual(["After loading.", "Theirs, line two."]);
+});
+
+test("Keep mine saves this copy, keeps theirs, and the other page is told next", async ({ page, context }, testInfo) => {
+  const { id, other } = await conflict(context, page, "Keep it");
+  await press(page.locator("summary", { hasText: "Earlier scripts" }), testInfo);
+  await expect(page.getByText("None yet.")).toBeVisible();
+  await press(page.locator("summary", { hasText: "Show notes" }), testInfo);
+  await page.getByRole("textbox", { name: "Show notes" }).fill("- my note");
+  await page.getByRole("textbox", { name: "Episode title" }).fill("My title");
+  await page.route(scriptUrl(id), async (route) => { await wait(1500); await route.fallback(); });
+  const asked = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/script"));
+  await choose(page, testInfo, keepButton(page));
+  await asked;
+  await expect(keepButton(page)).toHaveAttribute("aria-disabled", "true");
+  await line(page, 2).fill("Typed while it was on its way.");
+  await expect(page.locator("#toast")).toHaveText("Saved yours. The other version is in Earlier scripts.");
+  await expect(choices(page)).toBeHidden();
+  await expect(saved(page)).toHaveText(/^Saved\./, { timeout: 10_000 });
+  await expect.poll(() => texts(page, id), { timeout: 10_000 }).toEqual(["Mine, line one.", "Typed while it was on its way."]);
+  const mine = (await view(page, id)).script;
+  expect([mine.title, mine.show_notes_md]).toEqual(["My title", "- my note"]);
+  await expect(page.getByRole("button", { name: "Restore" })).toHaveCount(1);
+  const { versions } = await (await page.request.get(`/api/episodes/${id}/scripts`)).json();
+  expect(versions.length).toBe(1);
+
+  await line(other, 2).fill("Theirs again.");
+  await expect(saved(other)).toHaveText(CLASH);
+  const kept = await (await page.request.post(`/api/episodes/${id}/scripts/1/restore`, { headers: origin(page) })).json();
+  expect(kept.script.turns.map((t) => t.text)).toEqual(["One two three.", "Theirs, line two."]);
+});
+
+test("Keep mine that cannot save says why and keeps the choices", async ({ page, context }, testInfo) => {
+  const { id } = await conflict(context, page, "Cannot keep");
+  await line(page).fill("");
+  await choose(page, testInfo, keepButton(page));
+  await expect(page.locator("#toast")).toHaveText("Not saved: one line is empty.");
+  await expect(saved(page)).toHaveText(CLASH);
+  await expect(keepButton(page)).toHaveAttribute("aria-disabled", "false");
+  await line(page).fill("Mine again.");
+  await page.route(scriptUrl(id), (route) => route.fulfill({ status: 409, json: { error: "This episode is working. Edit the script when it finishes." } }));
+  await choose(page, testInfo, keepButton(page));
+  await expect(page.locator("#toast")).toHaveText("This episode is working. Edit the script when it finishes.");
+  await expect(saved(page)).toHaveText(CLASH);
+  await expect(choices(page)).toBeVisible();
+  expect(await texts(page, id)).toEqual(["One two three.", "Theirs, line two."]);
+});
+
+for (const [name, strip] of [["a held draft", false], ["a held draft that names no version", true]]) {
+  test(`signed out mid-edit, ${name} shows the conflict after signing back in`, async ({ page }) => {
+    const id = await open(page, "Held " + strip);
+    await elsewhere(page, id, 2, "Theirs, while away.");
+    files.server.endSessions();
+    await line(page).fill("Held through the sign-in.");
+    await expect(page.locator("form[action='/signin']")).toBeVisible();
+    if (strip) {
+      await page.evaluate(() => {
+        const key = Object.keys(sessionStorage).find((k) => k.endsWith("-held"));
+        const { base, ...held } = JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.setItem(key, JSON.stringify(held));
+      });
+    }
+    await page.getByLabel("Username").fill("owner");
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.locator("#password").press("Enter");
+    await expect(saved(page)).toHaveText(CLASH);
+    await expect(line(page)).toHaveValue("Held through the sign-in.");
+    await expect(choices(page)).toBeVisible();
+    expect(await texts(page, id)).toEqual(["One two three.", "Theirs, while away."]);
+  });
+}
+
+test("the notice is on screen at line 30, fits, and is read out once", async ({ page }) => {
+  const id = files.server.seedEpisode("Thirty lines");
+  await signIn(page);
+  const { script } = await view(page, id);
+  const turns = Array.from({ length: 30 }, (_, i) => ({ speaker: "host", section: "Open", text: `This is line number ${i + 1}.` }));
+  expect((await page.request.put(`/api/episodes/${id}/script`, { data: { ...script, turns }, headers: origin(page) })).ok()).toBe(true);
+  await page.goto(`/?episode=${id}&tab=script`);
+  await expect(line(page, 30)).toHaveValue("This is line number 30.");
+  await elsewhere(page, id, 1, "Theirs.");
+  await page.evaluate(() => {
+    const el = document.getElementById("saved");
+    window.__said = [];
+    new MutationObserver(() => window.__said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  await line(page, 30).scrollIntoViewIfNeeded();
+  await line(page, 30).fill("Mine, at the end.");
+  await expect(saved(page)).toHaveText(CLASH);
+  await line(page, 30).fill("Mine, at the very end.");
+  await wait(1500);
+  await expect(line(page, 30)).toBeFocused();
+  expect(await page.evaluate((sentence) => window.__said.filter((text) => text === sentence).length, CLASH)).toBe(1);
+  const { width, height } = page.viewportSize();
+  for (const part of [saved(page), loadButton(page), keepButton(page)]) {
+    await expect(part).toBeInViewport({ ratio: 1 });
+    const box = await part.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+  }
+  const [first, second] = [await loadButton(page).boundingBox(), await keepButton(page).boundingBox()];
+  expect(first.height).toBeGreaterThanOrEqual(44);
+  expect(second.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+for (const scheme of ["light", "dark"]) {
+  test(`the notice looks right and axe finds nothing new (${scheme})`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one browser holds the pictures and the scan");
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    const id = await open(page, "Looks " + scheme);
+    const scan = async () => (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id);
+    const before = await scan();
+    await elsewhere(page, id, 2, "Theirs.");
+    await line(page).fill("Mine.");
+    await expect(saved(page)).toHaveText(CLASH);
+    expect((await scan()).filter((v) => !before.includes(v))).toEqual([]);
+    for (const [label, size] of [["375", { width: 375, height: 667 }], ["wide", { width: 1280, height: 720 }]]) {
+      await page.setViewportSize(size);
+      await page.evaluate(() => document.activeElement.blur());
+      await expect(page.locator(".save-in")).toHaveScreenshot(`clash-${label}-${scheme}.png`, { animations: "disabled", maxDiffPixelRatio: 0.03 });
+    }
+  });
+}

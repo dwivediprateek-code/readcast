@@ -536,7 +536,7 @@ async function removeEpisode() {
   if (!confirm("Delete “" + ep.title + "”? Its sources, script and recording go with it.")) return;
   try {
     await api("/api/episodes/" + ep.id, "DELETE");
-    clearTimeout(saveTimer); saveTimer = null; dirty = false;
+    clearTimeout(saveTimer); saveTimer = null; dirty = conflict = false; unsure = null;
     if (now && now.ep.id === ep.id) { audio.pause(); audio.removeAttribute("src"); now = null; drawBar(); }
     history.pushState({}, "", "/");
     await route();
@@ -671,11 +671,11 @@ function drawScript(root) {
   const page = h("div", { class: "page" });
   const outline = h("nav", { class: "contents", "aria-label": "Sections" });
   const fit = h("div", { class: "fit" });
-  const saved = h("p", { class: "saved", id: "saved", role: "status" });
+  const saved = saveState();
   const voices = h("div", {});
   const putVoices = () => voices.replaceChildren(voiceFields(duo, () => { putVoices(); put(); }, draft.names));
   putVoices();
-  const versions = h("div", { class: "in" });
+  const versions = h("div", { class: "in", id: "versions" });
   const title = h("textarea", { class: "title-edit", rows: 1, "aria-label": "Episode title", value: draft.title, readOnly: locked, oninput: () => { draft.title = title.value.replace(/\n/g, " "); touched(); } });
   const dek = h("textarea", { class: "dek-edit", rows: 1, "aria-label": "Description", placeholder: "Describe the episode in a sentence", value: draft.dek, readOnly: locked, oninput: () => { draft.dek = dek.value; touched(); } });
   const lines = h("div", {});

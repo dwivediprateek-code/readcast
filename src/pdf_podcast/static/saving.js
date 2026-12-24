@@ -20,11 +20,15 @@ function follow(data) {
 }
 
 function say(text, bad) { const el = $("saved"); if (el) { el.textContent = text; el.className = "saved" + (bad ? " bad" : ""); } }
+const saySaved = () => say(ep.stale ? "Saved. Record again to hear the changes." : "Saved.");
+const halfTyped = () => (!draft.title.trim() ? "Not saved: the episode needs a title."
+  : draft.turns.some((t) => !t.text.trim()) ? "Not saved: one line is empty." : "");
 
 function touched() {
-  say("");
   dirty = true;
   revision++;
+  if (conflict) return;   // the sentence and the two choices stay, and nothing is sent
+  say("");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveTimer = null; save(); }, 800);
 }
@@ -45,8 +49,8 @@ async function send() {
     if (!await put(unsure)) return false;
     if (!dirty) return true;   // nothing was typed since that save
   }
-  if (!draft.title.trim()) { say("Not saved: the episode needs a title.", true); return false; }
-  if (draft.turns.some((t) => !t.text.trim())) { say("Not saved: one line is empty.", true); return false; }
+  const why = halfTyped();
+  if (why) { say(why, true); return false; }
   return put({ body: structuredClone({ ...draft, base_version: base }), revision });
 }
 
@@ -60,17 +64,100 @@ async function put(attempt) {
     base = data.script_version;
     unsure = null;
     if (revision === attempt.revision) dirty = false;   // stays dirty until the server has it, so a signed-out page can keep the edit
-    if (!saveTimer) say(ep.stale ? "Saved. Record again to hear the changes." : "Saved.");
+    if (!saveTimer) saySaved();
     return true;
   } catch (err) {
     if (!ep || ep.id !== id) return true;
     dirty = true;
-    if (err.conflict) { conflict = true; unsure = null; say(CLASH, true); return false; }
+    if (err.conflict) { stopForConflict(); return false; }
     if (!err.status || err.status >= 500) unsure = attempt;   // it may have landed: find out before sending anything newer
     else if (err.status !== 409) unsure = null;                // 409 here is "working", which says nothing about that save
     say("Not saved: " + err.message, true);
     return false;
   }
+}
+
+/* The status line with the two choices under it. The buttons sit outside role=status, so only the sentence is read out. */
+function saveState() {
+  const choice = (run, ...label) => h("button", { class: "btn", type: "button", onclick: () => choose(run) }, ...label);
+  const box = h("div", { class: "save-state" }, h("div", { class: "save-in" },
+    h("p", { class: "saved", id: "saved", role: "status", tabIndex: -1 }),
+    h("div", { id: "clash", hidden: true }, choice(loadLatest, "Load the latest", " ", h("small", {}, "(drops your unsaved edits here)")), choice(keepMine, "Keep mine"))));
+  if (conflict) showClash(box);
+  return box;
+}
+
+/* `box` may be on screen or still being drawn. On a phone the notice leaves the flow, so its old height is held first. */
+function showClash(box) {
+  if (box.offsetHeight) box.style.minHeight = box.offsetHeight + "px";
+  box.classList.add("clash");
+  const line = box.querySelector(".saved");
+  line.textContent = CLASH;
+  line.className = "saved bad";
+  box.querySelector("#clash").hidden = false;
+}
+
+function hideClash() {
+  const box = view.querySelector(".save-state");
+  if (!box) return;
+  box.classList.remove("clash");
+  box.style.minHeight = "";
+  box.querySelector("#clash").hidden = true;
+}
+
+function stopForConflict() {
+  conflict = true;
+  unsure = null;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const box = view.querySelector(".save-state");
+  if (tab === "script" && box) return showClash(box);
+  tab = "script";   // found as a job ended on another tab: the choices are on the script
+  history.replaceState({}, "", urlOf(ep.id, tab));
+  drawEpisode();
+}
+
+let choosing = false;     // one choice at a time, across both buttons
+async function choose(run) {
+  if (choosing) return;
+  const hold = (on) => view.querySelectorAll("#clash button").forEach((b) => b.setAttribute("aria-disabled", String(on)));   // not disabled: focus stays
+  choosing = true;
+  hold(true);
+  try { await run(); } catch (err) { fail(err); }
+  choosing = false;
+  hold(false);
+}
+
+const toStatus = () => { const el = $("saved"); if (el) el.focus({ preventScroll: true }); };
+
+async function loadLatest() {
+  const id = ep.id;
+  const data = await api("/api/episodes/" + id);
+  if (!ep || ep.id !== id) return;
+  const y = scrollY;
+  dirty = false;
+  adopt(data, "script");
+  scrollTo(0, y);
+  say("Loaded the latest.");
+  toStatus();
+}
+
+/* This page's whole copy, cast and all. The server puts its own copy in Earlier scripts in the same step. */
+async function keepMine() {
+  const why = halfTyped();
+  if (why) { toast(why); return; }
+  const id = ep.id, sent = revision;
+  const data = await api("/api/episodes/" + id + "/script", "PUT", { ...draft, base_version: base, keep_mine: true });
+  if (!ep || ep.id !== id) return;
+  ep = data;
+  base = data.script_version;
+  conflict = false;
+  hideClash();
+  if (revision === sent) { dirty = false; saySaved(); } else touched();   // typed while it was on its way: autosave sends the rest
+  const versions = $("versions");
+  if (versions && versions.closest("details").open) listVersions(versions);
+  toast("Saved yours. The other version is in Earlier scripts.");
+  toStatus();
 }
 
 async function flush() {
@@ -112,4 +199,7 @@ document.addEventListener("visibilitychange", async () => {   // back on this ta
     const y = scrollY; adopt(data, tab); scrollTo(0, y);
   } catch (err) { /* the next thing they do reports any trouble */ }
 });
-window.addEventListener("popstate", async () => { await flush(); route(); });
+window.addEventListener("popstate", async () => {
+  if (!await flush() && conflict) return history.pushState({}, "", urlOf(ep.id, tab));   // the browser has already moved: put the script's address back
+  route();
+});

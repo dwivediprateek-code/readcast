@@ -101,7 +101,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - ticking a source after another device's edit, then editing: both edits are kept.
   - Run also: `e2e/api-answers.spec.mjs e2e/members.spec.mjs e2e/account.spec.mjs e2e/topics.spec.mjs`
 
-- [ ] 4. **The conflict notice** (AC-007.1, AC-007.2, AC-007.3, AC-007.5).
+- [x] 4. **The conflict notice** (AC-007.1, AC-007.2, AC-007.3, AC-007.5).
   - In `drawScript`, wrap the status line: `div.save-state > div.save-in > [p#saved[role=status][tabindex=-1], div#clash[hidden]]`. The buttons sit in `#clash`, outside `role=status`, so only the sentence is announced. If `drawScript` runs while `conflict` is set, it draws the sentence, the buttons and the conflict class again, so the choices can't vanish.
   - When the answer has `conflict`: set `conflict`, clear the timer and `unsure`, say `Not saved: this script was changed on another device.`, and show `#clash`. While `conflict` is set, `touched()` still marks the draft dirty but doesn't clear the sentence or start a timer, and `flush()` returns false with the usual toast and sends nothing.
   - Buttons: **Load the latest**, with `(drops your unsaved edits here)` as small text inside the button, and **Keep mine**. Both are `type="button"`, at least 44 px tall and 8 px apart, stacked when they don't fit side by side. Put a real space before the small text, for screen readers. `.btn` doesn't wrap, so allow wrapping here. One guard variable stops double presses across both buttons, shown with `aria-disabled`. Don't use `disabled`, which would drop keyboard focus.
