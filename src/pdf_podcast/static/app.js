@@ -108,11 +108,11 @@ function toggle(e) {
 
 function rateButton() {
   return h("button", {
-    class: "quiet rate num", type: "button", "aria-label": "Playback speed", title: "Playback speed",
+    class: "quiet rate num", type: "button", "aria-label": rate() + "× playback speed", title: "Playback speed",   // the name holds the words on the button
     onclick: () => {
       store.set("rate", String(RATES[(RATES.indexOf(rate()) + 1) % RATES.length]));
       audio.playbackRate = audio.defaultPlaybackRate = rate();
-      document.querySelectorAll(".rate").forEach((b) => { b.textContent = rate() + "×"; });
+      document.querySelectorAll(".rate").forEach((b) => { b.textContent = rate() + "×"; b.setAttribute("aria-label", rate() + "× playback speed"); });
     },
   }, rate() + "×");
 }
@@ -145,8 +145,8 @@ function drawBar() {
       scrubber(e, now.turns, "seek", scrubs(e)),
       h("div", { class: "end" },
         h("span", { class: "clock num small soft" }),
-        h("button", { class: "quiet skip", type: "button", "aria-label": "Back 15 seconds", onclick: () => seek(e, audio.currentTime - 15) }, "−15"),
-        h("button", { class: "quiet skip", type: "button", "aria-label": "Forward 15 seconds", onclick: () => seek(e, audio.currentTime + 15) }, "+15"),
+        h("button", { class: "quiet skip", type: "button", "aria-label": "−15, back 15 seconds", onclick: () => seek(e, audio.currentTime - 15) }, "−15"),
+        h("button", { class: "quiet skip", type: "button", "aria-label": "+15, forward 15 seconds", onclick: () => seek(e, audio.currentTime + 15) }, "+15"),
         rateButton())));
   }
   showBar();
@@ -756,7 +756,7 @@ function drawScript(root) {
     const turns = draft.turns;
     const change = (focusOn, caret) => { touched(); put(focusOn, caret); };
     const tools = locked ? null : h("span", { class: "tools" },
-      duo ? tool("Switch", "Give this line to the other host", () => { turn.speaker = guest ? "host" : "guest"; change(i, area.selectionStart); }) : null,
+      duo ? tool("Switch", "Switch: give this line to the other host", () => { turn.speaker = guest ? "host" : "guest"; change(i, area.selectionStart); }) : null,
       tool("Up", "Move this line up", () => {
         if (!i) return;
         if (turns[i - 1].section !== turn.section) { turn.section = turns[i - 1].section; change(i); } else { turns.splice(i - 1, 0, turns.splice(i, 1)[0]); change(i - 1); }
@@ -874,8 +874,8 @@ function drawListen(root) {
       h("div", { class: "text" }, h("h1", {}, e.title), script.dek ? h("p", { class: "dek" }, script.dek) : null,
         h("div", { class: "transport" }, playButton(e, "big"),
           h("span", { class: "clock num" }, time(positionOf(e)) + " / " + time(total)), h("span", { class: "break", "aria-hidden": "true" }),
-          h("button", { class: "quiet", type: "button", "aria-label": "Back 15 seconds", onclick: () => seek(e, positionOf(e) - 15) }, "−15 sec"),
-          h("button", { class: "quiet", type: "button", "aria-label": "Forward 15 seconds", onclick: () => seek(e, positionOf(e) + 15) }, "+15 sec"),
+          h("button", { class: "quiet", type: "button", "aria-label": "−15 sec, back 15 seconds", onclick: () => seek(e, positionOf(e) - 15) }, "−15 sec"),
+          h("button", { class: "quiet", type: "button", "aria-label": "+15 sec, forward 15 seconds", onclick: () => seek(e, positionOf(e) + 15) }, "+15 sec"),
           rateButton(),
           h("button", { class: "quiet", type: "button", onclick: () => {
             along.follow = true;
