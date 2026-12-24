@@ -125,7 +125,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - the notice is inside the viewport while the last of 30 lines has focus, both buttons measure at least 44 px, there is no sideways scroll, and `#saved` changes to the sentence exactly once (`MutationObserver`);
     - axe finds nothing new, and 4 new snapshots of the notice on `desktop`: 375 px and wide, light and dark.
 
-- [ ] 5. **Records.** Add `saving.js`, `script_version` and the rule "every writer of `script.json` holds the episode lock" to `specs/architecture.md`. Check the tests named in `specs/traceability.md`. Run the full `bash scripts/check.sh`. Leave `specs/capabilities/writing.md`, RISK-017 and the changelog to `sdd-replan`.
+- [x] 5. **Records.** Add `saving.js`, `script_version` and the rule "every writer of `script.json` holds the episode lock" to `specs/architecture.md`. Check the tests named in `specs/traceability.md`. Run the full `bash scripts/check.sh`. Leave `specs/capabilities/writing.md`, RISK-017 and the changelog to `sdd-replan`.
 
 ## Test strategy
 

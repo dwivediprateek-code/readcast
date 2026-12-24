@@ -24,6 +24,7 @@ Severity: P0 data loss or security hole · P1 a main flow broken or content lost
 | BUG-015 | P3 | Listen keys | With Change password open, Space started the episode behind the dialog | fixed | 0416750 |
 | BUG-016 | P3 | app copy | A link to a missing episode showed the bare "Not found." flush against "Back to your episodes" | fixed | 9762a77 |
 | BUG-017 | P2 | render | Stop during a long word-for-word line took 136 s ("Stopping after this step.") | fixed | 8c3f74c |
+| BUG-018 | P2 | Script editor | Restoring an earlier script with a different number of voices leaves the episode's mode as it was, so the next edit goes wrong | logged (found while planning 007, not part of it) | |
 | BUG-002 | P3 | Listen a11y | App's ±15 buttons are named "Back 15 seconds" while showing "−15 sec" (label-in-name); the share page already does it right | fixed | 852f21d |
 
 ## Progress
@@ -81,6 +82,12 @@ Severity: P0 data loss or security hole · P1 a main flow broken or content lost
 
 ### BUG-017 (P2) slow Stop
 - Repro: word-for-word a 3,600-word paste with no paragraphs (2 lines of 1,800 words), Record, Stop after 6 s → still rendering 136 s later. After the fix: stopped 1 s after Stop.
+
+### BUG-018 (P2) restore keeps the old voice count (not fixed)
+- Repro: an episode with one voice whose Earlier scripts hold a two-voice one (or the reverse). Restore it, then edit a line.
+- Expected: the edit is saved and the cast stays as restored.
+- Actual (from the code, not reproduced by hand): two voices restored onto a one-voice episode are all saved as the host; one voice restored onto a two-voice episode is refused with "A two-person script needs at least one guest turn."
+- Cause: `episode_jobs._restore_version` updates the title and status in `meta.json` but not `mode`, and a save validates against `meta`'s mode. The restored script stays in Earlier scripts.
 
 ## Not bugs (checked)
 - Unticking the only source is refused: "Leave at least one source in this recording."
