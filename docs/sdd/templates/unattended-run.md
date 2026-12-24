@@ -13,7 +13,7 @@ Started YYYY-MM-DD (D-NNN). Ends at the first of: the order below is finished, *
 
 ## What changes
 
-- **Nobody is there to answer.** Where a skill says to ask, wait for a yes, or end with "reply next" or "reply merge", take the recommended option, log it as `Agent default, unattended run (D-NNN)`, and carry on. This covers agreeing plans and merging into the local main branch.
+- **Nobody is there to answer.** Where a skill says to ask, wait for a yes, or end with "reply next" or "reply merge", take the recommended option, log it in the feature's `decisions.md` as `Agent default, unattended run (D-NNN)`, and carry on. This covers agreeing plans and merging into the local main branch.
 - **The rest of the process stays.** Spec before code, failing test first, the independent review, `scripts/check.sh`, honest records. Never weaken, skip or delete a check to keep moving.
 - **One thread does one step, then reports and ends.** Only the coordinator launches threads.
 
@@ -25,7 +25,8 @@ Started YYYY-MM-DD (D-NNN). Ends at the first of: the order below is finished, *
 - **Build threads** follow `sdd-implement` to the end in their own worktree. A feature branch takes in only main, never another feature's branch.
 - **Validation threads** follow `sdd-validate` with the records on the branch.
 - Decision numbers on a feature branch are `D-<feature>-<n>`.
-- Test ports come from `check.sh` per checkout; don't hard-code them.
+- Test ports come from `check.sh` per checkout; don't hard-code them. Full checks queue on this computer, so a full check may wait for another; that is normal.
+- Every browser engine (`PW_ALL_BROWSERS=1`) runs once per feature, in validation.
 
 ## The coordinator
 

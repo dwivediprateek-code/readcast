@@ -1,5 +1,7 @@
 # NNN Feature name: validation
 
+<!-- Keep this file short, ideally under 8 KB: a row per criterion, one line per review finding and what was done, and what waits for the owner. Long output, logs and screenshots belong in test-results/, not here. -->
+
 Validated on:
 Commit:
 
@@ -9,7 +11,7 @@ Commit:
 |---|---|---|
 | AC-NNN.1 | path/to/test and test name | |
 
-Output of `bash scripts/check.sh`:
+Result line of the check (`check: ok`, test counts and time), not the whole output:
 
 ## Device checks
 

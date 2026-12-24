@@ -32,5 +32,7 @@ Never weaken, skip or delete a test to get a green check.
 
 ## Finish
 
-Run full `bash scripts/check.sh` once after every task is ticked. If a check says a file is better than its baseline, run the command it prints to lock the gain in, and commit the baseline. Commit everything, with every task ticked. Report what now works, the final check output, and anything you didn't do.
+If `requirements.md` lists `Removes AC-x.y`, delete or rewrite every test that names that criterion as part of the build; the check fails once the feature lands if any remain.
+
+Run full `bash scripts/check.sh` once after every task is ticked, with the usual two browser engines. Don't run every engine (`PW_ALL_BROWSERS=1`) here: `sdd-validate` does that once. If a check says a file is better than its baseline, run the command it prints to lock the gain in, and commit the baseline. Commit everything, with every task ticked. Report what now works, the final check output, and anything you didn't do.
 End with: reply **next** to have it tested and reviewed.
