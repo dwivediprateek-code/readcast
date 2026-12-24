@@ -10,7 +10,10 @@ import { basename, join } from "node:path";
 
 const list = join(homedir(), ".config/sdd-kit/projects.txt");
 const projects = existsSync(list)
-  ? readFileSync(list, "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
+  ? readFileSync(list, "utf8")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#"))
   : [process.cwd()];
 
 const git = (dir, ...a) => {
@@ -21,7 +24,11 @@ const git = (dir, ...a) => {
   }
 };
 const read = (f) => (existsSync(f) ? readFileSync(f, "utf8") : "");
-const cells = (line) => line.split("|").slice(1, -1).map((c) => c.trim());
+const cells = (line) =>
+  line
+    .split("|")
+    .slice(1, -1)
+    .map((c) => c.trim());
 const isRule = (c) => c.every((x) => /^:?-+:?$/.test(x));
 
 const out = [];
@@ -34,11 +41,22 @@ for (const dir of projects) {
   const inbox = join(dir, "specs/owner-inbox.md");
   let header = null;
   for (const line of read(inbox).split("\n")) {
-    if (!line.startsWith("|")) { header = null; continue; }
+    if (!line.startsWith("|")) {
+      header = null;
+      continue;
+    }
     const c = cells(line);
     if (isRule(c)) continue;
-    if (!header) { header = c; continue; }
-    if (c[1]) add("asked", `${c[1]}${c[2] ? ` (${c[2]})` : ""}`, `${c[3] || "specs/owner-inbox.md"}${c[0] ? `, since ${c[0]}` : ""}`);
+    if (!header) {
+      header = c;
+      continue;
+    }
+    if (c[1])
+      add(
+        "asked",
+        `${c[1]}${c[2] ? ` (${c[2]})` : ""}`,
+        `${c[3] || "specs/owner-inbox.md"}${c[0] ? `, since ${c[0]}` : ""}`,
+      );
   }
 
   // 2. Open questions: bullets under a "Waiting for the owner" or "Needed before" heading, and table
@@ -47,17 +65,25 @@ for (const dir of projects) {
   let section = "";
   header = null;
   for (const line of read(oq).split("\n")) {
-    if (line.startsWith("#")) { section = line.toLowerCase(); header = null; continue; }
+    if (line.startsWith("#")) {
+      section = line.toLowerCase();
+      header = null;
+      continue;
+    }
     if (/waiting for the owner|needed before/.test(section) && /^\s*-\s+\S/.test(line)) {
       add("question", line.replace(/^\s*-\s+/, ""), "specs/interview/open-questions.md");
     }
     if (line.startsWith("|")) {
       const c = cells(line);
       if (isRule(c)) continue;
-      if (!header) { header = c.map((x) => x.toLowerCase()); continue; }
+      if (!header) {
+        header = c.map((x) => x.toLowerCase());
+        continue;
+      }
       const s = header.indexOf("status");
       const q = header.findIndex((h) => h === "question" || h === "item");
-      if (s >= 0 && /^open/i.test(c[s] ?? "")) add("question", `${c[0]}: ${c[q >= 0 ? q : 1]}`, "specs/interview/open-questions.md");
+      if (s >= 0 && /^open/i.test(c[s] ?? ""))
+        add("question", `${c[0]}: ${c[q >= 0 ? q : 1]}`, "specs/interview/open-questions.md");
     }
   }
 
@@ -72,13 +98,27 @@ for (const dir of projects) {
 
   // 4. Git: branches never merged, and uncommitted work on the main branch.
   const base = git(dir, "rev-parse", "-q", "--verify", "main") ? "main" : "master";
-  for (const line of git(dir, "for-each-ref", "--format=%(refname:short)|%(committerdate:relative)", "refs/heads", "--no-merged", base).split("\n").filter(Boolean)) {
+  for (const line of git(
+    dir,
+    "for-each-ref",
+    "--format=%(refname:short)|%(committerdate:relative)",
+    "refs/heads",
+    "--no-merged",
+    base,
+  )
+    .split("\n")
+    .filter(Boolean)) {
     const [b, when] = line.split("|");
     add("branch", `${b}, not merged, last commit ${when}: merge, keep or delete?`, "git");
   }
   if (git(dir, "branch", "--show-current") === base) {
     const dirty = git(dir, "status", "--porcelain", "--untracked-files=no").split("\n").filter(Boolean).length;
-    if (dirty) add("git", `${dirty} uncommitted file(s) on ${base}: a thread may still be working, or forgot to commit`, "git status");
+    if (dirty)
+      add(
+        "git",
+        `${dirty} uncommitted file(s) on ${base}: a thread may still be working, or forgot to commit`,
+        "git status",
+      );
   }
   out.push({ project: basename(dir), dir, items });
 }
