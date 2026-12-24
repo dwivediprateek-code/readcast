@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Overnight fixes (2026-12-24)
+
+- **Scripts from Windows keep every line**: a script saved by Notepad or Word no longer loses its first line or swaps the hosts, and accented letters in older text files read correctly.
+- **Stop means stop**: stopping a long word-for-word recording now takes about a second, not minutes.
+- **One tap, one job**: a double tap on Record, Write the script or Rewrite no longer shows "already working".
+- **Clearer errors**: a damaged PDF and an empty file say what is wrong; a missing episode says it may have been deleted.
+- **Two devices**: a tab you come back to picks up edits made on your other device before you type (a full fix is feature 007).
+- **Phone layout**: the −15 and +15 buttons stay together, and long source titles keep the full width.
+
 ### 006 Listening stats
 
 - **See if your link landed**: **Share** on a shared episode now shows how many times it was played, the total time listened, how many plays reached the end, and when it was last played. A new link says "No plays yet."
