@@ -37,3 +37,26 @@ Newest last. Format: `docs/sdd/templates/decision-log.md`.
 - **Why:** The script is the only thing edited for minutes on end and saved whole. The others are single values where the last change winning is what people expect.
 - **Date:** 2026-12-24
 - **Affects:** Out of scope
+
+## D-007-5 · Spec corrections found while planning · Cheap
+
+- **Question:** What did the code show that the approved criteria got wrong or left out?
+- **Answer:**
+  - AC-007.4 named a rename on the Sources tab. There is none: the title is edited on the Script tab, as part of the script. It now names the title, the music setting and ticking a source.
+  - AC-007.4: a save whose answer is lost must not turn into a conflict with yourself.
+  - AC-007.1: the browser's Back button inside Readcast dropped unsaved text without asking. During a conflict it now stays on the script.
+  - AC-007.3: "whole copy" includes one voice or two and their names, because the other device may have changed the cast.
+  - AC-007.5: a held draft that names no version gets the notice.
+- **Decided by:** Agent default, for the owner to confirm with the plan
+- **Why:** Each keeps the promise already approved (nothing lost, no false conflicts). None adds a screen or a choice.
+- **Date:** 2026-12-24
+- **Affects:** AC-007.1, AC-007.3, AC-007.4, AC-007.5
+
+## D-007-6 · How a save says what it is based on · Cheap
+
+- **Question:** Where do the version and "Keep mine" travel?
+- **Answer:** In the JSON body of `PUT /script`, as `base_version` and `keep_mine`. The episode answer gains `script_version`. A conflict is `409` with `"conflict": true`, because `409` already means "this episode is working".
+- **Decided by:** Agent default
+- **Why:** The server already ignores unknown body fields, so new pages work with the old server after a rollback. `If-Match` would call for `412`, and the spec says `409`.
+- **Date:** 2026-12-24
+- **Affects:** AC-007.1, AC-007.3, AC-007.6

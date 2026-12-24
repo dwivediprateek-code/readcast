@@ -20,6 +20,7 @@ Found as BUG-013 in the overnight bug hunt (`BUGS.md` on `fix/overnight-bugfix-2
 - **Then** the server keeps A's script exactly as it was and answers `409`
 - **And** B's status line reads `Not saved: this script was changed on another device.`, with **Load the latest** and **Keep mine**
 - **And** B's text stays on screen and can be selected and copied, autosave stops trying, and leaving the page still asks "Leave site?"
+- **And** the browser's Back button inside Readcast keeps B on the script, with the notice, instead of dropping the text
 - **And** nothing else changes on either device: no recording, no earlier script versions, no title
 
 ### AC-007.2 Load the latest
@@ -32,21 +33,22 @@ Found as BUG-013 in the overnight bug hunt (`BUGS.md` on `fix/overnight-bugfix-2
 
 - **Given** B is showing the conflict
 - **When** B chooses **Keep mine**
-- **Then** the script on the server first goes to **Earlier scripts**, then B's whole copy is saved, and a toast says `Saved yours. The other version is in Earlier scripts.`
+- **Then** the script on the server first goes to **Earlier scripts**, then B's whole copy is saved (its lines, title, notes, and whether it has one voice or two, with their names), and a toast says `Saved yours. The other version is in Earlier scripts.`
 - **And** A, on its next save, gets the same conflict notice (AC-007.1), because the script moved again
 
 ### AC-007.4 One device never conflicts with itself
 
 - **Given** one page editing a script
-- **When** the person types fast enough that one autosave starts while the last is still on its way, renames the episode on the Sources tab, restores an earlier script, uses a source word for word, or a section rewrite or new script finishes while the page is open
-- **Then** the next edit saves without a conflict, because every answer from the server gives the page the version it is now based on
+- **When** the person types fast enough that one autosave starts while the last is still on its way, changes the title or the music setting, ticks a source, restores an earlier script, uses a source word for word, or a section rewrite or new script finishes while the page is open
+- **Then** the next edit saves without a conflict, because every answer from the server that replaces the script on screen gives the page the version it is now based on
+- **And** when a save reaches the server but its answer is lost on the way back (a phone dropping its connection), the next save goes through without a conflict
 
 ### AC-007.5 Phone and desktop
 
 - **Given** a 375 px phone (touch) or a desktop (keyboard and mouse)
 - **When** the conflict notice appears
 - **Then** it fits without sideways scrolling, screen readers announce it once, both buttons are at least 44 px tall and reachable by Tab, and Enter or a tap acts on them
-- **And** a page signed out mid-edit that restores its held draft after signing in (today's behaviour) gets the same conflict if the script moved meanwhile, never a silent overwrite
+- **And** a page signed out mid-edit that restores its held draft after signing in (today's behaviour) gets the same conflict if the script moved meanwhile, never a silent overwrite. A draft held by a page from before this update, which names no version, also gets the notice
 
 ### AC-007.6 Pages from before the update keep working
 
