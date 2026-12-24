@@ -76,7 +76,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - `script_version` appears in no share or feed answer.
   - Run also: `tests/test_phase2.py tests/test_phase35.py tests/test_recorded.py tests/test_import_api.py tests/test_isolation_routes.py tests/test_member_errors.py`
 
-- [ ] 3. **The page saves one at a time and knows its version** (AC-007.4, AC-007.5 held draft). In `saving.js`:
+- [x] 3. **The page saves one at a time and knows its version** (AC-007.4, AC-007.5 held draft). In `saving.js`:
   - New state: `base`, `conflict` (false) and `unsure` (null). Add `follow(data)`: draft = a clone of `data.script` or null, `base = data.script_version`, `dirty` and `conflict` false, `unsure` null.
   - Call `follow` in `adopt` (before `restoreHeldDraft`), in `advance` where the status changed and the draft isn't dirty, and after a restore, replacing the lines that clone the draft there. Also call `follow(ep)` at the top of `drawEpisode` when `!dirty && !saving`; that covers ticking a source, topics and `started`. Never call it without a redraw after it: the line editors hold on to the old draft's turns, so typing would go nowhere.
   - In `advance`, when a job ends while the draft is dirty (typed just as the job started), keep the draft and its `base`, redraw, and call `save()`. If the job changed the script, that shows the conflict. Today the typed text is dropped.

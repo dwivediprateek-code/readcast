@@ -257,8 +257,7 @@ const stageOf = (e) => (e.audio ? "listen" : e.script ? "script" : "sources");
 
 function adopt(data, wanted) {
   ep = data;
-  dirty = false;
-  draft = data.script ? structuredClone(data.script) : null;
+  follow(data);
   restoreHeldDraft(data);
   form = formFor(data);
   clock = null;
@@ -307,7 +306,7 @@ function advance(data) {
   const before = ep;
   ep = data;
   if (before.status === data.status) { drawBanner(); return; }
-  draft = data.script ? structuredClone(data.script) : null;
+  if (!dirty) follow(data);
   if (!busy(data)) clock = null;
   if (before.status === "rendering" && data.status === "done" && heardVersion !== data.audio_version) {
     if (now && now.ep.id === data.id) { audio.pause(); now = null; audio.removeAttribute("src"); drawBar(); }
@@ -321,6 +320,7 @@ function advance(data) {
   }
   history.replaceState({}, "", urlOf(data.id, tab));
   drawEpisode();
+  if (dirty && busy(before) && !busy(data)) save();   // typed just as the job started: kept, and a changed script shows as a conflict
 }
 
 /* ---------- adding sources ---------- */
@@ -469,6 +469,7 @@ function drawRows() {
 /* ---------- episode frame ---------- */
 
 function drawEpisode() {
+  if (!dirty && !saving) follow(ep);   // nothing of ours is pending, so the draft is the server's script (a source tick, topics, a new job)
   document.title = ep.title + " | Readcast";
   along.reader = null;
   view.backTo = null;
@@ -880,5 +881,4 @@ $("theme").addEventListener("click", () => {
 });
 nameTheme();
 $("home").addEventListener("click", link);
-window.addEventListener("popstate", async () => { await flush(); route(); });
 api("/api/options").then((data) => { options = data; return route(); }).catch(broken);
