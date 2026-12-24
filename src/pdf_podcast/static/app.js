@@ -873,7 +873,7 @@ function drawListen(root) {
     h("div", { class: "hero" }, h("img", { src: coverOf(e), alt: "", width: 232, height: 232 }),
       h("div", { class: "text" }, h("h1", {}, e.title), script.dek ? h("p", { class: "dek" }, script.dek) : null,
         h("div", { class: "transport" }, playButton(e, "big"),
-          h("span", { class: "clock num" }, time(positionOf(e)) + " / " + time(total)),
+          h("span", { class: "clock num" }, time(positionOf(e)) + " / " + time(total)), h("span", { class: "break", "aria-hidden": "true" }),
           h("button", { class: "quiet", type: "button", "aria-label": "Back 15 seconds", onclick: () => seek(e, positionOf(e) - 15) }, "−15 sec"),
           h("button", { class: "quiet", type: "button", "aria-label": "Forward 15 seconds", onclick: () => seek(e, positionOf(e) + 15) }, "+15 sec"),
           rateButton(),

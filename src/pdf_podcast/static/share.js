@@ -141,6 +141,7 @@ function show(next, resume, playing) {
       h("div", { class: "text" }, h("h1", {}, data.title), data.dek ? h("p", { class: "dek" }, data.dek) : null,
         h("div", { class: "transport" }, playButton("big"),
           h("span", { class: "clock num" }),
+          h("span", { class: "break", "aria-hidden": "true" }),
           h("button", { class: "quiet", type: "button", "aria-label": "−15 sec, back 15 seconds", onclick: () => seek(position() - 15) }, "−15 sec"),
           h("button", { class: "quiet", type: "button", "aria-label": "+15 sec, forward 15 seconds", onclick: () => seek(position() + 15) }, "+15 sec"),
           rateButton()))),
