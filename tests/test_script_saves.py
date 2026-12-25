@@ -329,7 +329,7 @@ class RestoreCastTests(SaveCase):
     def test_an_earlier_script_that_names_no_mode_is_read_from_its_lines(self):
         store.replace_script(self.eid, copy_of("Old", DUO))
         store.replace_script(self.eid, copy_of("Now", mode="solo"))
-        view = self.restore(2)
+        view = self.restore(self.versions()[-1]["n"])
         self.assertEqual((view["mode"], store.load_meta(self.eid)["mode"]), ("duo", "duo"))
 
     def test_a_section_rewrite_after_restoring_a_script_that_names_no_mode_keeps_two_voices(self):
