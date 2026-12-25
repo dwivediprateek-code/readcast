@@ -23,6 +23,22 @@ class BusyEdges(SaveCase):
         self.assertEqual(store.load_script(self.eid), before)
         self.assertEqual(store.load_meta(self.eid)["status"], "rendering")
 
+    def test_record_straight_away_never_looks_finished_in_between(self):
+        seen = []
+        real = store.update_meta
+
+        def update(episode_id, **fields):
+            seen.append(fields.get("status"))
+            return real(episode_id, **fields)
+
+        self.running(status="scripting")
+        record = {"host_voice": "a", "guest_voice": "b", "speed": 1.0, "music": False}
+        with mock.patch("pdf_podcast.jobs.write_script", lambda *a: (copy_of("New", words=6, mode="solo"), [])), \
+                mock.patch("pdf_podcast.jobs.update_meta", update), mock.patch("pdf_podcast.jobs._run_render"):
+            jobs._run_script(self.eid, "m", "deep", 5, "", record)
+        self.assertEqual(store.load_script(self.eid)["title"], "New")
+        self.assertEqual(seen, ["rendering"])
+
 
 del SaveCase  # its own tests run in their own file
 

@@ -7,7 +7,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 
 | ID | Sev | Area | Repro | Expected / actual | Root cause | Status | Commit |
 |---|---|---|---|---|---|---|---|
-| BUG-019 | P2 | Script restore | Restore an earlier script while the episode is writing or recording | Refused as busy / accepted, and marked ready while the job runs | `_restore_version` never checks `is_busy` | fixed | PENDING |
+| BUG-019 | P2 | Script restore | Restore an earlier script while the episode is writing or recording | Refused as busy / accepted, and marked ready while the job runs | `_restore_version` never checks `is_busy` | fixed | 8c0e64e |
 | BUG-020 | P3 | Script saves | See last night's table | Conflict notice / "Saved." | | logged | |
 | BUG-021 | P2 | Stop | Press Stop while the model is on its last answer | The old script stays / it is overwritten | `_run_script` and `_run_section` don't check Stop after the last model call | fixed | 8505adb |
 | BUG-022 | P2 | App navigation | Slow network: press Write, Stop, Restore or tick a source, then go to the shelf or another episode | The screen you went to / the first episode is drawn over it, or a raw "Cannot read properties of null" | Handlers draw after an `await` without checking the person is still there | confirmed | |
@@ -16,7 +16,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-025 | P2 | Keyboard | Focus an episode or Stop while something is being written | Focus stays / it falls to the top of the page every 1.2 s | The poll rebuilds every node | confirmed | |
 | BUG-026 | P2 | Recording cache | A turn's cached audio is cut short (crash, full disk), then record | Re-made / every later recording fails | Not written in one step, and a bad file isn't treated as missing | to confirm | |
 | BUG-027 | P2 | Shelf | One episode has a damaged `meta.json` | The other episodes show / the whole shelf is a 500 | `list_episodes` lets one failure through | to confirm | |
-| BUG-028 | P2 | Record straight away | Write with "Record it straight away", a poll lands between the two steps | Progress continues / it looks finished | `script_ready` is saved before `rendering` | to confirm | |
+| BUG-028 | P2 | Record straight away | Write with "Record it straight away", a poll lands between the two steps | Progress continues / it looks finished | `script_ready` is saved before `rendering` | fixed | PENDING |
 | BUG-029 | P3 | Topic chips | Any suggested topic | Chip as tall as its text, sign centred / too tall, sign too high | `.topic .mark` inherits the logo's `.mark` | confirmed | |
 | BUG-030 | P3 | Voice samples | Press Hear on two voices quickly | One voice / both at once | `hear()` doesn't cancel the earlier request | confirmed | |
 | BUG-031 | P3 | Cover art | Long word, long title, emoji | Fits, or ends in … / clipped, cut, empty boxes | `_wrap_to` only breaks at spaces | confirmed | |
