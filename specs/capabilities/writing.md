@@ -33,6 +33,8 @@ From: AC-005.2
 
 **Write the script** waits for any chip still saving, then reads the choices from the server. The note-taker is told to take no notes on Leave out topics and fuller notes on More topics, and the script is told to spend more time on More topics. Because the script may only use the notes, left-out topics stay out. **Rewrite section** gets both kinds of line too, on top of the notes the last script used. Choices are sent next to the typed Focus (still up to 500 characters) and don't use it up. With no topics, or only neutral ones, every prompt is byte for byte what it was before topics existed (a golden test guards this).
 
+**Stop** during **Write the script** or **Rewrite section** keeps the earlier script, its notes and its versions, even if it is pressed while the model is writing its last answer.
+
 From: AC-005.3
 
 ### Use an angle

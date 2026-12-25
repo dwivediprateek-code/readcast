@@ -9,7 +9,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 |---|---|---|---|---|---|---|---|
 | BUG-019 | P2 | Script restore | Restore an earlier script while the episode is writing or recording | Refused as busy / accepted, and marked ready while the job runs | `_restore_version` never checks `is_busy` | to confirm | |
 | BUG-020 | P3 | Script saves | See last night's table | Conflict notice / "Saved." | | logged | |
-| BUG-021 | P2 | Stop | Press Stop while the model is on its last answer | The old script stays / it is overwritten | `_run_script` and `_run_section` don't check Stop after the last model call | confirmed | |
+| BUG-021 | P2 | Stop | Press Stop while the model is on its last answer | The old script stays / it is overwritten | `_run_script` and `_run_section` don't check Stop after the last model call | fixed | PENDING |
 | BUG-022 | P2 | App navigation | Slow network: press Write, Stop, Restore or tick a source, then go to the shelf or another episode | The screen you went to / the first episode is drawn over it, or a raw "Cannot read properties of null" | Handlers draw after an `await` without checking the person is still there | confirmed | |
 | BUG-023 | P2 | Double click | Suggest topics, Read word for word or Restore, twice | One start / "This episode is already working.", or an extra version | No `once()` guard on these three | confirmed | |
 | BUG-024 | P2 | EPUB | A book whose chapters are named `chapter%201.xhtml` or `navy.xhtml`, or whose attributes use single quotes | All chapters / "There are no words in this file to read." | Hand-made pattern matching in `read_epub` | confirmed | |

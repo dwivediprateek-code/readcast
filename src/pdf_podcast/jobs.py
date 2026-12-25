@@ -141,6 +141,7 @@ def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str,
             on_status,
             steer,
         )
+        _raise_if_cancelled(episode_id)  # Stop during the last answer still keeps the old script
         save_cards(episode_id, cards)
         replace_script(episode_id, script)
         _update(
