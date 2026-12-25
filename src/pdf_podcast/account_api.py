@@ -9,6 +9,7 @@ from pdf_podcast import auth, limits
 from pdf_podcast import errors
 from pdf_podcast.errors import GENERIC, is_public
 from pdf_podcast.netrules import minutes_text
+from pdf_podcast.store import DamagedFile
 
 PASSWORD_BODY_LIMIT = 4096
 
@@ -18,6 +19,8 @@ class AccountApiMixin:
 
     def _fail(self, code: int, exc: Exception) -> None:
         """Answer with the error's own message, unless it is raw tool or provider output and the asker is a member."""
+        if isinstance(exc, DamagedFile):
+            code = 500  # not "gone" and not the asker's mistake
         if errors.is_member() and not is_public(exc):  # the scope set at the start of the request, so a removed account is still a member
             self.log_error("request failed: %r", exc)  # the detail stays in the server log
             self._error(code, GENERIC)

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
 
 from pdf_podcast.store import (
     ID_RE,
+    DamagedFile,
     current_account,
     _read,
     _spoken,
@@ -32,42 +35,53 @@ def list_episodes() -> list[dict]:
     root = episodes_dir()
     shared = shared_ids(current_account.get())
     for path in root.iterdir() if root.is_dir() else ():
-        if not path.is_dir() or not ID_RE.match(path.name):
+        if not path.is_dir() or not ID_RE.match(path.name) or not (path / "meta.json").exists():
             continue
-        meta_path = path / "meta.json"
-        if not meta_path.exists():
+        try:
+            rows.append(_row(path, path.name in shared))
+        except DamagedFile as exc:  # the rest of the shelf still shows, and this one can be seen and deleted
+            print(f"Episode {path.name}: {exc}", file=sys.stderr, flush=True)
+            rows.append(_damaged_row(path))
+        except (FileNotFoundError, ValueError):  # deleted while we were looking
             continue
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        sources_path = path / "sources.json"
-        source_count = 0
-        if sources_path.exists():
-            loaded = _read(sources_path, [])
-            if isinstance(loaded, list):
-                source_count = len(loaded)
-        elif (path / "extract.json").exists():
-            source_count = 1
-        audio = path / "episode.mp3"
-        spoken = load_recorded(path.name) if audio.exists() else load_script(path.name)
-        rows.append(
-            {
-                "id": meta.get("id") or path.name,
-                "filename": meta.get("filename") or "",
-                "title": meta.get("title") or meta.get("filename") or "Untitled",
-                "status": meta.get("status") or "",
-                "created": meta.get("created") or "",
-                "duration": meta.get("duration") or 0,
-                "source_count": source_count,
-                "audio": audio.exists(),
-                "audio_version": int(audio.stat().st_mtime) if audio.exists() else 0,
-                "progress": meta.get("progress") or None,
-                "work": _work(meta),
-                "dek": (spoken or {}).get("dek") or "",
-                "shape": episode_shape(spoken),
-                "shared": path.name in shared,
-            }
-        )
     rows.sort(key=lambda row: row["created"], reverse=True)
     return rows
+
+
+def _row(path: Path, shared: bool) -> dict:
+    meta = load_meta(path.name)
+    source_count = 0
+    if (path / "sources.json").exists():
+        source_count = len(_read(path / "sources.json", []))
+    elif (path / "extract.json").exists():
+        source_count = 1
+    audio = path / "episode.mp3"
+    spoken = load_recorded(path.name) if audio.exists() else load_script(path.name)
+    return {
+        "id": meta.get("id") or path.name,
+        "filename": meta.get("filename") or "",
+        "title": meta.get("title") or meta.get("filename") or "Untitled",
+        "status": meta.get("status") or "",
+        "created": meta.get("created") or "",
+        "duration": meta.get("duration") or 0,
+        "source_count": source_count,
+        "audio": audio.exists(),
+        "audio_version": int(audio.stat().st_mtime) if audio.exists() else 0,
+        "progress": meta.get("progress") or None,
+        "work": _work(meta),
+        "dek": (spoken or {}).get("dek") or "",
+        "shape": episode_shape(spoken),
+        "shared": shared,
+    }
+
+
+def _damaged_row(path: Path) -> dict:
+    made = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
+    return {
+        "id": path.name, "filename": "", "title": "An episode that can't be read", "status": "error", "created": made,
+        "duration": 0, "source_count": 0, "audio": False, "audio_version": 0, "progress": None, "work": "", "dek": "",
+        "shape": [], "shared": False,
+    }
 
 
 def _work(meta: dict) -> str:

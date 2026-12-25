@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 from pdf_podcast.store import (
     ID_RE,
+    DamagedFile,
     _is_script,
     _read,
     _write,
@@ -53,7 +54,7 @@ def list_script_versions(episode_id: str) -> list[dict]:
             continue
         try:
             data = _read(path, {})
-        except (json.JSONDecodeError, OSError):
+        except (ValueError, OSError):
             continue
         if not isinstance(data, dict) or not data.get("turns"):
             continue
@@ -70,7 +71,7 @@ def restore_script(episode_id: str, n: int) -> dict:
     path = episode_dir(episode_id) / f"script.v{int(n)}.json"
     try:
         data = _read(path, None) if path.exists() else None
-    except (json.JSONDecodeError, OSError):
+    except (ValueError, OSError):
         data = None
     if not isinstance(data, dict) or not data.get("turns"):
         raise ValueError("That version is not here.")
@@ -95,8 +96,11 @@ def backfill_duration() -> list[str]:
         mp3 = path / "episode.mp3"
         if not meta_path.exists() or not mp3.exists():
             continue
-        meta = _read(meta_path, {})
-        if not isinstance(meta, dict) or meta.get("duration"):
+        try:
+            meta = _read(meta_path, {})
+        except DamagedFile:
+            continue
+        if meta.get("duration"):
             continue
         try:
             length = float(MP3(mp3).info.length)
@@ -112,12 +116,20 @@ def backfill_duration() -> list[str]:
 def backfill_is_script() -> None:
     """Check sources saved before scripts were recognised."""
     for path in episodes_dir().glob("*/sources.json"):
-        sources = _read(path, [])
-        if not isinstance(sources, list) or all("is_script" in source for source in sources):
+        try:
+            sources = _read(path, [])
+        except DamagedFile as exc:
+            _skipped(path.parent, exc)
+            continue
+        if all("is_script" in source for source in sources):
             continue
         for source in sources:
             source.setdefault("is_script", _is_script(source.get("text") or "", source.get("kind") or ""))
         _write(path, sources)
+
+
+def _skipped(folder: Path, exc: Exception) -> None:
+    print(f"Skipped episode {folder.name}: {exc}", file=sys.stderr, flush=True)
 
 
 def interrupt_stuck() -> list[str]:
@@ -132,7 +144,11 @@ def interrupt_stuck() -> list[str]:
         meta_path = path / "meta.json"
         if not meta_path.exists():
             continue
-        meta = _read(meta_path, {})
+        try:
+            meta = _read(meta_path, {})
+        except DamagedFile as exc:
+            _skipped(path, exc)
+            continue
         if meta.get("status") in ("scripting", "rendering"):
             update_meta(
                 path.name,

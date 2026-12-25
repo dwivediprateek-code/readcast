@@ -14,8 +14,8 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-023 | P2 | Double click | Suggest topics, Read word for word or Restore, twice | One start / "This episode is already working.", or an extra version | No `once()` guard on these three | confirmed | |
 | BUG-024 | P2 | EPUB | A book whose chapters are named `chapter%201.xhtml` or `navy.xhtml`, or whose attributes use single quotes | All chapters / "There are no words in this file to read." | Hand-made pattern matching in `read_epub` | confirmed | |
 | BUG-025 | P2 | Keyboard | Focus an episode or Stop while something is being written | Focus stays / it falls to the top of the page every 1.2 s | The poll rebuilds every node | confirmed | |
-| BUG-026 | P2 | Recording cache | A turn's cached audio is cut short (crash, full disk), then record | Re-made / every later recording fails | Not written in one step, and a bad file isn't treated as missing | to confirm | |
-| BUG-027 | P2 | Shelf | One episode has a damaged `meta.json` | The other episodes show / the whole shelf is a 500 | `list_episodes` lets one failure through | to confirm | |
+| BUG-026 | P2 | Recording cache | A turn's cached audio is cut short (crash, full disk), then record | Re-made / every later recording fails | The cache is not written in one step, and a bad file isn't treated as missing | to confirm | |
+| BUG-027 | P1 | Shelf, start-up | One episode has a damaged `meta.json` or `sources.json` | The other episodes show and the app starts / the whole shelf is an error, and Readcast won't start | One failure stops the loop over all episodes | fixed | PENDING |
 | BUG-028 | P2 | Record straight away | Write with "Record it straight away", a poll lands between the two steps | Progress continues / it looks finished | `script_ready` is saved before `rendering` | fixed | 8e837c0 |
 | BUG-029 | P3 | Topic chips | Any suggested topic | Chip as tall as its text, sign centred / too tall, sign too high | `.topic .mark` inherits the logo's `.mark` | confirmed | |
 | BUG-030 | P3 | Voice samples | Press Hear on two voices quickly | One voice / both at once | `hear()` doesn't cancel the earlier request | confirmed | |
@@ -26,7 +26,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-035 | P3 | EPUB/web text | Headings h4-h6, quotes, `<br>`, `&amp;` in a title | Read as separate lines / run together, `<title>` is spoken | Same reader as BUG-024 | confirmed | |
 | BUG-036 | P3 | Server log | Close the tab during a download | Quiet / a traceback each time | BrokenPipe not caught | confirmed | |
 | BUG-037 | P3 | Models | The model list can't be fetched once | Tried again later / the fallback stays until restart | A failure is cached | to confirm | |
-| BUG-038 | P3 | Stop | Press Stop just as the job ends | Nothing / "Stopping after the current step." stays | `_cancel` writes after the job ended | fixed | PENDING |
+| BUG-038 | P3 | Stop | Press Stop just as the job ends | Nothing / "Stopping after the current step." stays | `_cancel` writes after the job ended | fixed | efcf88b |
 | BUG-039 | P3 | Podcast feed | A title with a control character | Valid feed / broken XML | `rss_xml` doesn't strip them | to confirm | |
 | BUG-040 | P3 | Upload | Add several files, one is bad | The error names it / it doesn't | | to confirm | |
 | BUG-041 | P3 | PDF | A PDF that takes too long to read | Plain sentence / 500 | `TimeoutExpired` not caught | to confirm | |
