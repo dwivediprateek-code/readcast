@@ -17,6 +17,7 @@ from pdf_podcast.script import (
 )
 from pdf_podcast.store import (
     AccountGone,
+    cast_mode,
     episode_lock,
     load_cards,
     load_meta,
@@ -59,7 +60,7 @@ def _run_section(episode_id: str, section: str) -> None:
         meta = load_meta(episode_id)
         user = section_prompt(
             script.get("job") or "deep",
-            script.get("mode") or "solo",
+            cast_mode(script),
             script.get("minutes") or 14,
             meta.get("focus") or "",
             section,
@@ -83,7 +84,7 @@ def _run_section(episode_id: str, section: str) -> None:
             f"ses_pdfpodcast_{episode_id}_section",
             validate=_shape,
         )
-        updated = splice_section(script, section, new_turns, script.get("mode") or "solo")
+        updated = splice_section(script, section, new_turns, cast_mode(script))
         replace_script(episode_id, updated)
         has_audio = _audio_exists(episode_id)
         _update(

@@ -297,12 +297,13 @@ class RestoreCastTests(SaveCase):
         return self.client.call("POST", f"/api/episodes/{self.eid}/scripts/{n}/restore")
 
     def two_voices_now_one_earlier(self):
-        self.change_cast("duo")  # keeps the one-voice script as version 1
+        self.change_cast("duo")  # keeps the one-voice script
+        return self.versions()[-1]["n"]
 
     def one_voice_now_two_earlier(self):
         self.change_cast("duo")
-        self.change_cast("solo")  # keeps the two-voice script as version 2
-        return 2
+        self.change_cast("solo")  # keeps the two-voice script
+        return self.versions()[-1]["n"]
 
     def edit_and_save(self, view):
         script = view["script"]
@@ -320,8 +321,7 @@ class RestoreCastTests(SaveCase):
         self.assertEqual(self.cast_of(self.edit_and_save(view)), both)
 
     def test_one_voice_restored_onto_two_can_be_edited(self):
-        self.two_voices_now_one_earlier()
-        view = self.restore()
+        view = self.restore(self.two_voices_now_one_earlier())
         one = ("solo", "solo", "solo", ["host", "host"])
         self.assertEqual(self.cast_of(view), one)
         self.assertEqual(self.cast_of(self.edit_and_save(view)), one)
@@ -331,6 +331,18 @@ class RestoreCastTests(SaveCase):
         store.replace_script(self.eid, copy_of("Now", mode="solo"))
         view = self.restore(2)
         self.assertEqual((view["mode"], store.load_meta(self.eid)["mode"]), ("duo", "duo"))
+
+    def test_a_section_rewrite_after_restoring_a_script_that_names_no_mode_keeps_two_voices(self):
+        store.replace_script(self.eid, copy_of("Old", DUO))
+        store.replace_script(self.eid, copy_of("Now", mode="solo"))
+        self.restore(self.versions()[-1]["n"])
+        store.save_cards(self.eid, [{"source_id": "s1", "claims": [{"text": "Prices rose.", "status": ""}]}])
+        answer = json.dumps({"turns": turns(("host", "A fresh opening."), ("guest", "And a reply."))})
+        with mock.patch("pdf_podcast.jobs_more.complete", return_value=answer):
+            self.assertEqual(self.client.request("POST", f"/api/episodes/{self.eid}/script/section", {"section": "open"}).status, 202)
+            self.wait_idle()
+        script = self.view()["script"]
+        self.assertEqual([(turn["speaker"], turn["text"]) for turn in script["turns"]], [("host", "A fresh opening."), ("guest", "And a reply.")])
 
     def test_an_episode_left_mismatched_by_an_old_restore_still_saves_its_own_cast(self):
         for lines, stale in ((DUO, "solo"), (SOLO, "duo")):
@@ -366,7 +378,7 @@ class RestoreCastTests(SaveCase):
 
     def test_a_page_that_held_the_copy_from_before_the_restore_is_told_and_can_keep_it(self):
         for setup, mine in ((self.two_voices_now_one_earlier, "duo"), (self.one_voice_now_two_earlier, "solo")):
-            n = setup() or 1
+            n = setup()
             old = self.view()
             restored = self.restore(n)
             self.assertNotEqual(restored["mode"], mine)
