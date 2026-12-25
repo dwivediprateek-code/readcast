@@ -278,6 +278,11 @@ def _spoken(script: dict | None) -> list[tuple]:
     return [(turn.get("speaker"), clean_spoken(str(turn.get("text") or ""))) for turn in (script or {}).get("turns") or []]
 
 
+def cast_mode(script: dict) -> str:
+    """One voice or two, as the lines have it. The mode in meta.json is a copy of this and can be out of date."""
+    return "duo" if any(turn.get("speaker") == "guest" for turn in script.get("turns") or []) else "solo"
+
+
 def episode_shape(script: dict | None) -> list[list]:
     """Speaker, length, and section number of each turn: enough to draw the episode."""
     shape: list[list] = []

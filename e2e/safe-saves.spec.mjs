@@ -246,6 +246,44 @@ test("ticking a source after another device's edit keeps both edits", async ({ p
 
 const NOTICE_NAME = "Load the latest (drops your unsaved edits here)";
 const loadButton = (page) => page.getByRole("button", { name: NOTICE_NAME });
+test("restoring a script with another number of voices shows that cast, and the next edit keeps it", async ({ page }, testInfo) => {
+  const id = await open(page, "Cast", "sources");
+  await addSource(page, id, "Talk", "Ana: Prices rose sharply again in June.\n\nBen: They may well rise again before winter.\n\nAna: So we should plan for it now.\n\nBen: Agreed, and we should start this week.");
+  const { sources } = await view(page, id);
+  expect((await page.request.post(`/api/episodes/${id}/script/import`, { data: { source_id: sources.at(-1).id }, headers: origin(page) })).ok()).toBe(true);
+  await page.goto(`/?episode=${id}&tab=script`);
+  const voices = page.getByRole("button", { name: /^Change the voice for/ });
+  const switches = page.locator(".line [title^='Switch']");
+  await expect(voices).toHaveCount(2);
+
+  const restoreNewest = async () => {
+    await press(page.locator("summary", { hasText: "Earlier scripts" }), testInfo);
+    await press(page.getByRole("button", { name: "Restore" }).first(), testInfo);
+    await expect(page.locator("#toast")).toHaveText("Restored. The script it replaced is kept too.");
+  };
+  const editAndSave = async (words) => {
+    await line(page).fill(words);
+    await expect(saved(page)).toHaveText("Saved.");
+    const data = await view(page, id);
+    expect(data.script.turns[0].text).toBe(words);
+    return [data.mode, ...new Set(data.script.turns.map((t) => t.speaker))];
+  };
+
+  await restoreNewest();   // the one-voice script from before the import
+  await expect(line(page)).toHaveValue("One two three.");
+  await expect(voices).toHaveCount(1);
+  await expect(switches).toHaveCount(0);
+  await page.screenshot({ path: `${process.env.SHOTS}/${testInfo.project.name}-one.png` });
+  expect(await editAndSave("One voice again.")).toEqual(["solo", "host"]);
+
+  await restoreNewest();   // the two-voice script that restore replaced
+  await expect(line(page)).toHaveValue("Prices rose sharply again in June.");
+  await expect(voices).toHaveCount(2);
+  await expect(switches).not.toHaveCount(0);
+  await page.screenshot({ path: `${process.env.SHOTS}/${testInfo.project.name}-two.png` });
+  expect(await editAndSave("Two voices again.")).toEqual(["duo", "host", "guest"]);
+});
+
 const keepButton = (page) => page.getByRole("button", { name: "Keep mine" });
 const choices = (page) => page.locator("#clash");
 
