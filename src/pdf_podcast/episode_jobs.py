@@ -209,6 +209,9 @@ class EpisodeJobsMixin:
         if n < 1:
             raise ValueError("That version is not here.")
         with episode_lock(episode_id):  # the script and its cast change together, so no save lands between them
+            if is_busy(episode_id):
+                self._error(409, "This episode is working. Restore the script when it finishes.")
+                return
             script = restore_script(episode_id, n)
             has_audio = _audio_exists(episode_id)
             _update(

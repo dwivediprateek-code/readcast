@@ -25,7 +25,7 @@ Severity: P0 data loss or security hole · P1 a main flow broken or content lost
 | BUG-016 | P3 | app copy | A link to a missing episode showed the bare "Not found." flush against "Back to your episodes" | fixed | 9762a77 |
 | BUG-017 | P2 | render | Stop during a long word-for-word line took 136 s ("Stopping after this step.") | fixed | 8c3f74c |
 | BUG-018 | P2 | Script editor | Restoring an earlier script with a different number of voices leaves the episode's mode as it was, so the next edit goes wrong | fixed (`fix/bug-018-restore-voice-count`) | ee0339e, 0194c90 |
-| BUG-019 | P2 | Script restore | Restore is accepted while the episode is recording or writing, and marks it ready while the job still runs | logged (found while fixing BUG-018) | |
+| BUG-019 | P2 | Script restore | Restore is accepted while the episode is recording or writing, and marks it ready while the job still runs | fixed, with a test in `tests/test_busy_edges.py` | |
 | BUG-020 | P3 | Script saves | An old copy that differs only in who speaks each line, sent after the script became one voice, is answered "Saved." instead of the conflict notice | logged (from 007, found in the BUG-018 review) | |
 | BUG-002 | P3 | Listen a11y | App's ±15 buttons are named "Back 15 seconds" while showing "−15 sec" (label-in-name); the share page already does it right | fixed | 852f21d |
 
@@ -91,10 +91,11 @@ Severity: P0 data loss or security hole · P1 a main flow broken or content lost
 - Cause: the voice count is kept in `script.json` and copied to `meta.json`; restore rewrote only the script, and the save and the screen trusted the copy.
 - Fix: restore changes both under one episode lock; save, screen and section rewrite read the count from the script's lines, which also repairs episodes already left mismatched. Tests: `RestoreCastTests` in `tests/test_script_saves.py`, and one in `e2e/safe-saves.spec.mjs`.
 
-### BUG-019 (P2) restore while the episode is working (not fixed)
+### BUG-019 (P2) restore while the episode is working (fixed)
 - Repro: start Record, then restore an earlier script from a page opened before it started (the button is disabled only on pages that know the episode is working).
-- Actual (server probe): `200`, and the status changes from `rendering` to `script_ready` while the job runs.
-- Expected (R-004): `409`, as for editing. Cause: `_restore_version` never asks `is_busy`.
+- Was (server probe): `200`, and the status changed from `rendering` to `script_ready` while the job ran.
+- Expected (R-004): `409`, as for editing. Cause: `_restore_version` never asked `is_busy`.
+- Fix: restore asks under the episode lock, which a job also needs to start, so neither can slip past the other. Test: `tests/test_busy_edges.py`.
 
 ### BUG-020 (P3) a difference in speakers only is not a conflict (not fixed)
 - Repro (from code review, not run): a page holds a two-voice script; the server's script becomes one voice with the same title, notes, sections and words; the page saves without changing any of them.
