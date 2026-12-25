@@ -54,7 +54,7 @@ const busy = (e) => !!e && (e.status === "scripting" || e.status === "rendering"
 const voiceOf = (id) => options.voices.find((v) => v.id === id) || { name: id, region: "", gender: "" };
 /* An imported script brings its own names. Otherwise people go by their voice. */
 const nameOf = (script, guest, host, second) => (script.names && script.names[guest ? "guest" : "host"]) || voiceOf(guest ? second : host).name;
-const coverOf = (e) => "/api/episodes/" + e.id + "/cover?v=" + (e.audio_version || 0) + "-" + encodeURIComponent((e.title || "").slice(0, 40));
+const coverOf = (e) => "/api/episodes/" + e.id + "/cover?v=" + (e.audio_version || 0) + "-" + encodeURIComponent(clip(e.title || "", 40));
 
 /* ---------- player ---------- */
 
@@ -348,8 +348,8 @@ async function addAll(jobs, into) {
       } else if (job.url) {
         target = await api(target ? base : "/api/episodes/link", "POST", { url: job.url });
       } else {
-        const first = job.text.trim().split("\n")[0].replace(/^#+\s*/, "").slice(0, 80);
-        target = await api(base, "POST", { text: job.text, title: first || "Pasted text" });
+        const first = job.text.trim().split("\n")[0].replace(/^#+\s*/, "");
+        target = await api(base, "POST", { text: job.text, title: clip(first, 80) || "Pasted text" });
       }
       added += 1;
     } catch (err) { trouble = err; }

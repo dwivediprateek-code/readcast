@@ -18,7 +18,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-027 | P1 | Shelf, start-up | One episode has a damaged `meta.json` or `sources.json` | The other episodes show and the app starts / the whole shelf is an error, and Readcast won't start | One failure stops the loop over all episodes | fixed | 1b2dee7 |
 | BUG-028 | P2 | Record straight away | Write with "Record it straight away", a poll lands between the two steps | Progress continues / it looks finished | `script_ready` is saved before `rendering` | fixed | 8e837c0 |
 | BUG-029 | P3 | Topic chips | Any suggested topic | Chip as tall as its text, sign centred / too tall, sign too high | `.topic .mark` inherits the logo's `.mark` | confirmed | |
-| BUG-030 | P3 | Voice samples | Press Hear on two voices quickly | One voice / both at once | `hear()` doesn't cancel the earlier request | fixed | PENDING |
+| BUG-030 | P3 | Voice samples | Press Hear on two voices quickly | One voice / both at once | `hear()` doesn't cancel the earlier request | fixed | 5b670ce |
 | BUG-031 | P3 | Cover art | Long word, long title, emoji | Fits, or ends in … / clipped, cut, empty boxes | `_wrap_to` only breaks at spaces | confirmed | |
 | BUG-032 | P3 | API | `minutes` as a list, "abc" or 9999 | One plain sentence (400) / 500, or a job that fails and uses up a daily script | Checked too late | confirmed | |
 | BUG-033 | P3 | Upload | A file over 40 MB | Plain sentence / "Request is larger than 40000000 bytes." | No check in the app, developer wording | confirmed | |
@@ -33,6 +33,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-042 | P3 | Accessibility | Script tab | One main heading / none | The title is a text field | confirmed (axe) | |
 | BUG-043 | P3 | EPUB, Word | Add a book or Word file that is damaged inside, or password-protected | Plain sentence / a raw "Error -3 while decompressing data" (500) | Only one of the archive errors was caught | fixed | e62ff17 |
 | BUG-044 | P2 | PDF text | A PDF with "5¹ percent" and also "2051" or "51 people" | Only the raised one is a power / every 51 in the document changes, so 2051 is read as "205^1" | A blind search and replace over the whole text | fixed | 38c9c16 |
+| BUG-045 | P1 | Shelf, adding text | Record an episode whose title has an emoji at the 40th letter, or paste text with one at the 80th letter of its first line | Works / the shelf and the episode don't open at all, and the text can't be added | The title was cut in the middle of the emoji, which then can't be put in an address or saved | fixed | PENDING |
 
 ## Progress
 - Baseline on master `5410dae`: spec check, syntax, secrets, look tokens, file size, unit tests and browser tests all green (749 s). The repo has no build step, linter or type checker.

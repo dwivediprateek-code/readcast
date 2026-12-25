@@ -18,6 +18,9 @@ function h(tag, props, ...kids) {
   return el;
 }
 
+/* The first n letters. slice() alone can cut an emoji in half, and half an emoji can't be put in an address or saved. */
+const clip = (text, n) => [...text].slice(0, n).join("");
+
 /* Browser storage on a shared device: what belongs to one person (playback positions, a held draft) is kept under that
    account's own key, so signing in as someone else shows none of it. The theme and the form's last choices stay shared. */
 const ACCOUNT = document.querySelector('meta[name="readcast-account"]');
