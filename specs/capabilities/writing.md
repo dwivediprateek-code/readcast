@@ -1,7 +1,7 @@
 # Writing
 
 Covers: Turning included sources into notes and a script: format, length, focus, section rewrites, saving a script across devices
-Last changed by: 007-safe-script-saves
+Last changed by: BUG-018 (restore brings its own voice count)
 
 How this part of the product behaves today. Read this, not old feature folders, to learn current behaviour. Feature folders keep the history; this file keeps the present.
 
@@ -10,6 +10,12 @@ How this part of the product behaves today. Read this, not old feature folders, 
 ## Rules
 
 Rules from before the workflow (formats, length, the notes-first rule, section rewrites, versions) are still described only by R-002 and R-004 in `specs/product/spec.md`.
+
+### A restored script brings its own cast
+
+Restoring an earlier script brings back its number of voices with its lines and names. The voice picker, the **Switch** buttons and the next save all follow the restored script: one voice stays one, two stay two. The number of voices is always what the script's lines say. The restore is one step, so no save from another device lands half way through it.
+
+From: R-004 (BUG-018)
 
 ### Suggest topics, only when asked
 

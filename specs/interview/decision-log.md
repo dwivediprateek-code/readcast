@@ -727,3 +727,9 @@ After the spec is frozen, change notes go here too.
 - **Date:** 2026-12-24
 - **Affects:** R-004, `specs/roadmap.md` item 7, `specs/traceability.md`
 
+- **Question:** When an earlier script with a different number of voices is restored, which voice count wins (BUG-018)?
+- **Answer:** The restored script's own. The number of voices is read from the script's lines; `meta.json`'s `mode` is only a copy.
+- **Decided by:** Agent default (bug fix; R-004 did not say)
+- **Why:** Restore means getting that script back as it was. Reading the lines also repairs episodes that an earlier restore left mismatched.
+- **Date:** 2026-12-25
+- **Affects:** R-004, `specs/capabilities/writing.md`
