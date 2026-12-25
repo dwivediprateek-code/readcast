@@ -1,3 +1,48 @@
+# Overnight bug hunt, 2026-12-25
+
+Branch `overnight/bugfix-2026-12-25`, worktree `/home/prateekdwivedi/.t3/worktrees/pdf-podcast/overnight-bugfix-2026-12-25`.
+Production (port 8020, main checkout) is never touched. Dev server: port 18765, throwaway data in the session scratchpad, no real model calls.
+The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at its first step here. The same checks are run without that one naming rule.
+"To confirm" means seen in the code, not yet reproduced. No code changes on those until they are.
+
+| ID | Sev | Area | Repro | Expected / actual | Root cause | Status | Commit |
+|---|---|---|---|---|---|---|---|
+| BUG-019 | P2 | Script restore | Restore an earlier script while the episode is writing or recording | Refused as busy / accepted, and marked ready while the job runs | `_restore_version` never checks `is_busy` | to confirm | |
+| BUG-020 | P3 | Script saves | See last night's table | Conflict notice / "Saved." | | logged | |
+| BUG-021 | P2 | Stop | Press Stop while the model is on its last answer | The old script stays / it is overwritten | `_run_script` and `_run_section` don't check Stop after the last model call | confirmed | |
+| BUG-022 | P2 | App navigation | Slow network: press Write, Stop, Restore or tick a source, then go to the shelf or another episode | The screen you went to / the first episode is drawn over it, or a raw "Cannot read properties of null" | Handlers draw after an `await` without checking the person is still there | confirmed | |
+| BUG-023 | P2 | Double click | Suggest topics, Read word for word or Restore, twice | One start / "This episode is already working.", or an extra version | No `once()` guard on these three | confirmed | |
+| BUG-024 | P2 | EPUB | A book whose chapters are named `chapter%201.xhtml` or `navy.xhtml`, or whose attributes use single quotes | All chapters / "There are no words in this file to read." | Hand-made pattern matching in `read_epub` | confirmed | |
+| BUG-025 | P2 | Keyboard | Focus an episode or Stop while something is being written | Focus stays / it falls to the top of the page every 1.2 s | The poll rebuilds every node | confirmed | |
+| BUG-026 | P2 | Recording cache | A turn's cached audio is cut short (crash, full disk), then record | Re-made / every later recording fails | Not written in one step, and a bad file isn't treated as missing | to confirm | |
+| BUG-027 | P2 | Shelf | One episode has a damaged `meta.json` | The other episodes show / the whole shelf is a 500 | `list_episodes` lets one failure through | to confirm | |
+| BUG-028 | P2 | Record straight away | Write with "Record it straight away", a poll lands between the two steps | Progress continues / it looks finished | `script_ready` is saved before `rendering` | to confirm | |
+| BUG-029 | P3 | Topic chips | Any suggested topic | Chip as tall as its text, sign centred / too tall, sign too high | `.topic .mark` inherits the logo's `.mark` | confirmed | |
+| BUG-030 | P3 | Voice samples | Press Hear on two voices quickly | One voice / both at once | `hear()` doesn't cancel the earlier request | confirmed | |
+| BUG-031 | P3 | Cover art | Long word, long title, emoji | Fits, or ends in … / clipped, cut, empty boxes | `_wrap_to` only breaks at spaces | confirmed | |
+| BUG-032 | P3 | API | `minutes` as a list, "abc" or 9999 | One plain sentence (400) / 500, or a job that fails and uses up a daily script | Checked too late | confirmed | |
+| BUG-033 | P3 | Upload | A file over 40 MB | Plain sentence / "Request is larger than 40000000 bytes." | No check in the app, developer wording | confirmed | |
+| BUG-034 | P3 | Titles | An episode without a script | Same title on the shelf and its page / they differ | `public_view` ignores `meta.title` | confirmed | |
+| BUG-035 | P3 | EPUB/web text | Headings h4-h6, quotes, `<br>`, `&amp;` in a title | Read as separate lines / run together, `<title>` is spoken | Same reader as BUG-024 | confirmed | |
+| BUG-036 | P3 | Server log | Close the tab during a download | Quiet / a traceback each time | BrokenPipe not caught | confirmed | |
+| BUG-037 | P3 | Models | The model list can't be fetched once | Tried again later / the fallback stays until restart | A failure is cached | to confirm | |
+| BUG-038 | P3 | Stop | Press Stop just as the job ends | Nothing / "Stopping after the current step." stays | `_cancel` writes after the job ended | to confirm | |
+| BUG-039 | P3 | Podcast feed | A title with a control character | Valid feed / broken XML | `rss_xml` doesn't strip them | to confirm | |
+| BUG-040 | P3 | Upload | Add several files, one is bad | The error names it / it doesn't | | to confirm | |
+| BUG-041 | P3 | PDF | A PDF that takes too long to read | Plain sentence / 500 | `TimeoutExpired` not caught | to confirm | |
+| BUG-042 | P3 | Accessibility | Script tab | One main heading / none | The title is a text field | confirmed (axe) | |
+
+## Progress
+- Baseline on master `5410dae`: spec check, syntax, secrets, look tokens, file size, unit tests and browser tests all green (749 s). The repo has no build step, linter or type checker.
+- The owner's `fix/bug-018-restore-voice-count` was merged to master during the session, so this branch starts from `d260044`.
+
+## What was walked through
+- Screens: sign-in, shelf, new episode, sources, brief and topics, script, busy, error, listen, share page, account dialogs (menu, podcast feed, change password), voice picker, dead share link.
+- Flows: add link/file/text/script, choose topics, write, rewrite a section, edit, restore, record, listen, share, feed, delete, sign in and out.
+- Background jobs: write script, rewrite section, suggest topics, record, clean-up of stuck jobs at start, upgrade from the one-person install.
+
+---
+
 # Overnight bug hunt, 2026-12-24
 
 Branch `fix/overnight-bugfix-2026-12-24` (the repo's spec gate rejects `overnight/...`, so `fix/` it is).
@@ -25,7 +70,7 @@ Severity: P0 data loss or security hole · P1 a main flow broken or content lost
 | BUG-016 | P3 | app copy | A link to a missing episode showed the bare "Not found." flush against "Back to your episodes" | fixed | 9762a77 |
 | BUG-017 | P2 | render | Stop during a long word-for-word line took 136 s ("Stopping after this step.") | fixed | 8c3f74c |
 | BUG-018 | P2 | Script editor | Restoring an earlier script with a different number of voices leaves the episode's mode as it was, so the next edit goes wrong | fixed (`fix/bug-018-restore-voice-count`) | ee0339e, 0194c90 |
-| BUG-019 | P2 | Script restore | Restore is accepted while the episode is recording or writing, and marks it ready while the job still runs | logged (found while fixing BUG-018) | |
+| BUG-019 | P2 | Script restore | Restore is accepted while the episode is recording or writing, and marks it ready while the job still runs | see 2026-12-25 above | |
 | BUG-020 | P3 | Script saves | An old copy that differs only in who speaks each line, sent after the script became one voice, is answered "Saved." instead of the conflict notice | logged (from 007, found in the BUG-018 review) | |
 | BUG-002 | P3 | Listen a11y | App's ±15 buttons are named "Back 15 seconds" while showing "−15 sec" (label-in-name); the share page already does it right | fixed | 852f21d |
 
