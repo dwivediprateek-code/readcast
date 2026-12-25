@@ -12,7 +12,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-021 | P2 | Stop | Press Stop while the model is on its last answer | The old script stays / it is overwritten | `_run_script` and `_run_section` don't check Stop after the last model call | fixed | 8505adb |
 | BUG-022 | P2 | App navigation | Slow network: press Write, Stop, Restore or tick a source, then go to the shelf or another episode | The screen you went to / the first episode is drawn over it, or a raw "Cannot read properties of null" | Handlers draw after an `await` without checking the person is still there | confirmed | |
 | BUG-023 | P2 | Double click | Suggest topics, Read word for word or Restore, twice | One start / "This episode is already working.", or an extra version | No `once()` guard on these three | confirmed | |
-| BUG-024 | P2 | EPUB | A book whose chapters are named `chapter%201.xhtml` or `navy.xhtml`, or whose attributes use single quotes | All chapters / "There are no words in this file to read." | Hand-made pattern matching in `read_epub` | fixed | PENDING |
+| BUG-024 | P2 | EPUB | A book whose chapters are named `chapter%201.xhtml` or `navy.xhtml`, or whose attributes use single quotes | All chapters / "There are no words in this file to read." | Hand-made pattern matching in `read_epub` | fixed | 2699bbd |
 | BUG-025 | P2 | Keyboard | Focus an episode or Stop while something is being written | Focus stays / it falls to the top of the page every 1.2 s | The poll rebuilds every node | confirmed | |
 | BUG-026 | P2 | Recording cache | A turn's cached audio is cut short (crash, full disk), then record | Re-made / every later recording fails | The cache is not written in one step, and a bad file isn't treated as missing | fixed | 6c340cf |
 | BUG-027 | P1 | Shelf, start-up | One episode has a damaged `meta.json` or `sources.json` | The other episodes show and the app starts / the whole shelf is an error, and Readcast won't start | One failure stops the loop over all episodes | fixed | 1b2dee7 |
@@ -23,7 +23,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-032 | P3 | API | `minutes` as a list, "abc" or 9999 | One plain sentence (400) / 500, or a job that fails and uses up a daily script | Checked too late | confirmed | |
 | BUG-033 | P3 | Upload | A file over 40 MB | Plain sentence / "Request is larger than 40000000 bytes." | No check in the app, developer wording | confirmed | |
 | BUG-034 | P3 | Titles | An episode without a script | Same title on the shelf and its page / they differ | `public_view` ignores `meta.title` | confirmed | |
-| BUG-035 | P3 | EPUB/web text | Headings h4-h6, quotes, `<br>`, `&amp;` in a title | Read as separate lines / run together, `<title>` is spoken | Same reader as BUG-024 | confirmed | |
+| BUG-035 | P3 | EPUB/web text | Headings h4-h6, quotes, `<br>`, `&amp;` in a title | Read as separate lines / run together, `<title>` is spoken | Same reader as BUG-024 | fixed | PENDING |
 | BUG-036 | P3 | Server log | Close the tab during a download | Quiet / a traceback each time | BrokenPipe not caught | confirmed | |
 | BUG-037 | P3 | Models | The model list can't be fetched once | Tried again later / the fallback stays until restart | A failure is cached | to confirm | |
 | BUG-038 | P3 | Stop | Press Stop just as the job ends | Nothing / "Stopping after the current step." stays | `_cancel` writes after the job ended | fixed | efcf88b |

@@ -1,10 +1,10 @@
-"""Books: every chapter is found (BUG-024)."""
+"""Books: every chapter is found (BUG-024) and read the way it looks on the page (BUG-035)."""
 
 import io
 import unittest
 import zipfile
 
-from pdf_podcast.ingest import read_epub
+from pdf_podcast.ingest import html_to_text, read_epub
 
 
 def book(chapters: dict, opf: str) -> bytes:
@@ -12,7 +12,7 @@ def book(chapters: dict, opf: str) -> bytes:
     with zipfile.ZipFile(out, "w") as archive:
         archive.writestr("OEBPS/content.opf", opf)
         for name, body in chapters.items():
-            archive.writestr("OEBPS/" + name, f"<html><head><title></title></head><body>{body}</body></html>")
+            archive.writestr("OEBPS/" + name, f"<html><head><title>Do not say this</title></head><body>{body}</body></html>")
     return out.getvalue()
 
 
@@ -29,6 +29,15 @@ class Chapters(unittest.TestCase):
             </manifest><spine><itemref idref='n'/><itemref idref="g"/><itemref idref='a'/><opf:itemref idref="b"/><itemref idref="c"/></spine></package>""",
         )
         self.assertEqual(read_epub(data), ("Tom & Jerry\u2019s Navy", "First.\n\nSecond.\n\nThird."))
+
+
+class PageText(unittest.TestCase):
+    def test_lines_break_where_the_page_breaks(self):
+        html = "<title>Tab name</title><h4>Heading</h4><blockquote>Quote.</blockquote>One<br>two<br/>three<table><tr><td>Tea</td><td>Milk</td></tr></table>"
+        self.assertEqual(html_to_text(html).split("\n"), ["Heading", "Quote.", "One", "two", "threeTea Milk"])
+
+    def test_an_empty_title_tag_does_not_swallow_the_page(self):
+        self.assertEqual(html_to_text("<head><title/></head><body><p>Words.</p></body>"), "Words.")
 
 
 if __name__ == "__main__":

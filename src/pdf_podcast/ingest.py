@@ -21,6 +21,10 @@ class ToolError(ValueError):
     """A missing program, or a program's own output. The message is for the owner; members see a generic sentence."""
 
 
+_SILENT = ("script", "style", "noscript", "title")  # the title is the tab's name, never part of the page
+_BLOCKS = ("p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "blockquote", "pre", "dt", "dd", "figcaption", "caption")
+
+
 class _Text(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -28,14 +32,18 @@ class _Text(HTMLParser):
         self._skip = 0
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style", "noscript"):
+        if tag in _SILENT:
             self._skip += 1
+        elif tag == "br":
+            self.parts.append("\n")
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style", "noscript") and self._skip:
+        if tag in _SILENT and self._skip:
             self._skip -= 1
-        if tag in ("p", "div", "br", "h1", "h2", "h3", "li", "tr"):
+        elif tag in _BLOCKS:
             self.parts.append("\n")
+        elif tag in ("td", "th"):
+            self.parts.append(" ")
 
     def handle_data(self, data):
         if not self._skip:
