@@ -4,4 +4,3 @@ What is waiting for the owner in this project. A thread adds a row when it stops
 
 | Since | What you need to do | Time | Where |
 |---|---|---|---|
-| 2026-12-25 | Reply "next" to have 007 (safe script saves) tested and reviewed | 1 min | branch `feat/007-safe-script-saves` |
