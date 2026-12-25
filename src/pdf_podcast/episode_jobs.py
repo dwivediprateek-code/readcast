@@ -259,7 +259,9 @@ class EpisodeJobsMixin:
         if not cancel(episode_id):
             self._error(409, "Nothing is running for this episode.")
             return
-        _update(episode_id, message="Stopping after the current step.")
+        with episode_lock(episode_id):
+            if load_meta(episode_id).get("status") in ("scripting", "rendering"):  # else it just ended, and its own message stands
+                _update(episode_id, message="Stopping after the current step.")
         self._json(200, public_view(episode_id))
 
     def _rename(self, episode_id: str) -> None:

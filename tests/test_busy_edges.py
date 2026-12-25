@@ -39,6 +39,16 @@ class BusyEdges(SaveCase):
         self.assertEqual(store.load_script(self.eid)["title"], "New")
         self.assertEqual(seen, ["rendering"])
 
+    def test_a_stop_that_comes_too_late_leaves_the_result_showing(self):
+        self.running(status="script_ready", message="Script ready, 6 spoken words.")
+        self.assertEqual(self.client.request("POST", f"/api/episodes/{self.eid}/cancel", {}).status, 200)
+        self.assertEqual(store.load_meta(self.eid)["message"], "Script ready, 6 spoken words.")
+
+    def test_a_stop_in_time_says_so(self):
+        self.running(status="scripting", message="Writing.")
+        view = self.client.request("POST", f"/api/episodes/{self.eid}/cancel", {}).json()
+        self.assertEqual(view["message"], "Stopping after the current step.")
+
 
 del SaveCase  # its own tests run in their own file
 
