@@ -94,7 +94,10 @@ def _cached(folder: Path) -> dict | None:
     path = folder / "words.json"
     if not path.exists():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:  # cut short: measured again
+        return None
     return {"turns": data["turns"]} if data.get("audio") == _stamp(folder) else None
 
 

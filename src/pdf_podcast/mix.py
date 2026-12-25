@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -30,6 +31,23 @@ def gap_seconds(previous: str | None, current: str) -> float:
 def _turn_key(text: str, voice: str, speed: float) -> str:
     raw = f"{SAMPLE_RATE}\x00{voice}\x00{float(speed):.3f}\x00{text}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
+
+
+def _keep(path: Path, write) -> None:
+    """Write a cache file whole or not at all, so a crash never leaves half of one."""
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as out:
+        write(out)
+    os.replace(tmp, path)
+
+
+def _cached(path: Path, load):
+    """What an earlier recording kept, or None when there is nothing or it can't be read."""
+    try:
+        with path.open("rb") as kept:
+            return load(kept)
+    except (OSError, ValueError, EOFError):
+        return None
 
 
 def render_episode(
@@ -61,15 +79,15 @@ def render_episode(
         used.add(key)
         cached = cache_dir / (key + ".npy")
         timed = cache_dir / (key + ".json")
-        if cached.exists():
-            audio = np.load(cached)
-        else:
+        audio, times = _cached(cached, np.load), _cached(timed, json.load)
+        if audio is None:
             audio, times = synthesize_timed(turn["text"], voice, speed)
-            np.save(cached, audio)
-            timed.write_text(json.dumps(times), encoding="utf-8")
-        if not timed.exists():
-            timed.write_text(json.dumps(measure(turn["text"], voice, speed)[1]), encoding="utf-8")
-        words.append(json.loads(timed.read_text(encoding="utf-8")))
+            _keep(cached, lambda out: np.save(out, audio))
+            _keep(timed, lambda out: out.write(json.dumps(times).encode()))
+        elif times is None:
+            times = measure(turn["text"], voice, speed)[1]
+            _keep(timed, lambda out: out.write(json.dumps(times).encode()))
+        words.append(times)
         segments.append((turn.get("section") or "", audio))
     audio, chapters = arrange(segments, music=music) if segments else (silence(0.2), [])
     ensure_parent(wav_path)
