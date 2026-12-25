@@ -22,6 +22,7 @@ from pdf_podcast.providers import DEFAULT_MODEL, ProviderError
 from pdf_podcast.script import JOBS, cast_for, validate_script
 from pdf_podcast.store import (
     archive_script,
+    cast_mode,
     ensure_sources,
     episode_dir,
     episode_lock,
@@ -207,16 +208,19 @@ class EpisodeJobsMixin:
             raise ValueError("That version is not here.") from None
         if n < 1:
             raise ValueError("That version is not here.")
-        script = restore_script(episode_id, n)
-        has_audio = _audio_exists(episode_id)
-        _update(
-            episode_id,
-            title=script.get("title") or load_meta(episode_id).get("title") or "",
-            status="done" if has_audio else "script_ready",
-            error="",
-            message=f"Version {n} restored. Record again to put it in the audio." if has_audio else f"Version {n} restored.",
-        )
-        self._json(200, public_view(episode_id))
+        with episode_lock(episode_id):  # the script and its cast change together, so no save lands between them
+            script = restore_script(episode_id, n)
+            has_audio = _audio_exists(episode_id)
+            _update(
+                episode_id,
+                title=script.get("title") or load_meta(episode_id).get("title") or "",
+                mode=cast_mode(script),
+                status="done" if has_audio else "script_ready",
+                error="",
+                message=f"Version {n} restored. Record again to put it in the audio." if has_audio else f"Version {n} restored.",
+            )
+            answer = public_view(episode_id)
+        self._json(200, answer)
 
     def _save_script(self, episode_id: str) -> None:
         body = self._read_json()
@@ -296,7 +300,8 @@ def _store_script(episode_id: str, body: dict) -> tuple[int, dict]:
     keep = body.get("keep_mine") is True
     base = body.get("base_version")  # a page from before versions names none: the last save wins
     moved = not keep and base is not None and base != version
-    cast = _sent_cast(body) if keep else {"mode": meta.get("mode"), "names": previous.get("names"), "imported": previous.get("imported")}
+    mode = cast_mode(previous) if previous else meta.get("mode")
+    cast = _sent_cast(body) if keep else {"mode": mode, "names": previous.get("names"), "imported": previous.get("imported")}
     try:
         script = validate_script(body, cast["mode"] or "duo")
     except ProviderError:
@@ -324,6 +329,6 @@ def _store_script(episode_id: str, body: dict) -> tuple[int, dict]:
         status="done" if has_audio else "script_ready",
         error="",
         message="Script saved. Record again to put the changes in the audio." if has_audio else "Script saved.",
-        **({"mode": cast["mode"]} if keep else {}),
+        **({"mode": cast["mode"]} if cast["mode"] else {}),
     )
     return 200, public_view(episode_id)  # built under the lock, so its version is this save's and nobody else's

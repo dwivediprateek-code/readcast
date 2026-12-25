@@ -290,6 +290,105 @@ class LockTests(SaveCase):
         self.assertTrue(self.waits_for_the_lock(lambda: jobs.claim(self.eid)))
 
 
+class RestoreCastTests(SaveCase):
+    """A restored script brings its own cast: one voice or two (BUG-018)."""
+
+    def restore(self, n=1):
+        return self.client.call("POST", f"/api/episodes/{self.eid}/scripts/{n}/restore")
+
+    def two_voices_now_one_earlier(self):
+        self.change_cast("duo")  # keeps the one-voice script
+        return self.versions()[-1]["n"]
+
+    def one_voice_now_two_earlier(self):
+        self.change_cast("duo")
+        self.change_cast("solo")  # keeps the two-voice script
+        return self.versions()[-1]["n"]
+
+    def edit_and_save(self, view):
+        script = view["script"]
+        lines = [dict(turn) for turn in script["turns"]]
+        lines[0]["text"] = "Edited afterwards."
+        return self.saved({**script, "turns": lines, "base_version": view["script_version"]})
+
+    def cast_of(self, view):
+        return view["mode"], store.load_meta(self.eid)["mode"], view["script"]["mode"], [turn["speaker"] for turn in view["script"]["turns"]]
+
+    def test_two_voices_restored_onto_one_stay_two_after_an_edit(self):
+        view = self.restore(self.one_voice_now_two_earlier())
+        both = ("duo", "duo", "duo", ["host", "guest"])
+        self.assertEqual(self.cast_of(view), both)
+        self.assertEqual(self.cast_of(self.edit_and_save(view)), both)
+
+    def test_one_voice_restored_onto_two_can_be_edited(self):
+        view = self.restore(self.two_voices_now_one_earlier())
+        one = ("solo", "solo", "solo", ["host", "host"])
+        self.assertEqual(self.cast_of(view), one)
+        self.assertEqual(self.cast_of(self.edit_and_save(view)), one)
+
+    def test_an_earlier_script_that_names_no_mode_is_read_from_its_lines(self):
+        store.replace_script(self.eid, copy_of("Old", DUO))
+        store.replace_script(self.eid, copy_of("Now", mode="solo"))
+        view = self.restore(self.versions()[-1]["n"])
+        self.assertEqual((view["mode"], store.load_meta(self.eid)["mode"]), ("duo", "duo"))
+
+    def test_a_section_rewrite_after_restoring_a_script_that_names_no_mode_keeps_two_voices(self):
+        store.replace_script(self.eid, copy_of("Old", DUO))
+        store.replace_script(self.eid, copy_of("Now", mode="solo"))
+        self.restore(self.versions()[-1]["n"])
+        store.save_cards(self.eid, [{"source_id": "s1", "claims": [{"text": "Prices rose.", "status": ""}]}])
+        answer = json.dumps({"turns": turns(("host", "A fresh opening."), ("guest", "And a reply."))})
+        with mock.patch("pdf_podcast.jobs_more.complete", return_value=answer):
+            self.assertEqual(self.client.request("POST", f"/api/episodes/{self.eid}/script/section", {"section": "open"}).status, 202)
+            self.wait_idle()
+        script = self.view()["script"]
+        self.assertEqual([(turn["speaker"], turn["text"]) for turn in script["turns"]], [("host", "A fresh opening."), ("guest", "And a reply.")])
+
+    def test_an_episode_left_mismatched_by_an_old_restore_still_saves_its_own_cast(self):
+        for lines, stale in ((DUO, "solo"), (SOLO, "duo")):
+            store.save_script(self.eid, copy_of(lines=lines))  # no mode either: only the lines say
+            store.update_meta(self.eid, mode=stale)
+            speakers = [turn["speaker"] for turn in lines]
+            cast = "duo" if "guest" in speakers else "solo"
+            view = self.view()
+            self.assertEqual(view["mode"], cast, stale)
+            self.assertEqual(self.cast_of(self.edit_and_save(view)), (cast, cast, cast, speakers), stale)
+
+    def test_no_save_lands_between_the_restored_script_and_its_cast(self):
+        n = self.one_voice_now_two_earlier()
+        old = self.view()
+        real = store.restore_script
+        replies, threads, waited = [], [], []
+
+        def then_save(episode_id, number):
+            script = real(episode_id, number)
+            thread = threading.Thread(target=lambda: replies.append(self.save({**old["script"], "base_version": old["script_version"]})))
+            threads.append(thread)
+            thread.start()
+            thread.join(0.4)
+            waited.append(thread.is_alive())
+            return script
+
+        with mock.patch("pdf_podcast.episode_jobs.restore_script", then_save):
+            view = self.restore(n)
+        threads[0].join(10)
+        self.assertEqual(waited, [True], "the save did not wait")
+        self.assertEqual((replies[0].status, replies[0].json()), (409, CONFLICT))
+        self.assertEqual(self.view()["script"], view["script"])
+
+    def test_a_page_that_held_the_copy_from_before_the_restore_is_told_and_can_keep_it(self):
+        for setup, mine in ((self.two_voices_now_one_earlier, "duo"), (self.one_voice_now_two_earlier, "solo")):
+            n = setup()
+            old = self.view()
+            restored = self.restore(n)
+            self.assertNotEqual(restored["mode"], mine)
+            body = {**old["script"], "base_version": old["script_version"]}
+            reply = self.save(body)
+            self.assertEqual((reply.status, reply.json()), (409, CONFLICT), mine)
+            kept = self.saved({**body, "keep_mine": True})
+            self.assertEqual((kept["mode"], store.load_meta(self.eid)["mode"], kept["script"]["mode"]), (mine, mine, mine))
+
+
 class KeepMineTests(SaveCase):
     def mine(self, **more):
         fields = {"dek": "My description", "show_notes_md": "- my note", "keep_mine": True, **more}
