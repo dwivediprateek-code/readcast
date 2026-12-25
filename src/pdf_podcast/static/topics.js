@@ -13,11 +13,7 @@ let topicSaves = Promise.resolve();   // chip saves go out one at a time; flush(
 async function suggestTopics(form) {
   try {
     if (!await flush()) return;
-    ep = await api("/api/episodes/" + ep.id + "/topics", "POST", { model: form.model });
-    clock = null;
-    drawEpisode();
-    scrollTo(0, 0);   // the working banner with Stop, and a failure banner later, are at the top
-    poll();
+    await here(() => api("/api/episodes/" + ep.id + "/topics", "POST", { model: form.model }), started);   // at the top: the working banner with Stop, and a failure banner later
   } catch (err) { fail(err); }
 }
 

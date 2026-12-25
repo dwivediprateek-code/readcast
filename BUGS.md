@@ -10,7 +10,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-019 | P2 | Script restore | Restore an earlier script while the episode is writing or recording | Refused as busy / accepted, and marked ready while the job runs | `_restore_version` never checks `is_busy` | fixed | 8c0e64e |
 | BUG-020 | P3 | Script saves | See last night's table | Conflict notice / "Saved." | | logged | |
 | BUG-021 | P2 | Stop | Press Stop while the model is on its last answer | The old script stays / it is overwritten | `_run_script` and `_run_section` don't check Stop after the last model call | fixed | 8505adb |
-| BUG-022 | P2 | App navigation | Slow network: press Write, Stop, Restore or tick a source, then go to the shelf or another episode | The screen you went to / the first episode is drawn over it, or a raw "Cannot read properties of null" | Handlers draw after an `await` without checking the person is still there | confirmed | |
+| BUG-022 | P2 | App navigation | Slow network: press Write, Stop, Restore or tick a source, then go to the shelf or another episode | The screen you went to / the first episode is drawn over it, or a raw "Cannot read properties of null" | Handlers draw after an `await` without checking the person is still there | fixed | PENDING |
 | BUG-023 | P2 | Double click | Suggest topics, Read word for word or Restore, twice | One start / "This episode is already working.", or an extra version | No `once()` guard on these three | confirmed | |
 | BUG-024 | P2 | EPUB | A book whose chapters are named `chapter%201.xhtml` or `navy.xhtml`, or whose attributes use single quotes | All chapters / "There are no words in this file to read." | Hand-made pattern matching in `read_epub` | fixed | 2699bbd |
 | BUG-025 | P2 | Keyboard | Focus an episode or Stop while something is being written | Focus stays / it falls to the top of the page every 1.2 s | The poll rebuilds every node | confirmed | |
@@ -31,7 +31,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-040 | P3 | Upload | Add several files, one is bad | The error names it / it doesn't | | to confirm | |
 | BUG-041 | P3 | PDF | A PDF that takes too long to read | Plain sentence / 500 | `TimeoutExpired` not caught | fixed | 79f1024 |
 | BUG-042 | P3 | Accessibility | Script tab | One main heading / none | The title is a text field | confirmed (axe) | |
-| BUG-043 | P3 | EPUB, Word | Add a book or Word file that is damaged inside, or password-protected | Plain sentence / a raw "Error -3 while decompressing data" (500) | Only one of the archive errors was caught | fixed | PENDING |
+| BUG-043 | P3 | EPUB, Word | Add a book or Word file that is damaged inside, or password-protected | Plain sentence / a raw "Error -3 while decompressing data" (500) | Only one of the archive errors was caught | fixed | e62ff17 |
 | BUG-044 | P2 | PDF text | A PDF with "5¹ percent" and also "2051" or "51 people" | Only the raised one is a power / every 51 in the document changes, so 2051 is read as "205^1" | A blind search and replace over the whole text | fixed | 38c9c16 |
 
 ## Progress

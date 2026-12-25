@@ -270,8 +270,9 @@ function adopt(data, wanted) {
 
 function pickTab(name) {
   if (name === tab) return;
+  const mine = visit;
   flush().then((ok) => {
-    if (!ok) return;
+    if (!ok || mine !== visit) return;
     tab = name;
     $("toast").hidden = true;
     history.replaceState({}, "", urlOf(ep.id, tab));
@@ -500,44 +501,14 @@ function drawEpisode() {
   showBar();
 }
 
-function drawBanner() {
-  const root = $("banner");
-  if (!root) return;
-  if (ep.error && !busy(ep)) {
-    root.replaceChildren(h("div", { class: "banner bad", role: "alert" }, h("div", {}, h("strong", {}, "That did not finish"), ep.error)));
-    return;
-  }
-  if (!busy(ep)) { root.replaceChildren(); return; }
-  const recording = ep.status === "rendering";
-  const finding = ep.work === "topics";
-  const p = ep.progress;
-  let detail = finding ? "Skimming your sources." : ep.message || "";
-  let meter = h("div", { class: "sweep" });
-  if (recording && p && p.total) {
-    if (!clock) clock = { start: Date.now(), base: p.done };
-    const done = p.done - clock.base;
-    const left = done > 0 ? (Date.now() - clock.start) / 1000 / done * (p.total - p.done) : 0;
-    detail = "Line " + p.done + " of " + p.total + (left > 5 ? ", about " + minutesText(Math.ceil(left / 10) * 10) + " left" : "");
-  }
-  if (recording && ep.script) {
-    const turns = timeline({ ...ep, audio: false });
-    meter = strip(blocksOf(turns), turns[turns.length - 1].end, "recording");
-    meter.fill(p && p.done ? turns[Math.min(p.done, turns.length) - 1].end / turns[turns.length - 1].end : 0);
-  } else if (recording) detail = "Getting the voices ready.";
-  const stopping = /^Stopping/.test(ep.message || "");
-  root.replaceChildren(h("div", { class: "banner" },
-    h("div", { role: "status" }, h("strong", {}, recording ? "Recording" : finding ? "Finding topics" : "Writing"), h("span", { class: "soft num" }, stopping ? "Stopping after this step." : detail)),
-    h("button", { class: "btn", type: "button", disabled: stopping, onclick: async () => {
-      try { ep = await api("/api/episodes/" + ep.id + "/cancel", "POST"); drawBanner(); } catch (err) { fail(err); }
-    } }, "Stop"), meter));
-}
-
 async function removeEpisode() {
   if (!confirm("Delete “" + ep.title + "”? Its sources, script and recording go with it.")) return;
+  const mine = visit, id = ep.id;
   try {
-    await api("/api/episodes/" + ep.id, "DELETE");
+    await api("/api/episodes/" + id, "DELETE");
+    if (now && now.ep.id === id) { audio.pause(); audio.removeAttribute("src"); now = null; drawBar(); }
+    if (mine !== visit && ep) return toast("Episode deleted.");   // reading another one by now
     clearTimeout(saveTimer); saveTimer = null; dirty = conflict = false; unsure = null;
-    if (now && now.ep.id === ep.id) { audio.pause(); audio.removeAttribute("src"); now = null; drawBar(); }
     history.pushState({}, "", "/");
     await route();
     toast("Episode deleted.");
@@ -635,32 +606,13 @@ function soundFields() {
 
 async function includeSource(source, box) {
   try {
-    ep = await api("/api/episodes/" + ep.id + "/sources", "PUT", { source_id: source.id, included: box.checked });
-    const y = scrollY;
-    drawEpisode();
-    scrollTo(0, y);
+    await here(() => api("/api/episodes/" + ep.id + "/sources", "PUT", { source_id: source.id, included: box.checked }), (data) => {
+      ep = data;
+      const y = scrollY;
+      drawEpisode();
+      scrollTo(0, y);
+    });
   } catch (err) { box.checked = !box.checked; fail(err); }
-}
-
-let starting = false;   // a second tap while a job is being started would only earn "already working"
-async function once(run) {
-  if (starting) return;
-  starting = true;
-  try { if (await flush()) await run(); } catch (err) { fail(err); } finally { starting = false; }
-}
-
-const write = () => once(async () => started(await api("/api/episodes/" + ep.id + "/script", "POST", {
-  model: form.model, job: form.job, minutes: form.minutes, focus: form.focus, record: form.straight ? voiceSettings() : undefined,
-})));
-const record = () => once(async () => started(await api("/api/episodes/" + ep.id + "/render", "POST", voiceSettings())));
-
-function started(data) {
-  heardVersion = ep.audio_version;
-  ep = data;
-  clock = null;
-  drawEpisode();
-  scrollTo(0, 0);
-  poll();
 }
 
 /* ---------- script ---------- */
@@ -787,8 +739,6 @@ function drawScript(root) {
   };
   put();
 }
-
-const rewrite = (section) => once(async () => started(await api("/api/episodes/" + ep.id + "/script/section", "POST", { section })));
 
 /* ---------- listen ---------- */
 

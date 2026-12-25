@@ -180,10 +180,12 @@ async function listVersions(root) {
       h("button", { class: "btn", type: "button", disabled: busy(ep), onclick: async () => {
         try {
           if (!await flush()) return;
-          ep = await api("/api/episodes/" + ep.id + "/scripts/" + v.n + "/restore", "POST");
-          follow(ep);
-          drawEpisode();
-          toast("Restored. The script it replaced is kept too.");
+          await here(() => api("/api/episodes/" + ep.id + "/scripts/" + v.n + "/restore", "POST"), (data) => {
+            ep = data;
+            follow(ep);
+            drawEpisode();
+            toast("Restored. The script it replaced is kept too.");
+          });
         } catch (err) { fail(err); }
       } }, "Restore")))));
   } catch (err) { root.replaceChildren(h("p", { class: "small" }, err.message)); }

@@ -66,10 +66,11 @@ async function useScript(source) {
   try {
     if (!await flush()) return;
     const had = !!ep.script;
-    const data = await api("/api/episodes/" + ep.id + "/script/import", "POST", { source_id: source.id });
-    adopt(data, "script");
-    history.replaceState({}, "", urlOf(ep.id, tab));
-    scrollTo(0, 0);
-    toast(data.message + (had ? " The script it replaced is under Earlier scripts." : ""));
+    await here(() => api("/api/episodes/" + ep.id + "/script/import", "POST", { source_id: source.id }), (data) => {
+      adopt(data, "script");
+      history.replaceState({}, "", urlOf(ep.id, tab));
+      scrollTo(0, 0);
+      toast(data.message + (had ? " The script it replaced is under Earlier scripts." : ""));
+    });
   } catch (err) { fail(err); }
 }
