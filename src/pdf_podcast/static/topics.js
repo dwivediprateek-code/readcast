@@ -10,12 +10,7 @@ const FOCUS_MAX = 500;
 let topicSaves = Promise.resolve();   // chip saves go out one at a time; flush() waits for them before anything that reads the server's choices
 
 /* Press Suggest: one background job, then the chips appear. */
-async function suggestTopics(form) {
-  try {
-    if (!await flush()) return;
-    await here(() => api("/api/episodes/" + ep.id + "/topics", "POST", { model: form.model }), started);   // at the top: the working banner with Stop, and a failure banner later
-  } catch (err) { fail(err); }
-}
+const suggestTopics = (form) => once(() => api("/api/episodes/" + ep.id + "/topics", "POST", { model: form.model }), started);   // started() scrolls to the top: the working banner with Stop, and a failure banner later
 
 function topicsField(e, form) {
   const locked = busy(e);

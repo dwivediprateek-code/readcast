@@ -62,15 +62,10 @@ function drawSources(root) {
 }
 
 /* Read a source as it stands: no notes, no model. */
-async function useScript(source) {
-  try {
-    if (!await flush()) return;
-    const had = !!ep.script;
-    await here(() => api("/api/episodes/" + ep.id + "/script/import", "POST", { source_id: source.id }), (data) => {
-      adopt(data, "script");
-      history.replaceState({}, "", urlOf(ep.id, tab));
-      scrollTo(0, 0);
-      toast(data.message + (had ? " The script it replaced is under Earlier scripts." : ""));
-    });
-  } catch (err) { fail(err); }
-}
+const useScript = (source) => once(() => api("/api/episodes/" + ep.id + "/script/import", "POST", { source_id: source.id }), (data) => {
+  const had = !!ep.script;
+  adopt(data, "script");
+  history.replaceState({}, "", urlOf(ep.id, tab));
+  scrollTo(0, 0);
+  toast(data.message + (had ? " The script it replaced is under Earlier scripts." : ""));
+});

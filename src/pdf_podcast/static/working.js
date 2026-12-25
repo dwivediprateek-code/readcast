@@ -10,12 +10,11 @@ async function here(ask, draw) {
   if (mine === visit) draw(data);
 }
 
-let starting = false;   // a second tap while a job is being started would only earn "already working"
+let starting = 0;   // the visit that is starting something: a second tap there would only earn "already working", or do it twice
 async function once(ask, draw) {
-  if (starting) return;
-  starting = true;
-  const mine = visit;
-  try { if (await flush() && mine === visit) await here(ask, draw); } catch (err) { fail(err); } finally { starting = false; }
+  if (starting === visit) return;
+  const mine = starting = visit;
+  try { if (await flush() && mine === visit) await here(ask, draw); } catch (err) { fail(err); } finally { if (starting === mine) starting = 0; }
 }
 
 const write = () => once(() => api("/api/episodes/" + ep.id + "/script", "POST", {

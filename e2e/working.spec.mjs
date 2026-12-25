@@ -76,3 +76,36 @@ test("a late Stop, Restore or Rewrite answer does not replace the episode opened
   await page.getByRole("button", { name: "Stop" }).click();
   await elsewhere(answer);
 });
+
+test("a double click starts each kind of work once (BUG-023)", async ({ page }) => {
+  await signIn(page);
+  const id = files.server.seedTopics({ title: "Double Tap" });
+  const headers = { Origin: new URL(page.url()).origin };
+  const versions = async () => (await (await page.request.get(`/api/episodes/${id}/scripts`)).json()).versions.length;
+  const twice = async (path, button, answer) => {
+    let posts = 0;
+    await page.route(`**/api/episodes/${id}${path}`, async (route) => {
+      posts += 1;
+      await new Promise((r) => setTimeout(r, 400)); // a slow start, as on a phone
+      await (answer ? route.fulfill(answer) : route.continue());
+    });
+    await button.dblclick();
+    await expect(page.locator("#toast")).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(posts).toBe(1);
+    await page.unrouteAll();
+  };
+  await page.goto(`/?episode=${id}&tab=sources`);
+  await twice("/topics", page.getByRole("button", { name: "Suggest again" }), { status: 409, json: { error: "stub" } });
+  await page.goto(`/?episode=${id}&tab=sources`);
+  await twice("/script/import", page.getByRole("button", { name: "Read word for word" }).first());
+  await expect(page.getByLabel("Episode title")).toBeVisible();
+
+  const { script } = await (await page.request.get(`/api/episodes/${id}`)).json();
+  await page.request.put(`/api/episodes/${id}/script`, { data: { ...script, dek: "Changed.", keep_mine: true }, headers });
+  const before = await versions();
+  await page.goto(`/?episode=${id}&tab=script`);
+  await page.getByText("Earlier scripts").click();
+  await twice("/scripts/*/restore", page.getByRole("button", { name: "Restore" }).first());
+  expect(await versions()).toBe(before + 1);
+});
