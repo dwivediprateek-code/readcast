@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Restoring an earlier script (BUG-018)
+
+- **The voices come back with the script**: restoring a one-voice or two-voice script now shows that number of voices, and your next edit keeps it. Episodes this already went wrong on fix themselves when you edit them.
+
 ### 007 Safe script saves
 
 - **No silent overwrites**: If you edit a script on your phone and the same script is open in another tab or on your desktop, a save from the older copy is stopped. Your text stays on screen and you choose: **Load the latest** takes the other version, or **Keep mine** saves yours and moves the other one to **Earlier scripts**.
