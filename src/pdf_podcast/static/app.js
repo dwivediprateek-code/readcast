@@ -444,7 +444,7 @@ function drawRows() {
   const root = $("rows");
   if (!root) return;
   if (!rows.length) { root.replaceChildren(h("p", { class: "soft" }, "Nothing here yet. Add something above and it becomes your first episode.")); return; }
-  root.replaceChildren(...rows.map((row) => {
+  redrawRows(root, rows, (row) => {
     const at = positions()[row.id] || 0;
     let state = null;
     if (row.status === "scripting") state = h("span", { class: "state" }, row.work === "topics" ? "Finding topics" : "Writing the script");
@@ -464,7 +464,7 @@ function drawRows() {
       h("div", { class: "side" }, line,
         row.audio ? h("span", { class: "small soft num" }, at ? minutesText(Math.max(1, row.duration - at)) + " left" : minutesText(row.duration)) : null),
       row.audio ? playButton(row) : null);
-  }));
+  });
 }
 
 /* ---------- episode frame ---------- */

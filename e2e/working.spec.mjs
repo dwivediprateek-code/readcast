@@ -109,3 +109,45 @@ test("a double click starts each kind of work once (BUG-023)", async ({ page }) 
   await twice("/scripts/*/restore", page.getByRole("button", { name: "Restore" }).first());
   expect(await versions()).toBe(before + 1);
 });
+
+test("keyboard focus stays put while the page follows a job (BUG-025)", async ({ page }) => {
+  const calm = files.server.seedEpisode("Calm One");
+  const id = files.server.seedRecorded({ title: "Busy One" });
+  files.server.setStatus(id, "rendering");
+  await signIn(page);
+  let polls = 0;
+  await page.route(/\/api\/episodes(\/[0-9a-f]{32})?$/, async (route) => {
+    const reply = await route.fetch();
+    const data = await reply.json();
+    polls += 1;
+    const row = data.episodes ? data.episodes.find((r) => r.id === id) : data;
+    row.progress = { done: Math.min(polls, 90), total: 100 };
+    await route.fulfill({ response: reply, json: data });
+  });
+  const stays = async (link) => {
+    await link.focus();
+    const seen = polls;
+    await expect.poll(() => polls, { timeout: 8000 }).toBeGreaterThan(seen + 2);
+    await expect(link).toBeFocused();
+  };
+  await page.goto("/");
+  const progress = page.locator(".ep", { hasText: "Busy One" }).locator(".state");
+  const before = await progress.textContent();
+  await stays(page.getByRole("link", { name: "Calm One" }));
+  await stays(page.getByRole("link", { name: "Busy One" }));
+  expect(await progress.textContent()).not.toBe(before);
+  // A new episode and one that is gone still redraw the list in the right order.
+  files.server.seedEpisode("Newest");
+  await expect(page.locator(".ep h3 a").filter({ hasText: "Newest" })).toBeVisible();
+  await page.request.delete(`/api/episodes/${calm}`, { headers: { Origin: new URL(page.url()).origin } });
+  await expect(page.getByRole("link", { name: "Calm One" })).toHaveCount(0);
+  const rows = (await (await page.request.get("/api/episodes")).json()).episodes.map((r) => r.title);
+  await expect(page.locator(".ep h3 a")).toHaveText(rows);
+
+  await page.goto(`/?episode=${id}&tab=listen`);
+  const line = await page.locator("#banner .num").textContent();
+  await stays(page.getByRole("button", { name: "Stop" }));
+  expect(await page.locator("#banner .num").textContent()).not.toBe(line);
+  files.server.setStatus(id, "done");
+  await expect(page.locator("#banner .banner")).toHaveCount(0);
+});

@@ -32,6 +32,27 @@ function started(data) {
   poll();
 }
 
+/* Redraws the shelf in place. A row that looks the same keeps its node, and a changed one takes the focus over,
+   so following a job never drops the keyboard focus or a half-finished tap. */
+function redrawRows(root, items, make) {
+  const old = new Map([...root.children].map((el) => [el.shown && el.shown.id, el]));
+  const next = items.map((row) => {
+    const looks = JSON.stringify([row, positions()[row.id]]);
+    const was = old.get(row.id);
+    return was && was.shown.looks === looks ? was : Object.assign(make(row), { shown: { id: row.id, looks } });
+  });
+  const focused = root.contains(document.activeElement) ? document.activeElement : null;
+  const holder = focused && focused.closest(".ep");
+  [...root.children].forEach((el) => { if (!next.includes(el)) el.remove(); });
+  next.forEach((el, i) => { if (root.children[i] !== el) root.insertBefore(el, root.children[i] || null); });
+  if (focused && !focused.isConnected) {
+    const same = next.find((el) => el.shown.id === holder.shown.id);
+    const target = same && same.querySelector(focused.matches(".play") ? ".play" : "h3 a");
+    if (target) target.focus({ preventScroll: true });
+  }
+}
+
+/* The parts that change are updated where they are, so Stop keeps the focus while the job moves on. */
 function drawBanner() {
   const root = $("banner");
   if (!root) return;
@@ -44,20 +65,27 @@ function drawBanner() {
   const finding = ep.work === "topics";
   const p = ep.progress;
   let detail = finding ? "Skimming your sources." : ep.message || "";
-  let meter = h("div", { class: "sweep" });
   if (recording && p && p.total) {
     if (!clock) clock = { start: Date.now(), base: p.done };
     const done = p.done - clock.base;
     const left = done > 0 ? (Date.now() - clock.start) / 1000 / done * (p.total - p.done) : 0;
     detail = "Line " + p.done + " of " + p.total + (left > 5 ? ", about " + minutesText(Math.ceil(left / 10) * 10) + " left" : "");
+  } else if (recording && !ep.script) detail = "Getting the voices ready.";
+  if (/^Stopping/.test(ep.message || "")) detail = "Stopping after this step.";
+  const title = recording ? "Recording" : finding ? "Finding topics" : "Writing";
+  const turns = recording && ep.script ? timeline({ ...ep, audio: false }) : [];
+  const end = turns.length ? turns[turns.length - 1].end : 0;
+  let box = root.querySelector(".banner:not(.bad)");
+  if (!box || box.dataset.kind !== title + end) {
+    box = h("div", { class: "banner" },
+      h("div", { role: "status" }, h("strong", {}, title), h("span", { class: "soft num" })),
+      h("button", { class: "btn", type: "button", onclick: () => here(() => api("/api/episodes/" + ep.id + "/cancel", "POST"), (data) => { ep = data; drawBanner(); }).catch(fail) }, "Stop"),
+      end ? strip(blocksOf(turns), end, "recording") : h("div", { class: "sweep" }));
+    box.dataset.kind = title + end;
+    root.replaceChildren(box);
   }
-  if (recording && ep.script) {
-    const turns = timeline({ ...ep, audio: false });
-    meter = strip(blocksOf(turns), turns[turns.length - 1].end, "recording");
-    meter.fill(p && p.done ? turns[Math.min(p.done, turns.length) - 1].end / turns[turns.length - 1].end : 0);
-  } else if (recording) detail = "Getting the voices ready.";
-  const stopping = /^Stopping/.test(ep.message || "");
-  root.replaceChildren(h("div", { class: "banner" },
-    h("div", { role: "status" }, h("strong", {}, recording ? "Recording" : finding ? "Finding topics" : "Writing"), h("span", { class: "soft num" }, stopping ? "Stopping after this step." : detail)),
-    h("button", { class: "btn", type: "button", disabled: stopping, onclick: () => here(() => api("/api/episodes/" + ep.id + "/cancel", "POST"), (data) => { ep = data; drawBanner(); }).catch(fail) }, "Stop"), meter));
+  const says = box.querySelector(".num");
+  if (says.textContent !== detail) says.textContent = detail;
+  box.querySelector("button").disabled = /^Stopping/.test(ep.message || "");
+  if (end) box.lastChild.fill(p && p.done ? turns[Math.min(p.done, turns.length) - 1].end / end : 0);
 }
