@@ -151,3 +151,33 @@ test("keyboard focus stays put while the page follows a job (BUG-025)", async ({
   files.server.setStatus(id, "done");
   await expect(page.locator("#banner .banner")).toHaveCount(0);
 });
+
+test("only the last voice sample asked for is heard, and none after the list closes (BUG-030)", async ({ page }) => {
+  const id = files.server.seedTopics({ title: "Voices" });
+  await page.addInitScript(() => {
+    window.__samples = [];
+    const Real = window.Audio;
+    window.Audio = function (...a) { const el = new Real(...a); el.play = () => { el.on = true; return Promise.resolve(); }; el.pause = () => { el.on = false; }; window.__samples.push(el); return el; };
+  });
+  const playing = () => page.evaluate(() => window.__samples.filter((el) => el.on).length);
+  let calls = 0;
+  await page.route("**/api/preview-voice", async (route) => {
+    calls += 1;
+    await new Promise((r) => setTimeout(r, calls === 1 ? 700 : 200)); // the first answer comes last
+    await route.fulfill({ contentType: "audio/wav", body: "RIFF" });
+  });
+  await signIn(page);
+  await page.goto(`/?episode=${id}&tab=sources`);
+  await page.getByRole("button", { name: /^Change the voice/ }).first().click();
+  const hear = page.locator("#voices .hear");
+  await hear.nth(0).click();
+  await hear.nth(1).click();
+  await page.waitForTimeout(1100);
+  expect(await playing()).toBe(1);
+  expect(await page.evaluate(() => window.__samples.length)).toBe(1);
+  await expect(hear.nth(0)).toBeEnabled();
+  await hear.nth(2).click();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(600);
+  expect(await playing()).toBe(0);
+});

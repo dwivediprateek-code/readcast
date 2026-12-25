@@ -544,26 +544,6 @@ const voiceSettings = () => ({ host_voice: form.host, guest_voice: form.guest, s
 const planDuo = () => form.job === "debate" || form.job === "discussion" || (form.job === "deep" && ep.sources.filter((s) => s.included).length > 1);
 const scriptDuo = () => !!draft && (ep.mode === "duo" || draft.turns.some((t) => t.speaker === "guest"));
 
-let sample = null;
-async function hear(id, button) {
-  if (sample) { sample.pause(); sample = null; }
-  audio.pause();
-  button.classList.add("busy");
-  button.disabled = true;
-  try {
-    const response = await request("/api/preview-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: id, speed: form.speed }) });
-    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Could not play that voice.");
-    const url = URL.createObjectURL(await response.blob());
-    sample = new Audio(url);
-    sample.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
-    await sample.play();
-  } catch (err) { fail(err); }
-  button.classList.remove("busy");
-  button.disabled = false;
-}
-
-const hearButton = (id, cls) => h("button", { class: "hear " + (cls || ""), type: "button", "aria-label": "Hear " + voiceOf(id).name, html: ICON.play, onclick: (event) => hear(id, event.currentTarget) });
-
 function voicePicker(role, done) {
   const box = $("voices");
   const sets = [["Clearest", /^[AB]/], ["Good", /^C/], ["Rougher", /^[DF]/]];
@@ -577,7 +557,7 @@ function voicePicker(role, done) {
   box.showModal();
 }
 $("voices").addEventListener("click", (event) => { if (event.target === $("voices")) $("voices").close(); });
-$("voices").addEventListener("close", () => { if (sample) sample.pause(); });
+$("voices").addEventListener("close", hush);
 
 function voiceFields(duo, redraw, names) {
   const one = (role, part) => {
