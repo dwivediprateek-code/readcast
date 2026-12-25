@@ -17,13 +17,12 @@ from pdf_podcast.script import (
 )
 from pdf_podcast.store import (
     AccountGone,
-    archive_script,
     episode_lock,
     load_cards,
     load_meta,
     load_script,
     load_sources,
-    save_script,
+    replace_script,
     update_meta,
 )
 from pdf_podcast.topics import (
@@ -85,8 +84,7 @@ def _run_section(episode_id: str, section: str) -> None:
             validate=_shape,
         )
         updated = splice_section(script, section, new_turns, script.get("mode") or "solo")
-        archive_script(episode_id)
-        save_script(episode_id, updated)
+        replace_script(episode_id, updated)
         has_audio = _audio_exists(episode_id)
         _update(
             episode_id,
@@ -184,8 +182,7 @@ def _import_script(episode_id: str, source: dict) -> None:
     extra = script.pop("extra_speakers")
     script["minutes"] = max(1, round(script["words"] / 150))
     script["job"] = "discussion" if script["mode"] == "duo" else "deep"
-    archive_script(episode_id)
-    save_script(episode_id, script)
+    replace_script(episode_id, script)
     names = " and ".join(script["names"][role] for role in ("host", "guest") if role in script["names"])
     message = f"Read as a finished script: {names}, {len(script['turns'])} lines."
     if labelled is None:

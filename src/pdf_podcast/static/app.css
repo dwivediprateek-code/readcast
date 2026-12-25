@@ -283,6 +283,10 @@ details.more > .in { padding-top: 14px; display: grid; gap: 20px; }
 .short { color: var(--record); }
 .saved { font-size: 14px; color: var(--soft); min-height: 21px; }
 .saved.bad { color: var(--record); font-weight: 600; }
+.save-in { display: grid; gap: 8px; }
+#clash { display: flex; flex-wrap: wrap; gap: 8px; }
+#clash .btn { flex: 1 1 auto; display: block; white-space: normal; }
+#clash small { font-weight: 400; font-size: var(--text-small); color: var(--soft); }
 .versions li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; padding: 4px 0; }
 
 /* Player bar */
@@ -319,6 +323,8 @@ dialog::backdrop { background: rgb(5 25 20 / .55); }
   .plan, .desk, .reading { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .panel, .reading .contents { position: static; max-height: none; }
   .desk .panel { order: -1; }
+  /* The panel is above the script here, so the conflict notice follows the reader. At the top: the keyboard covers the bottom. */
+  .save-state.clash .save-in { position: fixed; z-index: 6; top: calc(env(safe-area-inset-top) + 8px); left: var(--gutter); right: var(--gutter); background: var(--sheet); border: 1px solid var(--edge); border-radius: var(--radius-card); padding: 12px; }
   .panel { padding: 18px; }
   .contents button { min-height: 44px; }   /* chapter rows are touch targets on a phone */
   .ep { grid-template-columns: 76px minmax(0, 1fr) 48px; gap: 6px 14px; align-items: start; }

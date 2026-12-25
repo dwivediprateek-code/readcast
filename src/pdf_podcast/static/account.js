@@ -24,7 +24,7 @@ function signedOut() {
   if (leaving) return;
   leaving = true;
   try {
-    if (dirty && draft && ep) sessionStorage.setItem(HELD, JSON.stringify({ episode: ep.id, draft }));
+    if (dirty && draft && ep) sessionStorage.setItem(HELD, JSON.stringify({ episode: ep.id, draft, base }));
     sessionStorage.setItem(EXPIRED, "1");
   } catch (err) { /* private window: the edit is lost, the sign-in still works */ }
   dirty = false;               // so the leave-page prompt doesn't block the reload
@@ -37,6 +37,7 @@ function restoreHeldDraft(data) {
   try { held = JSON.parse(sessionStorage.getItem(HELD) || "null"); sessionStorage.removeItem(HELD); } catch (err) { return; }
   if (!held || held.episode !== data.id || !held.draft || !data.script) return;
   draft = held.draft;
+  base = typeof held.base === "string" && held.base ? held.base : "";   // "" never matches, so a draft that names no version is asked about
   touched();
 }
 

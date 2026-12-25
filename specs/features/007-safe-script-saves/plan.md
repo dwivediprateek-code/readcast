@@ -37,7 +37,7 @@ Spec: [requirements.md](requirements.md). Decisions: [decisions.md](decisions.md
 
 Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>` green. End with the full `bash scripts/check.sh`.
 
-- [ ] 1. **Move the saving code, changing nothing** (prepares every criterion). `app.js` is at its 954-line cap and `server.py` is 2 lines under 350.
+- [x] 1. **Move the saving code, changing nothing** (prepares every criterion). `app.js` is at its 954-line cap and `server.py` is 2 lines under 350.
   - New `static/saving.js`, moved word for word from `app.js`: the state `saveTimer`, `saving`, `dirty`, `revision`; the functions `say`, `touched`, `save`, `flush`, `listVersions`; the `beforeunload` and `visibilitychange` listeners. Delete them from `app.js`: a second top-level `let` with the same name stops the page from loading.
   - Load it in `index.html` just before `app.js`, with `?v={{V}}`. It may use `app.js` state only inside functions, like `topics.js`.
   - Move the `/script` part of `Handler._put` into `EpisodeJobsMixin._save_script(episode_id)` in `episode_jobs.py`. `_put` calls it and keeps its `except` lines.
@@ -45,7 +45,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
   - Lower the `app.js` number in `scripts/baselines/file-size.json` to its new length.
   - Tests: `tests/test_member_errors.py tests/test_import_api.py tests/test_static_versions.py e2e/api-answers.spec.mjs e2e/members.spec.mjs`
 
-- [ ] 2. **The server checks the version under the lock** (AC-007.1, AC-007.3, AC-007.4, AC-007.6).
+- [x] 2. **The server checks the version under the lock** (AC-007.1, AC-007.3, AC-007.4, AC-007.6).
   - `store.py`: add `load_script_version(episode_id) -> (script or None, version or None)`. It reads the bytes once, parses those bytes and hashes those bytes. `load_script` returns its first item. `public_view` uses it for both fields.
   - `store_upkeep.py`: add `replace_script(episode_id, script)`, which takes `episode_lock`, then runs `archive_script` and `save_script`. Add it to `store._MOVED`. Use it in `jobs._run_script`, `jobs_more._run_section`, `jobs_more._import_script` and `restore_script`.
   - `episode_jobs._rename`: hold `episode_lock` around both the `meta.json` and the `script.json` change. Today a rename can undo a save that lands between the two.
@@ -76,7 +76,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - `script_version` appears in no share or feed answer.
   - Run also: `tests/test_phase2.py tests/test_phase35.py tests/test_recorded.py tests/test_import_api.py tests/test_isolation_routes.py tests/test_member_errors.py`
 
-- [ ] 3. **The page saves one at a time and knows its version** (AC-007.4, AC-007.5 held draft). In `saving.js`:
+- [x] 3. **The page saves one at a time and knows its version** (AC-007.4, AC-007.5 held draft). In `saving.js`:
   - New state: `base`, `conflict` (false) and `unsure` (null). Add `follow(data)`: draft = a clone of `data.script` or null, `base = data.script_version`, `dirty` and `conflict` false, `unsure` null.
   - Call `follow` in `adopt` (before `restoreHeldDraft`), in `advance` where the status changed and the draft isn't dirty, and after a restore, replacing the lines that clone the draft there. Also call `follow(ep)` at the top of `drawEpisode` when `!dirty && !saving`; that covers ticking a source, topics and `started`. Never call it without a redraw after it: the line editors hold on to the old draft's turns, so typing would go nowhere.
   - In `advance`, when a job ends while the draft is dirty (typed just as the job started), keep the draft and its `base`, redraw, and call `save()`. If the job changed the script, that shows the conflict. Today the typed text is dropped.
@@ -101,7 +101,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - ticking a source after another device's edit, then editing: both edits are kept.
   - Run also: `e2e/api-answers.spec.mjs e2e/members.spec.mjs e2e/account.spec.mjs e2e/topics.spec.mjs`
 
-- [ ] 4. **The conflict notice** (AC-007.1, AC-007.2, AC-007.3, AC-007.5).
+- [x] 4. **The conflict notice** (AC-007.1, AC-007.2, AC-007.3, AC-007.5).
   - In `drawScript`, wrap the status line: `div.save-state > div.save-in > [p#saved[role=status][tabindex=-1], div#clash[hidden]]`. The buttons sit in `#clash`, outside `role=status`, so only the sentence is announced. If `drawScript` runs while `conflict` is set, it draws the sentence, the buttons and the conflict class again, so the choices can't vanish.
   - When the answer has `conflict`: set `conflict`, clear the timer and `unsure`, say `Not saved: this script was changed on another device.`, and show `#clash`. While `conflict` is set, `touched()` still marks the draft dirty but doesn't clear the sentence or start a timer, and `flush()` returns false with the usual toast and sends nothing.
   - Buttons: **Load the latest**, with `(drops your unsaved edits here)` as small text inside the button, and **Keep mine**. Both are `type="button"`, at least 44 px tall and 8 px apart, stacked when they don't fit side by side. Put a real space before the small text, for screen readers. `.btn` doesn't wrap, so allow wrapping here. One guard variable stops double presses across both buttons, shown with `aria-disabled`. Don't use `disabled`, which would drop keyboard focus.
@@ -125,7 +125,7 @@ Each task is one commit that leaves `bash scripts/check.sh --feature <its tests>
     - the notice is inside the viewport while the last of 30 lines has focus, both buttons measure at least 44 px, there is no sideways scroll, and `#saved` changes to the sentence exactly once (`MutationObserver`);
     - axe finds nothing new, and 4 new snapshots of the notice on `desktop`: 375 px and wide, light and dark.
 
-- [ ] 5. **Records.** Add `saving.js`, `script_version` and the rule "every writer of `script.json` holds the episode lock" to `specs/architecture.md`. Check the tests named in `specs/traceability.md`. Run the full `bash scripts/check.sh`. Leave `specs/capabilities/writing.md`, RISK-017 and the changelog to `sdd-replan`.
+- [x] 5. **Records.** Add `saving.js`, `script_version` and the rule "every writer of `script.json` holds the episode lock" to `specs/architecture.md`. Check the tests named in `specs/traceability.md`. Run the full `bash scripts/check.sh`. Leave `specs/capabilities/writing.md`, RISK-017 and the changelog to `sdd-replan`.
 
 ## Test strategy
 

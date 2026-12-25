@@ -17,6 +17,7 @@ from pdf_podcast.store import (
     load_meta,
     load_recorded,
     load_script,
+    load_script_version,
     load_sources,
 )
 from pdf_podcast import errors
@@ -108,7 +109,7 @@ def public_view(episode_id: str, member: bool | None = None) -> dict:
     extract = load_extract(episode_id)
     sources = load_sources(episode_id)
     included = [source for source in sources if source.get("included", True)]
-    script = load_script(episode_id)
+    script, version = load_script_version(episode_id)
     cards = load_cards(episode_id)
     first = included[0] if included else (sources[0] if sources else extract)
     warnings = []
@@ -153,6 +154,7 @@ def public_view(episode_id: str, member: bool | None = None) -> dict:
         "cards": cards,
         "debate_ready": any(str(card.get("disagreement") or "").strip() for card in cards),
         "script": script,
+        "script_version": version,  # beside the script, never inside it
         "recorded": recorded,
         "stale": audio and _spoken(recorded) != _spoken(script),
         "audio": audio,

@@ -16,12 +16,11 @@ from pdf_podcast.episode_jobs import EpisodeJobsMixin
 from pdf_podcast.extract import extract_pdf
 from pdf_podcast.gate import GateMixin
 from pdf_podcast.limits import LimitError
-from pdf_podcast.jobs import _audio_exists, _update, is_busy, spawn
+from pdf_podcast.jobs import is_busy, spawn
 from pdf_podcast.share_api import ShareApiMixin, warn_if_public_url_is_bad
 from pdf_podcast.share_page import SharePageMixin
 from pdf_podcast.media import PORT, STATIC, MediaMixin, _split_episode, parse_range  # noqa: F401 (re-exported)
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError, list_models
-from pdf_podcast.script import validate_script
 from pdf_podcast.store import (
     account_scope,
     backfill_duration,
@@ -33,9 +32,7 @@ from pdf_podcast.store import (
     list_episodes,
     list_script_versions,
     load_meta,
-    load_script,
     public_view,
-    save_script,
 )
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, VOICES, voice_label
 
@@ -199,31 +196,7 @@ class Handler(AccountApiMixin, ShareApiMixin, SharePageMixin, EpisodeCreateMixin
             if not episode_id or rest != "/script":
                 self._error(404, "Not found.")
                 return
-            body = self._read_json()
-            meta = load_meta(episode_id)
-            if is_busy(episode_id):
-                self._error(409, "This episode is working. Edit the script when it finishes.")
-                return
-            script = validate_script(body, meta.get("mode") or "duo")
-            previous = load_script(episode_id) or {}
-            script["words"] = len(" ".join(turn["text"] for turn in script["turns"]).split())
-            script["model"] = previous.get("model") or meta.get("model")
-            script["mode"] = meta.get("mode") or previous.get("mode")
-            script["minutes"] = meta.get("minutes") or previous.get("minutes")
-            script["job"] = previous.get("job") or meta.get("job") or "deep"
-            for key in ("names", "imported"):
-                if previous.get(key):
-                    script[key] = previous[key]
-            save_script(episode_id, script)
-            has_audio = _audio_exists(episode_id)
-            _update(
-                episode_id,
-                title=script["title"],
-                status="done" if has_audio else "script_ready",
-                error="",
-                message="Script saved. Record again to put the changes in the audio." if has_audio else "Script saved.",
-            )
-            self._json(200, public_view(episode_id))
+            self._save_script(episode_id)
         except json.JSONDecodeError:  # a ValueError, so it has to come first
             self._error(400, "The request was not JSON.")
         except ValueError as exc:

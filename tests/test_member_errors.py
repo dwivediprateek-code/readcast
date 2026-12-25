@@ -96,10 +96,10 @@ class RequestErrorTests(ErrorCase):
         episode = self.make_episode(self.sam)
         mine = self.make_episode(self.account)
         for exc, shown in ((ProviderFailure("OpenCode Go returned 500: sk-secret"), GENERIC), (ProviderError("The script has no title."), "The script has no title.")):
-            with mock.patch("pdf_podcast.server.validate_script", side_effect=exc):
+            with mock.patch("pdf_podcast.episode_jobs.validate_script", side_effect=exc):
                 reply = self.member.request("PUT", f"/api/episodes/{episode}/script", {"script": SCRIPT})
             self.assertEqual((reply.status, reply.json()), (400, {"error": shown}))
-        with mock.patch("pdf_podcast.server.validate_script", side_effect=ProviderFailure("OpenCode Go returned 500: sk-secret")):
+        with mock.patch("pdf_podcast.episode_jobs.validate_script", side_effect=ProviderFailure("OpenCode Go returned 500: sk-secret")):
             self.assertEqual(self.owner.request("PUT", f"/api/episodes/{mine}/script", {"script": SCRIPT}).json(), {"error": "OpenCode Go returned 500: sk-secret"})
 
 

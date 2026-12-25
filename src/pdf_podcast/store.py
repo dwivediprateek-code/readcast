@@ -6,6 +6,7 @@ fails instead of falling back to a shared folder, so work can't reach another pe
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -250,7 +251,7 @@ def ensure_sources(episode_id: str) -> list[dict]:
 
 
 def save_script(episode_id: str, script: dict) -> None:
-    """Save the working script. The words in an existing recording are kept beside it."""
+    """Save the working script. The words in an existing recording are kept beside it. The caller holds episode_lock."""
     folder = episode_dir(episode_id)
     if (folder / "episode.mp3").exists() and not (folder / "recorded.json").exists():
         previous = load_script(episode_id)
@@ -290,11 +291,17 @@ def episode_shape(script: dict | None) -> list[list]:
     return shape
 
 
+def load_script_version(episode_id: str) -> tuple[dict | None, str | None]:
+    """The working script and its version, a hash of the file. One read, so the two always belong together."""
+    try:
+        raw = (episode_dir(episode_id) / "script.json").read_bytes()
+    except FileNotFoundError:
+        return None, None
+    return json.loads(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest()[:16]
+
+
 def load_script(episode_id: str) -> dict | None:
-    path = episode_dir(episode_id) / "script.json"
-    if not path.exists():
-        return None
-    return _read(path, None)
+    return load_script_version(episode_id)[0]
 
 
 def delete_episode(episode_id: str) -> None:
@@ -311,7 +318,7 @@ def delete_episode(episode_id: str) -> None:
 # The script versions, start-up passes and read-only views live in their own modules. They are
 # imported on first use, so those modules can import this one without a cycle.
 _MOVED = {
-    "store_upkeep": ("archive_script", "list_script_versions", "restore_script", "backfill_duration", "backfill_is_script", "interrupt_stuck"),
+    "store_upkeep": ("archive_script", "replace_script", "list_script_versions", "restore_script", "backfill_duration", "backfill_is_script", "interrupt_stuck"),
     "store_views": ("list_episodes", "public_view"),
 }
 
