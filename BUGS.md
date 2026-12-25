@@ -29,9 +29,9 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-038 | P3 | Stop | Press Stop just as the job ends | Nothing / "Stopping after the current step." stays | `_cancel` writes after the job ended | fixed | efcf88b |
 | BUG-039 | P3 | Podcast feed | A title with a control character | Valid feed / broken XML | `rss_xml` doesn't strip them | to confirm | |
 | BUG-040 | P3 | Upload | Add several files, one is bad | The error names it / it doesn't | | to confirm | |
-| BUG-041 | P3 | PDF | A PDF that takes too long to read | Plain sentence / 500 | `TimeoutExpired` not caught | fixed | PENDING |
+| BUG-041 | P3 | PDF | A PDF that takes too long to read | Plain sentence / 500 | `TimeoutExpired` not caught | fixed | 79f1024 |
 | BUG-042 | P3 | Accessibility | Script tab | One main heading / none | The title is a text field | confirmed (axe) | |
-| BUG-043 | P3 | EPUB, Word | Add a book or Word file that is damaged inside, or password-protected | Plain sentence / a raw "Error -3 while decompressing data" (500) | Only one of the archive errors was caught | confirmed | |
+| BUG-043 | P3 | EPUB, Word | Add a book or Word file that is damaged inside, or password-protected | Plain sentence / a raw "Error -3 while decompressing data" (500) | Only one of the archive errors was caught | fixed | PENDING |
 | BUG-044 | P2 | PDF text | A PDF with "5¹ percent" and also "2051" or "51 people" | Only the raised one is a power / every 51 in the document changes, so 2051 is read as "205^1" | A blind search and replace over the whole text | fixed | 38c9c16 |
 
 ## Progress

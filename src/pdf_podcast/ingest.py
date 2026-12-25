@@ -7,6 +7,7 @@ import posixpath
 import re
 import tempfile
 import zipfile
+import zlib
 from html.parser import HTMLParser
 from io import BytesIO
 from pathlib import Path
@@ -15,6 +16,7 @@ from urllib.parse import unquote, urlparse
 from pdf_podcast.extract import section_labels, word_count
 
 _MAX_CHARS = 72_000
+_BAD_ARCHIVE = (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError)  # damaged, or locked with a password
 
 
 class ToolError(ValueError):
@@ -154,9 +156,13 @@ def _is_contents(name: str, item: dict) -> bool:
 def read_epub(data: bytes) -> tuple[str, str]:
     """Title and text from an EPUB, using the spine order when the package says so."""
     try:
-        archive = zipfile.ZipFile(BytesIO(data))
-    except zipfile.BadZipFile as exc:
+        with zipfile.ZipFile(BytesIO(data)) as archive:
+            return _read_book(archive)
+    except _BAD_ARCHIVE as exc:
         raise ValueError("That EPUB could not be opened.") from exc
+
+
+def _read_book(archive: zipfile.ZipFile) -> tuple[str, str]:
     names = archive.namelist()
     package = _Package()
     opf = next((name for name in names if name.lower().endswith(".opf")), "")
@@ -194,7 +200,7 @@ def read_docx(data: bytes) -> str:
     try:
         with zipfile.ZipFile(BytesIO(data)) as archive:
             xml = archive.read("word/document.xml").decode("utf-8", "replace")
-    except (zipfile.BadZipFile, KeyError) as exc:
+    except (*_BAD_ARCHIVE, KeyError) as exc:
         raise ValueError("That Word document could not be opened.") from exc
     lines = []
     for paragraph in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S):
