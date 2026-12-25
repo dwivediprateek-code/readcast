@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 007 Safe script saves
+
+- **No silent overwrites**: If you edit a script on your phone and the same script is open in another tab or on your desktop, a save from the older copy is stopped. Your text stays on screen and you choose: **Load the latest** takes the other version, or **Keep mine** saves yours and moves the other one to **Earlier scripts**.
+- **Nothing else changes**: A refused save leaves the saved script, recordings and earlier scripts exactly as they were.
+- **Your own saves never clash**: Fast typing, title and music changes, and source ticks on one page don't trigger the notice.
+
 ### Overnight fixes (2026-12-24)
 
 - **Scripts from Windows keep every line**: a script saved by Notepad or Word no longer loses its first line or swaps the hosts, and accented letters in older text files read correctly.

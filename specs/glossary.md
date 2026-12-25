@@ -30,3 +30,5 @@ Shared terms used across Readcast specs, code, and UI.
 - **Heard**: How much of the recording one play covered, ignoring repeats and skips; a play that heard 90% is **Finished**.
 - **Angle**: A suggested question the episode could answer, returned with the topics. Tapping it adds it to the Focus text.
 - **Skim**: What the topic call reads instead of full text: each included source's title, headings and paragraph openings, capped at 6,000 characters per source and 24,000 in all.
+- **Script version**: A 16-character hash of the saved `script.json`, returned with every full episode answer as `script_version`. A script save sends the version its copy started from; the server refuses it with `409` if the script has changed since. Added by `007-safe-script-saves`.
+- **Conflict** (script): A script save refused because the script changed on another device since this page loaded it. The page shows the conflict notice with **Load the latest** (take the server copy) or **Keep mine** (move the server copy to **Earlier scripts**, then save this copy). Added by `007-safe-script-saves`.
