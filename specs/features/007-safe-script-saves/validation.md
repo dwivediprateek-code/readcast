@@ -2,7 +2,7 @@
 
 Validated on: 2026-12-25
 Commit: `d14eae5`
-Verdict: **Validated** (direct Lens A + Lens B review on Gemini 4 Neon, strictly read-only on product code; zero blockers, zero should-fix defects, zero Visual Craft Scorecard failures; `Gear: personal-mvp`. The 4 new conflict-notice snapshot baselines await the owner's look.)
+Verdict: **Validated** (direct Lens A + Lens B review on Gemini 4 Neon, strictly read-only on product code; zero blockers, zero should-fix defects, zero Visual Craft Scorecard failures; `Gear: personal-mvp`. Owner accepted feature and 4 new snapshot baselines on 2026-12-25 via "Merge".)
 
 ## Automated
 
@@ -74,7 +74,7 @@ Reviewed desktop (`sheet-desktop.png`: light/dark top + scrolled line 30), phone
 | 9 | Cross-screen consistency *(taste)* | Polish | Matches Readcast's calm `.panel`/`.btn` language; an optional subtle shadow on the fixed phone card would add separation over the white `.panel` at `scrollY === 0`. |
 | 10 | Anti-slop check *(blocks)* | Pass | Zero banned tells, no raw browser defaults, no decorative chrome or icons. |
 
-**Snapshot baselines:** 4 new baselines in `e2e/safe-saves.spec.mjs-snapshots/` (`clash-{375,wide}-{light,dark}-desktop-linux.png`) look clean and await the owner's yes before merge. Zero existing snapshots were changed.
+**Snapshot baselines:** 4 new baselines in `e2e/safe-saves.spec.mjs-snapshots/` (`clash-{375,wide}-{light,dark}-desktop-linux.png`) accepted by the owner on 2026-12-25 ("Merge"). Zero existing snapshots were changed.
 
 ## For the owner to try
 
