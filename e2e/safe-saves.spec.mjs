@@ -34,6 +34,7 @@ async function open(page, title, tab = "script") {
   const id = files.server.seedEpisode(title);
   await signIn(page);
   await page.goto(`/?episode=${id}&tab=${tab}`);
+  await expect(page.locator(".tabs")).toBeVisible(); // the page has its copy before "another device" saves
   return id;
 }
 
