@@ -19,7 +19,7 @@ from pdf_podcast.jobs import (
     spawn,
 )
 from pdf_podcast.providers import DEFAULT_MODEL, ProviderError
-from pdf_podcast.script import JOBS, cast_for, validate_script
+from pdf_podcast.script import JOBS, LENGTH_ERROR, LONGEST, SHORTEST, cast_for, validate_script
 from pdf_podcast.store import (
     archive_script,
     cast_mode,
@@ -39,6 +39,19 @@ from pdf_podcast.topics import source_key
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST, get_voice, pace
 
 
+def _length(value, usual: int) -> int:
+    """The minutes asked for, checked before a job starts, so a wrong one costs nobody a script."""
+    if value is None or value == "":
+        return usual
+    try:
+        minutes = 0 if isinstance(value, bool) else int(value)
+    except (TypeError, ValueError, OverflowError):
+        minutes = 0
+    if not SHORTEST <= minutes <= LONGEST:
+        raise ValueError(LENGTH_ERROR)
+    return minutes
+
+
 class EpisodeJobsMixin:
     """Handler methods that start, stop and edit an episode's work."""
 
@@ -48,7 +61,7 @@ class EpisodeJobsMixin:
         job = str(body.get("job") or "deep")
         if job not in JOBS:
             raise ValueError("Choose brief, deep dive, discussion, or debate.")
-        minutes = int(body.get("minutes") or (3 if job == "brief" else 14))
+        minutes = _length(body.get("minutes"), 3 if job == "brief" else 14)
         focus = str(body.get("focus") or "")[:500]
         record = body.get("record")
         if isinstance(record, dict):
