@@ -14,13 +14,15 @@ STATUS_RE = re.compile(
     r"^(CONFIRMED|ANNOUNCED|CLAIM|FORECAST|UNCONFIRMED)\b", re.I
 )
 
+_TOOL_SECONDS = 120
+
 
 def pdf_info(path: Path) -> dict[str, str]:
     try:
         out = subprocess.check_output(
-            ["pdfinfo", str(path)], text=True, stderr=subprocess.DEVNULL
+            ["pdfinfo", str(path)], text=True, stderr=subprocess.DEVNULL, timeout=_TOOL_SECONDS
         )
-    except (OSError, subprocess.CalledProcessError):
+    except (OSError, subprocess.SubprocessError):
         return {}
     info: dict[str, str] = {}
     for line in out.splitlines():
@@ -51,8 +53,9 @@ def _numbers(path: Path) -> list[tuple[str, str]]:
             ["pdftotext", "-bbox-layout", str(path), "-"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=_TOOL_SECONDS,
         )
-    except (OSError, subprocess.CalledProcessError):
+    except (OSError, subprocess.SubprocessError):
         return []
     words = []
     for match in _WORD.finditer(html):
@@ -102,9 +105,12 @@ def pdftotext(path: Path) -> str:
             ["pdftotext", "-layout", str(path), "-"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=_TOOL_SECONDS,
         )
     except FileNotFoundError as exc:
         raise RuntimeError("pdftotext is not installed.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("This PDF took too long to read.") from exc
     except subprocess.CalledProcessError as exc:
         # pdftotext exits 1 when it can't open the file (damaged, password-protected, or not a PDF) and
         # 3 when the PDF forbids copying its text. Both are the file's fault, so anyone may be told.
@@ -229,7 +235,10 @@ def extract_pdf(path: Path) -> dict:
     words = word_count(text)
     warnings: list[str] = []
     if words < 40:
-        recovered = ocr_pdf(path)
+        try:
+            recovered = ocr_pdf(path)
+        except (OSError, subprocess.TimeoutExpired):  # what was read without it still counts
+            recovered = ""
         if word_count(recovered) >= 40:
             text = recovered
             words = word_count(text)
