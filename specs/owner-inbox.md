@@ -4,3 +4,4 @@ What is waiting for the owner in this project. A thread adds a row when it stops
 
 | Since | What you need to do | Time | Where |
 |---|---|---|---|
+| 2026-12-27 | Reply "merge" for BUG-019 (restore is refused while an episode is working) | 1 min | branch `fix/bug-019-restore-while-busy` |
