@@ -209,18 +209,21 @@ class EpisodeJobsMixin:
         if n < 1:
             raise ValueError("That version is not here.")
         with episode_lock(episode_id):  # the script and its cast change together, so no save lands between them
-            script = restore_script(episode_id, n)
-            has_audio = _audio_exists(episode_id)
-            _update(
-                episode_id,
-                title=script.get("title") or load_meta(episode_id).get("title") or "",
-                mode=cast_mode(script),
-                status="done" if has_audio else "script_ready",
-                error="",
-                message=f"Version {n} restored. Record again to put it in the audio." if has_audio else f"Version {n} restored.",
-            )
-            answer = public_view(episode_id)
-        self._json(200, answer)
+            if is_busy(episode_id):  # a job takes this lock to start, so none can start before the restore is written
+                code, answer = 409, {"error": "This episode is working. Restore the script when it finishes."}
+            else:
+                script = restore_script(episode_id, n)
+                has_audio = _audio_exists(episode_id)
+                _update(
+                    episode_id,
+                    title=script.get("title") or load_meta(episode_id).get("title") or "",
+                    mode=cast_mode(script),
+                    status="done" if has_audio else "script_ready",
+                    error="",
+                    message=f"Version {n} restored. Record again to put it in the audio." if has_audio else f"Version {n} restored.",
+                )
+                code, answer = 200, public_view(episode_id)
+        self._json(code, answer)  # after the lock, so a slow connection never holds it
 
     def _save_script(self, episode_id: str) -> None:
         body = self._read_json()

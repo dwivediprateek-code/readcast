@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Restoring while the episode is working (BUG-019)
+
+- **Restore waits**: while an episode is being written or recorded, restoring an earlier script now says so and changes nothing. Restore it when the job finishes.
+
 ### Restoring an earlier script (BUG-018)
 
 - **The voices come back with the script**: restoring a one-voice or two-voice script now shows that number of voices, and your next edit keeps it. Episodes this already went wrong on fix themselves when you edit them.

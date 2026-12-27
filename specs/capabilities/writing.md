@@ -15,7 +15,9 @@ Rules from before the workflow (formats, length, the notes-first rule, section r
 
 Restoring an earlier script brings back its number of voices with its lines and names. The voice picker, the **Switch** buttons and the next save all follow the restored script: one voice stays one, two stay two. The number of voices is always what the script's lines say. The restore is one step, so no save from another device lands half way through it.
 
-From: R-004 (BUG-018)
+While the episode is writing or recording, a restore is refused with `This episode is working. Restore the script when it finishes.` and changes nothing.
+
+From: R-004 (BUG-018, BUG-019)
 
 ### Suggest topics, only when asked
 
