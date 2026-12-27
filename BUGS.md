@@ -27,6 +27,9 @@ Severity: P0 data loss or security hole · P1 a main flow broken or content lost
 | BUG-018 | P2 | Script editor | Restoring an earlier script with a different number of voices leaves the episode's mode as it was, so the next edit goes wrong | fixed (`fix/bug-018-restore-voice-count`) | ee0339e, 0194c90 |
 | BUG-019 | P2 | Script restore | Restore is accepted while the episode is recording or writing, and marks it ready while the job still runs | fixed, with a test in `tests/test_busy_edges.py` | |
 | BUG-020 | P3 | Script saves | An old copy that differs only in who speaks each line, sent after the script became one voice, is answered "Saved." instead of the conflict notice | logged (from 007, found in the BUG-018 review) | |
+| BUG-046 | P3 | Delete | A job started while a delete is under way can lose its folder mid-run: delete checks for a job without the episode lock | logged (from the BUG-019 review; not reproduced) | |
+| BUG-047 | P3 | Rename, music | Accepted while the episode is working; a section rewrite that finishes can put the old title back | logged (from the BUG-019 review; not reproduced) | |
+| BUG-048 | P3 | Sources | A page opened before a job started can still add or tick sources while it runs | logged (from the BUG-019 review; not reproduced) | |
 | BUG-002 | P3 | Listen a11y | App's ±15 buttons are named "Back 15 seconds" while showing "−15 sec" (label-in-name); the share page already does it right | fixed | 852f21d |
 
 ## Progress
