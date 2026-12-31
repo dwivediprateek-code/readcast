@@ -1,5 +1,5 @@
 {
-  "kit": "kit-2026-12-31",
+  "kit": "kit-2026-12-31-2",
   "files": {
     ".agents/skills/inbox/SKILL.md": "8da05c0dcc39e5f504da24d5e51f6bf763a67e3be479d2eff1681cc395d6ae91",
     ".agents/skills/next/SKILL.md": "3a9aa9f499748c6c481ed4ede23515843b64c47a2d812459b8ec929d54f986a0",
@@ -38,12 +38,12 @@
     "docs/sdd/templates/traceability.md": "944d27155ba2033e2f2ba89cbe6149caaa09a2888e5bb42a32e346499f72fcf4",
     "docs/sdd/templates/unattended-run.md": "ef85170c9b16fc53c731fb5f604cc253bdd644e72d5b9bc3f70504118e136a1f",
     "docs/sdd/templates/validation.md": "193affcf33c5f5e3a65f0047baee7ea4e6ab196230050658b3eafd11c4c7e6f0",
-    "docs/sdd/test-rules.md": "3799805b0ad519d87b4e0198ed5d07ef7961fb88651f5b930f49b24cf729391e",
+    "docs/sdd/test-rules.md": "7482762dcb20f150f88e6135a34a049099488b35475a0aa93d10f4ff8bd9fcdf",
     "docs/sdd/ui-rules.md": "da19de1ea814eddb7ffc16b6c6685bffc0ddc5d063c5a4009a1464b3d1cb65e7",
     "scripts/check-file-size.mjs": "49f5c5eb3f9ccd15dbfae67ba0d1b4058a4db0ad734a97304b6c55a482a0e792",
     "scripts/check.sh": "62711825968d82bf2ee725d4a1febaf77c4c7a7028c36516ed0797c91517c79c",
     "scripts/check-specs.mjs": "4a19343b2c0c9a1987dd172854a3149d63e8aa517d11d50db25fb87e2c52a39b",
-    "scripts/check-test-waits.mjs": "ddb0977d1e37503e73a475c6e2ccad17cfd1a975703b262b67bcc8fdfe4b0281",
+    "scripts/check-test-waits.mjs": "5d6175a7011d5e3feaa9467ec6742c00b1e559f1b079b1b5d8b3e97049ba6a05",
     "scripts/check-tokens.mjs": "f2eaaded4e495e5ab6c490053421a401d4a0d49528b8a6da627450d3e1d683bc",
     "scripts/contact-sheet.mjs": "c3efe05d2bf99cc78f218b369c6a22599040afef451d7304de067e9904c107c1",
     "scripts/model-for.mjs": "b1d899e1479b3331de36c034d3134df3f36f08ba8b80546d02b55835b58151e6",
