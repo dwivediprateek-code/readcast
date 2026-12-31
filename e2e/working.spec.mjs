@@ -17,7 +17,7 @@ async function held(page, path, method, id, change = {}) {
     await route.fulfill({ json: { ...now, ...change } });
     answered();
   });
-  return async () => { release(); await done; await page.waitForTimeout(250); };
+  return async () => { release(); await done; await page.waitForTimeout(250); }; // wait-ok: proves the late answer draws nothing
 }
 
 const shelfIsWhole = async (page) => {
@@ -86,12 +86,12 @@ test("a double click starts each kind of work once (BUG-023)", async ({ page }) 
     let posts = 0;
     await page.route(`**/api/episodes/${id}${path}`, async (route) => {
       posts += 1;
-      await new Promise((r) => setTimeout(r, 400)); // a slow start, as on a phone
+      await new Promise((r) => setTimeout(r, 400)); // wait-ok: a slow start, as on a phone
       await (answer ? route.fulfill(answer) : route.continue());
     });
     await button.dblclick();
     await expect(page.locator("#toast")).toBeVisible();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // wait-ok: proves no second start is sent
     expect(posts).toBe(1);
     await page.unrouteAll();
   };
@@ -163,7 +163,7 @@ test("only the last voice sample asked for is heard, and none after the list clo
   let calls = 0;
   await page.route("**/api/preview-voice", async (route) => {
     calls += 1;
-    await new Promise((r) => setTimeout(r, calls === 1 ? 700 : 200)); // the first answer comes last
+    await new Promise((r) => setTimeout(r, calls === 1 ? 700 : 200)); // wait-ok: the first answer comes last
     await route.fulfill({ contentType: "audio/wav", body: "RIFF" });
   });
   await signIn(page);
@@ -172,12 +172,12 @@ test("only the last voice sample asked for is heard, and none after the list clo
   const hear = page.locator("#voices .hear");
   await hear.nth(0).click();
   await hear.nth(1).click();
-  await page.waitForTimeout(1100);
+  await page.waitForTimeout(1100); // wait-ok: proves the late first sample never plays
   expect(await playing()).toBe(1);
   expect(await page.evaluate(() => window.__samples.length)).toBe(1);
   await expect(hear.nth(0)).toBeEnabled();
   await hear.nth(2).click();
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(600); // wait-ok: proves no sample plays after the list closes
   expect(await playing()).toBe(0);
 });
