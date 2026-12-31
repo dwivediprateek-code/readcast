@@ -1,5 +1,5 @@
 "use strict";
-/* Readcast sources screen: the plan form (sources, format, length, focus, voices) and reading a source word for word.
+/* Readcast sources screen: the plan form (sources, format, length, focus, voices) and reading a source word for word, and the voice samples.
    Loaded before app.js; it uses the app's shared state (ep, form) and helpers when it runs. */
 
 /* ---------- sources ---------- */
@@ -62,14 +62,38 @@ function drawSources(root) {
 }
 
 /* Read a source as it stands: no notes, no model. */
-async function useScript(source) {
+const useScript = (source) => once(() => api("/api/episodes/" + ep.id + "/script/import", "POST", { source_id: source.id }), (data) => {
+  const had = !!ep.script;
+  adopt(data, "script");
+  history.replaceState({}, "", urlOf(ep.id, tab));
+  scrollTo(0, 0);
+  toast(data.message + (had ? " The script it replaced is under Earlier scripts." : ""));
+});
+
+/* ---------- hearing a voice ---------- */
+
+let sample = null;
+let hearing = 0;   // the last sample asked for: an earlier one that arrives late is not played
+function hush() { hearing += 1; if (sample) sample.pause(); sample = null; }
+async function hear(id, button) {
+  hush();
+  const mine = hearing;
+  audio.pause();
+  button.classList.add("busy");
+  button.disabled = true;
   try {
-    if (!await flush()) return;
-    const had = !!ep.script;
-    const data = await api("/api/episodes/" + ep.id + "/script/import", "POST", { source_id: source.id });
-    adopt(data, "script");
-    history.replaceState({}, "", urlOf(ep.id, tab));
-    scrollTo(0, 0);
-    toast(data.message + (had ? " The script it replaced is under Earlier scripts." : ""));
-  } catch (err) { fail(err); }
+    const response = await request("/api/preview-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: id, speed: form.speed }) });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Could not play that voice.");
+    const sound = await response.blob();
+    if (mine === hearing) {
+      const url = URL.createObjectURL(sound);
+      sample = new Audio(url);
+      sample.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
+      await sample.play();
+    }
+  } catch (err) { if (err.name !== "AbortError") fail(err); }
+  button.classList.remove("busy");
+  button.disabled = false;
 }
+
+const hearButton = (id, cls) => h("button", { class: "hear " + (cls || ""), type: "button", "aria-label": "Hear " + voiceOf(id).name, html: ICON.play, onclick: (event) => hear(id, event.currentTarget) });

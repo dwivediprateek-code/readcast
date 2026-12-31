@@ -1,3 +1,52 @@
+# Overnight bug hunt, 2026-12-25
+
+Branch `overnight/bugfix-2026-12-25`, worktree `/home/prateekdwivedi/.t3/worktrees/pdf-podcast/overnight-bugfix-2026-12-25`.
+Production (port 8020, main checkout) is never touched. Dev server: port 18765, throwaway data in the session scratchpad, no real model calls.
+The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at its first step here. The same checks are run without that one naming rule.
+"To confirm" means seen in the code, not yet reproduced. No code changes on those until they are.
+
+| ID | Sev | Area | Repro | Expected / actual | Root cause | Status | Commit |
+|---|---|---|---|---|---|---|---|
+| BUG-019 | P2 | Script restore | Restore an earlier script while the episode is writing or recording | Refused as busy / accepted, and marked ready while the job runs | `_restore_version` never checks `is_busy` | fixed on master (`fix/bug-019-restore-while-busy`), kept over this run's version at the merge | 849ac2c, 182407e |
+| BUG-020 | P3 | Script saves | See last night's table | Conflict notice / "Saved." | | logged | |
+| BUG-021 | P2 | Stop | Press Stop while the model is on its last answer | The old script stays / it is overwritten | `_run_script` and `_run_section` don't check Stop after the last model call | fixed | 8505adb |
+| BUG-022 | P2 | App navigation | Slow network: press Write, Stop, Restore or tick a source, then go to the shelf or another episode | The screen you went to / the first episode is drawn over it, or a raw "Cannot read properties of null" | Handlers draw after an `await` without checking the person is still there | fixed | 1ba1a60 |
+| BUG-023 | P2 | Double click | Suggest topics, Read word for word or Restore, twice | One start / "This episode is already working.", or an extra version | No `once()` guard on these three | fixed | c06ca69 |
+| BUG-024 | P2 | EPUB | A book whose chapters are named `chapter%201.xhtml` or `navy.xhtml`, or whose attributes use single quotes | All chapters / "There are no words in this file to read." | Hand-made pattern matching in `read_epub` | fixed | 2699bbd |
+| BUG-025 | P2 | Keyboard | Focus an episode or Stop while something is being written | Focus stays / it falls to the top of the page every 1.2 s | The poll rebuilds every node | fixed | 3f71f22 |
+| BUG-026 | P2 | Recording cache | A turn's cached audio is cut short (crash, full disk), then record | Re-made / every later recording fails | The cache is not written in one step, and a bad file isn't treated as missing | fixed | 6c340cf |
+| BUG-027 | P1 | Shelf, start-up | One episode has a damaged `meta.json` or `sources.json` | The other episodes show and the app starts / the whole shelf is an error, and Readcast won't start | One failure stops the loop over all episodes | fixed | 1b2dee7 |
+| BUG-028 | P2 | Record straight away | Write with "Record it straight away", a poll lands between the two steps | Progress continues / it looks finished | `script_ready` is saved before `rendering` | fixed | 8e837c0 |
+| BUG-029 | P3 | Topic chips | Any suggested topic | Chip as tall as its text, sign centred / too tall, sign too high | `.topic .mark` inherits the logo's `.mark` | confirmed | |
+| BUG-030 | P3 | Voice samples | Press Hear on two voices quickly | One voice / both at once | `hear()` doesn't cancel the earlier request | fixed | 5b670ce |
+| BUG-031 | P3 | Cover art | Long word, long title, emoji | Fits, or ends in … / clipped, cut, empty boxes | `_wrap_to` only breaks at spaces | confirmed | |
+| BUG-032 | P3 | API | `minutes` as a list, "abc" or 9999 | One plain sentence (400) / 500, or a job that fails and uses up a daily script | Checked too late | fixed | 3534e66 |
+| BUG-033 | P3 | Upload | A file over 40 MB | Plain sentence / "Request is larger than 40000000 bytes." | No check in the app, developer wording | confirmed | |
+| BUG-034 | P3 | Titles | An episode without a script | Same title on the shelf and its page / they differ | `public_view` ignores `meta.title` | confirmed | |
+| BUG-035 | P3 | EPUB/web text | Headings h4-h6, quotes, `<br>`, `&amp;` in a title | Read as separate lines / run together, `<title>` is spoken | Same reader as BUG-024 | fixed | c4e5e5f |
+| BUG-036 | P3 | Server log | Close the tab during a download | Quiet / a traceback each time | BrokenPipe not caught | confirmed | |
+| BUG-037 | P3 | Models | The model list can't be fetched once | Tried again later / the fallback stays until restart | A failure is cached | to confirm | |
+| BUG-038 | P3 | Stop | Press Stop just as the job ends | Nothing / "Stopping after the current step." stays | `_cancel` writes after the job ended | fixed | efcf88b |
+| BUG-039 | P3 | Podcast feed | A title with a control character | Valid feed / broken XML | `rss_xml` doesn't strip them | to confirm | |
+| BUG-040 | P3 | Upload | Add several files, one is bad | The error names it / it doesn't | | to confirm | |
+| BUG-041 | P3 | PDF | A PDF that takes too long to read | Plain sentence / 500 | `TimeoutExpired` not caught | fixed | 79f1024 |
+| BUG-042 | P3 | Accessibility | Script tab | One main heading / none | The title is a text field | confirmed (axe) | |
+| BUG-043 | P3 | EPUB, Word | Add a book or Word file that is damaged inside, or password-protected | Plain sentence / a raw "Error -3 while decompressing data" (500) | Only one of the archive errors was caught | fixed | e62ff17 |
+| BUG-044 | P2 | PDF text | A PDF with "5¹ percent" and also "2051" or "51 people" | Only the raised one is a power / every 51 in the document changes, so 2051 is read as "205^1" | A blind search and replace over the whole text | fixed | 38c9c16 |
+| BUG-045 | P1 | Shelf, adding text | Record an episode whose title has an emoji at the 40th letter, or paste text with one at the 80th letter of its first line | Works / the shelf and the episode don't open at all, and the text can't be added | The title was cut in the middle of the emoji, which then can't be put in an address or saved | fixed | 205fa9d |
+
+## Progress
+- Baseline on master `5410dae`: spec check, syntax, secrets, look tokens, file size, unit tests and browser tests all green (749 s). The repo has no build step, linter or type checker.
+- The owner's `fix/bug-018-restore-voice-count` was merged to master during the session, so this branch starts from `d260044`.
+- The run stopped on 2026-12-25 at 22:25, before its final check and morning report, with BUG-033 half done. On 2026-12-31 the 19 finished commits were merged onto master after a full check and an independent review; the unfinished BUG-033 work stays uncommitted in `~/.t3/worktrees/pdf-podcast/overnight-bugfix-2026-12-25`.
+
+## What was walked through
+- Screens: sign-in, shelf, new episode, sources, brief and topics, script, busy, error, listen, share page, account dialogs (menu, podcast feed, change password), voice picker, dead share link.
+- Flows: add link/file/text/script, choose topics, write, rewrite a section, edit, restore, record, listen, share, feed, delete, sign in and out.
+- Background jobs: write script, rewrite section, suggest topics, record, clean-up of stuck jobs at start, upgrade from the one-person install.
+
+---
+
 # Overnight bug hunt, 2026-12-24
 
 Branch `fix/overnight-bugfix-2026-12-24` (the repo's spec gate rejects `overnight/...`, so `fix/` it is).

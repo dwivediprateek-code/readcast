@@ -54,7 +54,7 @@ const busy = (e) => !!e && (e.status === "scripting" || e.status === "rendering"
 const voiceOf = (id) => options.voices.find((v) => v.id === id) || { name: id, region: "", gender: "" };
 /* An imported script brings its own names. Otherwise people go by their voice. */
 const nameOf = (script, guest, host, second) => (script.names && script.names[guest ? "guest" : "host"]) || voiceOf(guest ? second : host).name;
-const coverOf = (e) => "/api/episodes/" + e.id + "/cover?v=" + (e.audio_version || 0) + "-" + encodeURIComponent((e.title || "").slice(0, 40));
+const coverOf = (e) => "/api/episodes/" + e.id + "/cover?v=" + (e.audio_version || 0) + "-" + encodeURIComponent(clip(e.title || "", 40));
 
 /* ---------- player ---------- */
 
@@ -270,8 +270,9 @@ function adopt(data, wanted) {
 
 function pickTab(name) {
   if (name === tab) return;
+  const mine = visit;
   flush().then((ok) => {
-    if (!ok) return;
+    if (!ok || mine !== visit) return;
     tab = name;
     $("toast").hidden = true;
     history.replaceState({}, "", urlOf(ep.id, tab));
@@ -347,8 +348,8 @@ async function addAll(jobs, into) {
       } else if (job.url) {
         target = await api(target ? base : "/api/episodes/link", "POST", { url: job.url });
       } else {
-        const first = job.text.trim().split("\n")[0].replace(/^#+\s*/, "").slice(0, 80);
-        target = await api(base, "POST", { text: job.text, title: first || "Pasted text" });
+        const first = job.text.trim().split("\n")[0].replace(/^#+\s*/, "");
+        target = await api(base, "POST", { text: job.text, title: clip(first, 80) || "Pasted text" });
       }
       added += 1;
     } catch (err) { trouble = err; }
@@ -443,7 +444,7 @@ function drawRows() {
   const root = $("rows");
   if (!root) return;
   if (!rows.length) { root.replaceChildren(h("p", { class: "soft" }, "Nothing here yet. Add something above and it becomes your first episode.")); return; }
-  root.replaceChildren(...rows.map((row) => {
+  redrawRows(root, rows, (row) => {
     const at = positions()[row.id] || 0;
     let state = null;
     if (row.status === "scripting") state = h("span", { class: "state" }, row.work === "topics" ? "Finding topics" : "Writing the script");
@@ -463,7 +464,7 @@ function drawRows() {
       h("div", { class: "side" }, line,
         row.audio ? h("span", { class: "small soft num" }, at ? minutesText(Math.max(1, row.duration - at)) + " left" : minutesText(row.duration)) : null),
       row.audio ? playButton(row) : null);
-  }));
+  });
 }
 
 /* ---------- episode frame ---------- */
@@ -500,44 +501,14 @@ function drawEpisode() {
   showBar();
 }
 
-function drawBanner() {
-  const root = $("banner");
-  if (!root) return;
-  if (ep.error && !busy(ep)) {
-    root.replaceChildren(h("div", { class: "banner bad", role: "alert" }, h("div", {}, h("strong", {}, "That did not finish"), ep.error)));
-    return;
-  }
-  if (!busy(ep)) { root.replaceChildren(); return; }
-  const recording = ep.status === "rendering";
-  const finding = ep.work === "topics";
-  const p = ep.progress;
-  let detail = finding ? "Skimming your sources." : ep.message || "";
-  let meter = h("div", { class: "sweep" });
-  if (recording && p && p.total) {
-    if (!clock) clock = { start: Date.now(), base: p.done };
-    const done = p.done - clock.base;
-    const left = done > 0 ? (Date.now() - clock.start) / 1000 / done * (p.total - p.done) : 0;
-    detail = "Line " + p.done + " of " + p.total + (left > 5 ? ", about " + minutesText(Math.ceil(left / 10) * 10) + " left" : "");
-  }
-  if (recording && ep.script) {
-    const turns = timeline({ ...ep, audio: false });
-    meter = strip(blocksOf(turns), turns[turns.length - 1].end, "recording");
-    meter.fill(p && p.done ? turns[Math.min(p.done, turns.length) - 1].end / turns[turns.length - 1].end : 0);
-  } else if (recording) detail = "Getting the voices ready.";
-  const stopping = /^Stopping/.test(ep.message || "");
-  root.replaceChildren(h("div", { class: "banner" },
-    h("div", { role: "status" }, h("strong", {}, recording ? "Recording" : finding ? "Finding topics" : "Writing"), h("span", { class: "soft num" }, stopping ? "Stopping after this step." : detail)),
-    h("button", { class: "btn", type: "button", disabled: stopping, onclick: async () => {
-      try { ep = await api("/api/episodes/" + ep.id + "/cancel", "POST"); drawBanner(); } catch (err) { fail(err); }
-    } }, "Stop"), meter));
-}
-
 async function removeEpisode() {
   if (!confirm("Delete “" + ep.title + "”? Its sources, script and recording go with it.")) return;
+  const mine = visit, id = ep.id;
   try {
-    await api("/api/episodes/" + ep.id, "DELETE");
+    await api("/api/episodes/" + id, "DELETE");
+    if (now && now.ep.id === id) { audio.pause(); audio.removeAttribute("src"); now = null; drawBar(); }
+    if (mine !== visit && ep) return toast("Episode deleted.");   // reading another one by now
     clearTimeout(saveTimer); saveTimer = null; dirty = conflict = false; unsure = null;
-    if (now && now.ep.id === ep.id) { audio.pause(); audio.removeAttribute("src"); now = null; drawBar(); }
     history.pushState({}, "", "/");
     await route();
     toast("Episode deleted.");
@@ -573,26 +544,6 @@ const voiceSettings = () => ({ host_voice: form.host, guest_voice: form.guest, s
 const planDuo = () => form.job === "debate" || form.job === "discussion" || (form.job === "deep" && ep.sources.filter((s) => s.included).length > 1);
 const scriptDuo = () => !!draft && (ep.mode === "duo" || draft.turns.some((t) => t.speaker === "guest"));
 
-let sample = null;
-async function hear(id, button) {
-  if (sample) { sample.pause(); sample = null; }
-  audio.pause();
-  button.classList.add("busy");
-  button.disabled = true;
-  try {
-    const response = await request("/api/preview-voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: id, speed: form.speed }) });
-    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Could not play that voice.");
-    const url = URL.createObjectURL(await response.blob());
-    sample = new Audio(url);
-    sample.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
-    await sample.play();
-  } catch (err) { fail(err); }
-  button.classList.remove("busy");
-  button.disabled = false;
-}
-
-const hearButton = (id, cls) => h("button", { class: "hear " + (cls || ""), type: "button", "aria-label": "Hear " + voiceOf(id).name, html: ICON.play, onclick: (event) => hear(id, event.currentTarget) });
-
 function voicePicker(role, done) {
   const box = $("voices");
   const sets = [["Clearest", /^[AB]/], ["Good", /^C/], ["Rougher", /^[DF]/]];
@@ -606,7 +557,7 @@ function voicePicker(role, done) {
   box.showModal();
 }
 $("voices").addEventListener("click", (event) => { if (event.target === $("voices")) $("voices").close(); });
-$("voices").addEventListener("close", () => { if (sample) sample.pause(); });
+$("voices").addEventListener("close", hush);
 
 function voiceFields(duo, redraw, names) {
   const one = (role, part) => {
@@ -635,32 +586,13 @@ function soundFields() {
 
 async function includeSource(source, box) {
   try {
-    ep = await api("/api/episodes/" + ep.id + "/sources", "PUT", { source_id: source.id, included: box.checked });
-    const y = scrollY;
-    drawEpisode();
-    scrollTo(0, y);
+    await here(() => api("/api/episodes/" + ep.id + "/sources", "PUT", { source_id: source.id, included: box.checked }), (data) => {
+      ep = data;
+      const y = scrollY;
+      drawEpisode();
+      scrollTo(0, y);
+    });
   } catch (err) { box.checked = !box.checked; fail(err); }
-}
-
-let starting = false;   // a second tap while a job is being started would only earn "already working"
-async function once(run) {
-  if (starting) return;
-  starting = true;
-  try { if (await flush()) await run(); } catch (err) { fail(err); } finally { starting = false; }
-}
-
-const write = () => once(async () => started(await api("/api/episodes/" + ep.id + "/script", "POST", {
-  model: form.model, job: form.job, minutes: form.minutes, focus: form.focus, record: form.straight ? voiceSettings() : undefined,
-})));
-const record = () => once(async () => started(await api("/api/episodes/" + ep.id + "/render", "POST", voiceSettings())));
-
-function started(data) {
-  heardVersion = ep.audio_version;
-  ep = data;
-  clock = null;
-  drawEpisode();
-  scrollTo(0, 0);
-  poll();
 }
 
 /* ---------- script ---------- */
@@ -787,8 +719,6 @@ function drawScript(root) {
   };
   put();
 }
-
-const rewrite = (section) => once(async () => started(await api("/api/episodes/" + ep.id + "/script/section", "POST", { section })));
 
 /* ---------- listen ---------- */
 

@@ -15,7 +15,7 @@ import secrets
 from pathlib import Path
 
 from pdf_podcast import store
-from pdf_podcast.store import AccountGone, episode_dir, episode_lock, episodes_dir, load_meta, update_meta
+from pdf_podcast.store import AccountGone, DamagedFile, episode_dir, episode_lock, episodes_dir, load_meta, update_meta
 from pdf_podcast.voices import DEFAULT_GUEST, DEFAULT_HOST
 
 # (staged name, live name), in the order a commit moves them. The take comes last: it names the whole recording.
@@ -231,7 +231,10 @@ def settle_all() -> int:
     for path in _folders():
         with episode_lock(path.name):
             if (path / JOURNAL).exists():
-                _settle(path.name, path)
+                try:
+                    _settle(path.name, path)
+                except DamagedFile:
+                    continue  # its journal stays; the episode is shown as one that can't be read
                 settled += 1
             _strays(path)
     return settled
@@ -245,7 +248,7 @@ def backfill() -> int:
             if (path / "episode.mp3").exists() and not (path / "take.json").exists() and (path / "meta.json").is_file():
                 try:
                     _write_json(path / "take.json", {**take_from_meta(load_meta(path.name)), "id": secrets.token_hex(6)})
-                except (FileNotFoundError, AccountGone):
+                except (FileNotFoundError, AccountGone, DamagedFile):
                     continue
                 written += 1
     return written

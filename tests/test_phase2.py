@@ -92,6 +92,24 @@ class RenderCacheTests(unittest.TestCase):
         self._render(script, host="af_bella")
         self.assertEqual(len(self.calls), 5)
 
+    def test_a_cached_turn_cut_short_is_made_again(self):
+        script = _script()
+        self._render(script)
+        first_wav = (self.tmp / "episode.wav").read_bytes()
+        for pattern, text in (("*.npy", b""), ("*.npy", b"\x93NUMPY\x01\x00v"), ("*.json", b""), ("*.json", b"[[0.0, 0.")):
+            with self.subTest(pattern=pattern, text=text):
+                for path in (self.tmp / "turns").glob(pattern):
+                    path.write_bytes(text)
+                self._render(script)
+                self.assertEqual((self.tmp / "episode.wav").read_bytes(), first_wav)
+
+    def test_a_crash_while_saving_leaves_no_half_written_turn(self):
+        with mock.patch.object(mix.os, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self._render(_script())
+        self.assertEqual(list((self.tmp / "turns").glob("*.npy")), [])
+        self._render(_script())
+        self.assertEqual(len(list((self.tmp / "turns").iterdir())), 6)  # nothing left over from the crash
+
     def test_speed_is_part_of_the_key(self):
         script = _script()
         self._render(script)

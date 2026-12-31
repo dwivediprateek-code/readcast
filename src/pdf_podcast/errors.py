@@ -16,7 +16,7 @@ TOOL_HINTS = ("Install tesseract",)  # warnings written for whoever runs the mac
 
 def is_public(exc: BaseException) -> bool:
     """True when the message was written for people. Subclasses (ProviderFailure, ToolError) are raw output."""
-    return type(exc) in (ValueError, ProviderError)
+    return type(exc) in (ValueError, ProviderError) or getattr(exc, "public", False)
 
 
 def failed(exc: BaseException) -> dict:

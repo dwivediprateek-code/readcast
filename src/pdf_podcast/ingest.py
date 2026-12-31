@@ -7,18 +7,24 @@ import posixpath
 import re
 import tempfile
 import zipfile
+import zlib
 from html.parser import HTMLParser
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from pdf_podcast.extract import section_labels, word_count
 
 _MAX_CHARS = 72_000
+_BAD_ARCHIVE = (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError)  # damaged, or locked with a password
 
 
 class ToolError(ValueError):
     """A missing program, or a program's own output. The message is for the owner; members see a generic sentence."""
+
+
+_SILENT = ("script", "style", "noscript", "title")  # the title is the tab's name, never part of the page
+_BLOCKS = ("p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "blockquote", "pre", "dt", "dd", "figcaption", "caption")
 
 
 class _Text(HTMLParser):
@@ -28,14 +34,18 @@ class _Text(HTMLParser):
         self._skip = 0
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style", "noscript"):
+        if tag in _SILENT:
             self._skip += 1
+        elif tag == "br":
+            self.parts.append("\n")
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style", "noscript") and self._skip:
+        if tag in _SILENT and self._skip:
             self._skip -= 1
-        if tag in ("p", "div", "br", "h1", "h2", "h3", "li", "tr"):
+        elif tag in _BLOCKS:
             self.parts.append("\n")
+        elif tag in ("td", "th"):
+            self.parts.append(" ")
 
     def handle_data(self, data):
         if not self._skip:
@@ -105,49 +115,73 @@ def _article(url: str) -> dict:
     return _bundle(str(title), str(author or ""), text, url, [])
 
 
-def _attr(tag: str, name: str) -> str:
-    match = re.search(rf'\b{name}="([^"]*)"', tag)
-    return match.group(1) if match else ""
+class _Package(HTMLParser):
+    """The book's title, its files and their reading order, from the .opf file."""
+
+    def __init__(self):
+        super().__init__()
+        self.title = ""
+        self.files: dict[str, dict] = {}
+        self.order: list[str] = []
+        self._titles = 0
+
+    def handle_starttag(self, tag, attrs):
+        found = {name: value or "" for name, value in attrs}
+        tag = tag.rpartition(":")[2]  # opf:item is item
+        if tag == "item" and found.get("href"):
+            self.files[found.get("id", "")] = found
+        elif tag == "itemref":
+            self.order.append(found.get("idref", ""))
+        elif tag == "title":
+            self._titles += 1
+
+    def handle_startendtag(self, tag, attrs):
+        if tag.rpartition(":")[2] != "title":
+            self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag.rpartition(":")[2] == "title":
+            self._titles += 1
+
+    def handle_data(self, data):
+        if self._titles == 1:  # inside the first title
+            self.title += data
+
+
+def _is_contents(name: str, item: dict) -> bool:
+    """The page that only lists the chapters."""
+    return "nav" in item.get("properties", "").split() or posixpath.splitext(posixpath.basename(name))[0].lower() in ("nav", "toc") or name.lower().endswith("toc.xhtml")
 
 
 def read_epub(data: bytes) -> tuple[str, str]:
     """Title and text from an EPUB, using the spine order when the package says so."""
     try:
-        archive = zipfile.ZipFile(BytesIO(data))
-    except zipfile.BadZipFile as exc:
+        with zipfile.ZipFile(BytesIO(data)) as archive:
+            return _read_book(archive)
+    except _BAD_ARCHIVE as exc:
         raise ValueError("That EPUB could not be opened.") from exc
+
+
+def _read_book(archive: zipfile.ZipFile) -> tuple[str, str]:
     names = archive.namelist()
-    title = ""
+    package = _Package()
     opf = next((name for name in names if name.lower().endswith(".opf")), "")
-    ordered: list[str] = []
+    ordered: list[tuple[str, dict]] = []
     if opf:
-        xml = archive.read(opf).decode("utf-8", "replace")
-        found = re.search(r"<dc:title[^>]*>(.*?)</dc:title>", xml, re.I | re.S)
-        if found:
-            title = re.sub(r"<[^>]+>", "", found.group(1)).strip()
-        manifest: dict[str, tuple[str, str]] = {}
-        for match in re.finditer(r"<item\b[^>]*>", xml):
-            tag = match.group(0)
-            item_id = _attr(tag, "id")
-            href = _attr(tag, "href")
-            media = _attr(tag, "media-type")
-            if item_id and href:
-                manifest[item_id] = (href, media)
-        base = str(Path(opf).parent).replace("\\", "/")
-        for match in re.finditer(r"<itemref\b[^>]*>", xml):
-            idref = _attr(match.group(0), "idref")
-            href, media = manifest.get(idref, ("", ""))
-            if not href:
+        package.feed(archive.read(opf).decode("utf-8", "replace"))
+        package.close()
+        for idref in package.order:
+            item = package.files.get(idref, {})
+            href = item.get("href", "").partition("#")[0]
+            if not href or ("html" not in item.get("media-type", "") and not href.lower().endswith((".html", ".xhtml", ".htm"))):
                 continue
-            if "html" not in media and not href.lower().endswith((".html", ".xhtml", ".htm")):
-                continue
-            path = href if base in ("", ".") else f"{base}/{href}"
-            ordered.append(posixpath.normpath(path))
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(opf), href))
+            ordered.append((path if path in names else unquote(path), item))  # a space in a file name is %20 here
     if not ordered:
-        ordered = [name for name in names if name.lower().endswith((".xhtml", ".html", ".htm"))]
+        ordered = [(name, {}) for name in names if name.lower().endswith((".xhtml", ".html", ".htm"))]
     parts = []
-    for name in ordered:
-        if "nav" in name.lower() or name.lower().endswith("toc.xhtml"):
+    for name, item in ordered:
+        if _is_contents(name, item):
             continue
         try:
             raw = archive.read(name).decode("utf-8", "replace")
@@ -156,7 +190,7 @@ def read_epub(data: bytes) -> tuple[str, str]:
         text = html_to_text(raw)
         if text:
             parts.append(text)
-    return title, "\n\n".join(parts)
+    return " ".join(package.title.split()), "\n\n".join(parts)
 
 
 def read_docx(data: bytes) -> str:
@@ -166,7 +200,7 @@ def read_docx(data: bytes) -> str:
     try:
         with zipfile.ZipFile(BytesIO(data)) as archive:
             xml = archive.read("word/document.xml").decode("utf-8", "replace")
-    except (zipfile.BadZipFile, KeyError) as exc:
+    except (*_BAD_ARCHIVE, KeyError) as exc:
         raise ValueError("That Word document could not be opened.") from exc
     lines = []
     for paragraph in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S):
