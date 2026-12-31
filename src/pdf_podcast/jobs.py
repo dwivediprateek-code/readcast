@@ -141,20 +141,20 @@ def _run_script(episode_id: str, model: str, job: str, minutes: int, focus: str,
             on_status,
             steer,
         )
+        _raise_if_cancelled(episode_id)  # Stop during the last answer still keeps the old script
         save_cards(episode_id, cards)
         replace_script(episode_id, script)
         _update(
             episode_id,
-            status="script_ready",
+            status="script_ready" if record is None else "rendering",  # one job to the page: it never looks finished half way
             message=f"Script ready, {script['words']} spoken words.",
             error="",
+            progress={},
             title=script["title"],
             mode=script["mode"],
             job=job,
         )
-        if record is not None:
-            _raise_if_cancelled(episode_id)
-            recording = True
+        recording = record is not None  # a Stop from here on is heard, and worded, by the recording
     except AccountGone:
         pass
     except _Cancelled:

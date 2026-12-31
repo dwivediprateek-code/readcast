@@ -116,10 +116,30 @@ def episode_dir(episode_id: str) -> Path:
     return episodes_dir() / episode_id
 
 
+class DamagedFile(ValueError):
+    """A file of an episode is there but can't be read. The message is written for people."""
+
+    public = True
+
+    def __init__(self) -> None:
+        super().__init__("This episode's files are damaged and can't be read.")
+
+
+def _parse(raw: bytes, kind: type | tuple = (dict, list)):
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except ValueError:  # cut short, or not text
+        raise DamagedFile() from None
+    if not isinstance(data, kind):
+        raise DamagedFile()
+    return data
+
+
 def _read(path: Path, default):
+    """The JSON in a file, or the default when there is no file. DamagedFile when it isn't the kind of data the default is."""
     if not path.exists():
         return default
-    return json.loads(path.read_text(encoding="utf-8"))
+    return _parse(path.read_bytes(), type(default) if default is not None else (dict, list))
 
 
 def _write(path: Path, data) -> None:
@@ -302,7 +322,7 @@ def load_script_version(episode_id: str) -> tuple[dict | None, str | None]:
         raw = (episode_dir(episode_id) / "script.json").read_bytes()
     except FileNotFoundError:
         return None, None
-    return json.loads(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest()[:16]
+    return _parse(raw, dict), hashlib.sha256(raw).hexdigest()[:16]
 
 
 def load_script(episode_id: str) -> dict | None:

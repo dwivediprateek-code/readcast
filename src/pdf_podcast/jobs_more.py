@@ -85,6 +85,7 @@ def _run_section(episode_id: str, section: str) -> None:
             validate=_shape,
         )
         updated = splice_section(script, section, new_turns, cast_mode(script))
+        _raise_if_cancelled(episode_id)  # Stop during the last answer still keeps the old script
         replace_script(episode_id, updated)
         has_audio = _audio_exists(episode_id)
         _update(

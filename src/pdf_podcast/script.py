@@ -61,6 +61,8 @@ Rules:
 """
 
 
+SHORTEST, LONGEST = 2, 30  # minutes
+LENGTH_ERROR = f"Length must be between {SHORTEST} and {LONGEST} minutes."
 JOBS = ("brief", "deep", "discussion", "debate")
 DISCUSSION = (
     "Job: discussion. Two voices, host and guest, talking the material through together. The host speaks first. "
@@ -326,8 +328,8 @@ def write_script(
     if job not in JOBS:
         raise ProviderError("Choose brief, deep dive, discussion, or debate.")
     minutes = int(minutes)
-    if minutes < 2 or minutes > 30:
-        raise ProviderError("Length must be between 2 and 30 minutes.")
+    if not SHORTEST <= minutes <= LONGEST:
+        raise ProviderError(LENGTH_ERROR)
     included = [source for source in sources if source.get("included", True) and (source.get("text") or "").strip()]
     if not included:
         raise ProviderError("Leave at least one source in this recording.")

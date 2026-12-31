@@ -6,6 +6,9 @@
 #   project-checks.sh --feature <paths...>  --fast plus only the named unittest files
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+# The .venv is an editable install of the main checkout's src/. A worktree that shares it would
+# otherwise test the main checkout's code, not its own; this folder's src/ comes first.
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 
 PYTHON="${PYTHON:-.venv/bin/python}"
 if [ ! -x "$PYTHON" ]; then

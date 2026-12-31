@@ -52,7 +52,12 @@ class Handler(AccountApiMixin, ShareApiMixin, SharePageMixin, EpisodeCreateMixin
         raw = self._read_body(2_000_000)
         if not raw:
             return {}
-        data = json.loads(raw.decode())
+        try:
+            data = json.loads(raw.decode())
+        except UnicodeDecodeError:
+            raise ValueError("The request was not JSON.") from None
+        if b"\\ud" in raw.lower():  # half an emoji can be sent but never saved: it becomes a "?"
+            data = json.loads(json.dumps(data, ensure_ascii=False).encode("utf-8", "replace"))
         if not isinstance(data, dict):
             raise ValueError("Expected a JSON object.")
         return data

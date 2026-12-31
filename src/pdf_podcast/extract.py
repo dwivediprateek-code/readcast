@@ -14,13 +14,15 @@ STATUS_RE = re.compile(
     r"^(CONFIRMED|ANNOUNCED|CLAIM|FORECAST|UNCONFIRMED)\b", re.I
 )
 
+_TOOL_SECONDS = 120
+
 
 def pdf_info(path: Path) -> dict[str, str]:
     try:
         out = subprocess.check_output(
-            ["pdfinfo", str(path)], text=True, stderr=subprocess.DEVNULL
+            ["pdfinfo", str(path)], text=True, stderr=subprocess.DEVNULL, timeout=_TOOL_SECONDS
         )
-    except (OSError, subprocess.CalledProcessError):
+    except (OSError, subprocess.SubprocessError):
         return {}
     info: dict[str, str] = {}
     for line in out.splitlines():
@@ -38,41 +40,63 @@ _WORD = re.compile(
 _DIGITS = re.compile(r"^\d+$")
 
 
-def superscript_forms(path: Path) -> dict[str, str]:
-    """Map a smashed base+exponent, such as 21000, back to 2^1000.
+_NUMBER = r"(?<![\d.,]){}(?!\d|[.,]\d)"  # a whole number, not some digits of a longer one
 
-    pdftotext -layout drops the superscript and glues the digits together.
+
+def _numbers(path: Path) -> list[tuple[str, str]]:
+    """Every whole number of the PDF in reading order, as (its digits glued together, how it should read).
+
+    pdftotext -layout drops a superscript and glues the digits together, so 2 to the 1000 comes out as 21000.
     """
     try:
         html = subprocess.check_output(
             ["pdftotext", "-bbox-layout", str(path), "-"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=_TOOL_SECONDS,
         )
-    except (OSError, subprocess.CalledProcessError):
-        return {}
+    except (OSError, subprocess.SubprocessError):
+        return []
     words = []
     for match in _WORD.finditer(html):
         xmin, ymin, xmax, ymax, raw = match.groups()
         words.append((float(xmin), float(ymin), float(xmax), float(ymax), unescape(raw)))
-    forms: dict[str, str] = {}
-    for left, right in zip(words, words[1:]):
-        x0, y0, x1, y1, base = left
-        nx0, ny0, nx1, ny1, exp = right
-        if not (_DIGITS.match(base) and _DIGITS.match(exp)):
-            continue
-        gap = nx0 - x1
-        if gap < -1 or gap > 8:
-            continue
-        base_h = y1 - y0
-        exp_h = ny1 - ny0
-        if base_h <= 0 or exp_h <= 0:
-            continue
-        raised = ny0 < y0 and ny1 <= y1 - 2
-        sitting_high = exp_h < base_h * 0.75 and (ny0 + ny1) / 2 < y0 + base_h * 0.55
-        if raised or sitting_high:
-            forms[base + exp] = f"{base}^{exp}"
-    return forms
+    found: list[tuple[str, str]] = []
+    after_power = False
+    for left, right in zip(words, [*words[1:], None]):
+        if after_power:  # the exponent of the pair before
+            after_power = False
+        elif right and _raised(left, right):
+            after_power = True
+            found.append((left[4] + right[4], f"{left[4]}^{right[4]}"))
+        else:
+            found.extend((number, number) for number in re.findall(_NUMBER.format(r"\d+"), left[4]))
+    return found
+
+
+def _raised(left: tuple, right: tuple) -> bool:
+    """Two numbers side by side, the second one small and high."""
+    x0, y0, x1, y1, base = left
+    nx0, ny0, nx1, ny1, exp = right
+    if not (_DIGITS.match(base) and _DIGITS.match(exp)) or not -1 <= nx0 - x1 <= 8:
+        return False
+    base_h, exp_h = y1 - y0, ny1 - ny0
+    if base_h <= 0 or exp_h <= 0:
+        return False
+    return (ny0 < y0 and ny1 <= y1 - 2) or (exp_h < base_h * 0.75 and (ny0 + ny1) / 2 < y0 + base_h * 0.55)
+
+
+def restore_powers(text: str, numbers: list[tuple[str, str]]) -> str:
+    """Put the ^ back where the PDF raises a number, and leave the same digits alone everywhere else."""
+    for glued in {glued for glued, proper in numbers if glued != proper}:
+        wanted = [proper for digits, proper in numbers if digits == glued]
+        pattern = re.compile(_NUMBER.format(glued))
+        if len(pattern.findall(text)) == len(wanted):
+            each = iter(wanted)
+            text = pattern.sub(lambda match: next(each), text)
+        elif glued not in wanted and len(set(wanted)) == 1:  # it is a power every time
+            text = pattern.sub(wanted[0], text)
+    return text
 
 
 def pdftotext(path: Path) -> str:
@@ -81,9 +105,12 @@ def pdftotext(path: Path) -> str:
             ["pdftotext", "-layout", str(path), "-"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=_TOOL_SECONDS,
         )
     except FileNotFoundError as exc:
         raise RuntimeError("pdftotext is not installed.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("This PDF took too long to read.") from exc
     except subprocess.CalledProcessError as exc:
         # pdftotext exits 1 when it can't open the file (damaged, password-protected, or not a PDF) and
         # 3 when the PDF forbids copying its text. Both are the file's fault, so anyone may be told.
@@ -204,12 +231,14 @@ def extract_pdf(path: Path) -> dict:
     info = pdf_info(path)
     raw = pdftotext(path)
     text = clean_text(raw)
-    for smashed, caret in superscript_forms(path).items():
-        text = text.replace(smashed, caret)
+    text = restore_powers(text, _numbers(path))
     words = word_count(text)
     warnings: list[str] = []
     if words < 40:
-        recovered = ocr_pdf(path)
+        try:
+            recovered = ocr_pdf(path)
+        except (OSError, subprocess.TimeoutExpired):  # what was read without it still counts
+            recovered = ""
         if word_count(recovered) >= 40:
             text = recovered
             words = word_count(text)

@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from pdf_podcast.store import (
+    DamagedFile,
     account_scope,
     ensure_parent,
     episode_dir,
@@ -94,7 +95,10 @@ class MediaMixin:
         for row in list_episodes():
             if not row.get("audio"):
                 continue
-            script = load_script(row["id"]) or {}
+            try:
+                script = load_script(row["id"]) or {}
+            except DamagedFile:  # one damaged script never takes the feed down; the shelf title stands (BUG-027)
+                script = {}
             audio = episode_dir(row["id"]) / "episode.mp3"
             rows.append(
                 {

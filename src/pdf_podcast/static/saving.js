@@ -177,15 +177,12 @@ async function listVersions(root) {
     if (!versions.length) { root.replaceChildren(h("p", { class: "small soft" }, "None yet. Writing or rewriting keeps the old script here.")); return; }
     root.replaceChildren(h("ul", { class: "versions" }, versions.reverse().map((v) => h("li", {},
       h("span", {}, day(v.created) + ", " + new Date(v.created).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), h("span", { class: "soft", style: "display:block" }, count(v.words, "word"))),
-      h("button", { class: "btn", type: "button", disabled: busy(ep), onclick: async () => {
-        try {
-          if (!await flush()) return;
-          ep = await api("/api/episodes/" + ep.id + "/scripts/" + v.n + "/restore", "POST");
-          follow(ep);
-          drawEpisode();
-          toast("Restored. The script it replaced is kept too.");
-        } catch (err) { fail(err); }
-      } }, "Restore")))));
+      h("button", { class: "btn", type: "button", disabled: busy(ep), onclick: () => once(() => api("/api/episodes/" + ep.id + "/scripts/" + v.n + "/restore", "POST"), (data) => {
+        ep = data;
+        follow(ep);
+        drawEpisode();
+        toast("Restored. The script it replaced is kept too.");
+      }) }, "Restore")))));
   } catch (err) { root.replaceChildren(h("p", { class: "small" }, err.message)); }
 }
 
