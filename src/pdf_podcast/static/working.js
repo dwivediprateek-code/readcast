@@ -23,6 +23,12 @@ const write = () => once(() => api("/api/episodes/" + ep.id + "/script", "POST",
 const rewrite = (section) => once(() => api("/api/episodes/" + ep.id + "/script/section", "POST", { section }), started);
 const record = () => once(() => api("/api/episodes/" + ep.id + "/render", "POST", voiceSettings()), started);
 
+/* One tap sends one Stop. Its answer goes through advance: a job that ended meanwhile unlocks the page. */
+function stop(event) {
+  event.currentTarget.disabled = true;   // the next banner draw enables it again if the Stop fails
+  here(() => api("/api/episodes/" + ep.id + "/cancel", "POST"), advance).catch(fail);
+}
+
 function started(data) {
   heardVersion = ep.audio_version;
   ep = data;
@@ -79,7 +85,7 @@ function drawBanner() {
   if (!box || box.dataset.kind !== title + end) {
     box = h("div", { class: "banner" },
       h("div", { role: "status" }, h("strong", {}, title), h("span", { class: "soft num" })),
-      h("button", { class: "btn", type: "button", onclick: () => here(() => api("/api/episodes/" + ep.id + "/cancel", "POST"), (data) => { ep = data; drawBanner(); }).catch(fail) }, "Stop"),
+      h("button", { class: "btn", type: "button", onclick: stop }, "Stop"),
       end ? strip(blocksOf(turns), end, "recording") : h("div", { class: "sweep" }));
     box.dataset.kind = title + end;
     root.replaceChildren(box);

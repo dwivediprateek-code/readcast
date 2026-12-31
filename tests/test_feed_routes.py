@@ -44,6 +44,18 @@ class FeedTests(ServerCase, unittest.TestCase):
         self.assertEqual(self.anon.get("/api/feed").status, 401)
         self.assertEqual(self.anon.request("POST", "/api/feed/reset").status, 401)
 
+    def test_a_damaged_script_keeps_the_rest_of_the_feed(self):
+        """BUG-027: a recorded episode whose script.json is damaged keeps its shelf title, and the feed still answers."""
+        store.save_recorded(self.published, store.load_script(self.published))
+        (store.episode_dir(self.published) / "script.json").write_text('{"title": "Cut sh')
+        self.episode("Also heard", audio=True)
+        reply = self.anon.get(self.link)
+        self.assertEqual(reply.status, 200)
+        xml = reply.text()
+        self.assertEqual(xml.count("<item>"), 2)
+        self.assertIn("<title>Heard</title>", xml)
+        self.assertIn("Also heard", xml)
+
     def test_wrong_or_missing_secret_and_the_old_address_are_404(self):
         for path in ("/podcast.xml", "/feed", "/feed/", f"/feed/{self.secret}", f"/feed/{self.secret}/", "/feed/wrong/podcast.xml", "/feed//podcast.xml",
                      f"/feed/{self.secret}x/podcast.xml", f"/feed/{self.secret[:-1]}/podcast.xml", f"/feed/{self.secret}/nope", f"/feed/{self.secret}/episodes/{self.published}",

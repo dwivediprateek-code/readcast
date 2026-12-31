@@ -77,6 +77,25 @@ test("a late Stop, Restore or Rewrite answer does not replace the episode opened
   await elsewhere(answer);
 });
 
+test("a Stop that lands as the job ends unlocks the episode", async ({ page }) => {
+  await signIn(page);
+  const id = files.server.seedRecorded({ title: "Just Done" });
+  files.server.setStatus(id, "rendering");
+  await page.goto(`/?episode=${id}&tab=script`);
+  await expect(page.getByLabel("Episode title")).not.toBeEditable();
+  // The recording finishes while the Stop is on its way, so the answer is the finished episode.
+  const answer = await held(page, "/cancel", "POST", id, { status: "done", message: "" });
+  await page.getByRole("button", { name: "Stop" }).click();
+  files.server.setStatus(id, "done");
+  await answer();
+  // As when any recording ends: the Listen tab opens on the new recording, and the script unlocks.
+  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Listen" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Play Just Done" })).toBeVisible();
+  await page.getByRole("tab", { name: "Script" }).click();
+  await expect(page.getByLabel("Episode title")).toBeEditable();
+});
+
 test("a double click starts each kind of work once (BUG-023)", async ({ page }) => {
   await signIn(page);
   const id = files.server.seedTopics({ title: "Double Tap" });

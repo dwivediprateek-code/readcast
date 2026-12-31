@@ -11,7 +11,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 | BUG-020 | P3 | Script saves | See last night's table | Conflict notice / "Saved." | | logged | |
 | BUG-021 | P2 | Stop | Press Stop while the model is on its last answer | The old script stays / it is overwritten | `_run_script` and `_run_section` don't check Stop after the last model call | fixed | 8505adb |
 | BUG-022 | P2 | App navigation | Slow network: press Write, Stop, Restore or tick a source, then go to the shelf or another episode | The screen you went to / the first episode is drawn over it, or a raw "Cannot read properties of null" | Handlers draw after an `await` without checking the person is still there | fixed | 1ba1a60 |
-| BUG-023 | P2 | Double click | Suggest topics, Read word for word or Restore, twice | One start / "This episode is already working.", or an extra version | No `once()` guard on these three | fixed | c06ca69 |
+| BUG-023 | P2 | Double click | Suggest topics, Read word for word or Restore, twice | One start / "This episode is already working.", or an extra version | No `once()` guard on these three | fixed | f10ec75 |
 | BUG-024 | P2 | EPUB | A book whose chapters are named `chapter%201.xhtml` or `navy.xhtml`, or whose attributes use single quotes | All chapters / "There are no words in this file to read." | Hand-made pattern matching in `read_epub` | fixed | 2699bbd |
 | BUG-025 | P2 | Keyboard | Focus an episode or Stop while something is being written | Focus stays / it falls to the top of the page every 1.2 s | The poll rebuilds every node | fixed | 3f71f22 |
 | BUG-026 | P2 | Recording cache | A turn's cached audio is cut short (crash, full disk), then record | Re-made / every later recording fails | The cache is not written in one step, and a bad file isn't treated as missing | fixed | 6c340cf |
@@ -39,6 +39,7 @@ The spec gate rejects the name `overnight/...`, so `scripts/check.sh` stops at i
 - Baseline on master `5410dae`: spec check, syntax, secrets, look tokens, file size, unit tests and browser tests all green (749 s). The repo has no build step, linter or type checker.
 - The owner's `fix/bug-018-restore-voice-count` was merged to master during the session, so this branch starts from `d260044`.
 - The run stopped on 2026-12-25 at 22:25, before its final check and morning report, with BUG-033 half done. On 2026-12-31 the 19 finished commits were merged onto master after a full check and an independent review; the unfinished BUG-033 work stays uncommitted in `~/.t3/worktrees/pdf-podcast/overnight-bugfix-2026-12-25`.
+- Independent review on 2026-12-31 (Gemini 4 Neon) found two more, fixed on this branch: a Stop answered with the finished episode left the page locked (BUG-038, `working.js` now passes the answer to `advance`, and a Stop is sent once), and a recorded episode whose `script.json` is damaged made the whole podcast feed answer 404 (BUG-027, `media.py`). Its other notes are left for later.
 
 ## What was walked through
 - Screens: sign-in, shelf, new episode, sources, brief and topics, script, busy, error, listen, share page, account dialogs (menu, podcast feed, change password), voice picker, dead share link.
