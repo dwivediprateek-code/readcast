@@ -19,7 +19,7 @@ Started YYYY-MM-DD (D-NNN). Ends at the first of: the order below is finished, *
 
 ## Every thread
 
-- Do only the step you were given. `delegate_task` is fine where a skill calls for it. Take every model from `node scripts/model-for.mjs`.
+- Do only the step you were given. `delegate_task` is fine where a skill calls for it. Take every model from `node scripts/model-for.mjs`, and its backup with `--backup`.
 - **Your very last action:** send a short report with `t3_thread_send`, mode `auto`, to the coordinator thread above: status, head commit, final check output, decisions logged, anything not done or for the owner. Send it once, also when you are stuck.
 - **Planning threads** work on the main branch and change only `specs/`, `docs/` and `CHANGELOG.md`. Commit before ending.
 - **Build threads** follow `sdd-implement` to the end in their own worktree. A feature branch takes in only main, never another feature's branch.

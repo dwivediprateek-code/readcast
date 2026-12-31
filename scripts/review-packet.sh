@@ -34,13 +34,13 @@ echo "## Acceptance criteria and the tests that name them"
 echo
 echo "| Criterion | Test files |"
 echo "|---|---|"
-tests="$(git ls-files 'tests/**' 'src/**' 'scripts/**' | grep -E '\.(test|spec)\.[cm]?[jt]sx?$' || true)"
+mapfile -t tests < <(git ls-files | grep -E '\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test_[^/]*\.py$|_test\.py$' || true)
 missing=0
 while IFS= read -r line; do
   id="$(grep -oE 'AC-[0-9]{3}\.[0-9]+' <<<"$line")"
   title="$(sed -E 's/^### AC-[0-9]{3}\.[0-9]+ *//' <<<"$line")"
   # AC-011.1 must not match AC-011.10
-  files="$( [ -z "$tests" ] || grep -lE "${id//./\\.}([^0-9]|$)" $tests 2>/dev/null | tr '\n' ' ' || true)"
+  files="$( [ "${#tests[@]}" = 0 ] || grep -lE "${id//./\\.}([^0-9]|$)" -- "${tests[@]}" 2>/dev/null | tr '\n' ' ' || true)"
   if [ -z "$files" ]; then files="**none**"; missing=$((missing + 1)); fi
   echo "| $id $title | $files |"
 done < <(grep -E '^### AC-[0-9]{3}\.[0-9]+' "$dir/requirements.md")

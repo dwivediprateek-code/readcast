@@ -1,6 +1,6 @@
 ---
 name: next
-description: Work out the next step of the product workflow and start it in the right thread with the right model. Use when the owner says "next", "continue the project", "what now" or "start a new product", or gives a new product idea in the master kit. In the master kit also "release the kit".
+description: Work out the next step of the product workflow and start it in the right thread with the right model. Use when the owner says "next", "continue the project", "what now" or "start a new product", or gives a new product idea in the master kit. Also when they will be away and want work to go on unattended. In the master kit also "release the kit".
 ---
 
 # Next
@@ -8,7 +8,7 @@ description: Work out the next step of the product workflow and start it in the 
 ## 1. Find the step
 
 Run `bash scripts/next-step.sh`. It prints `step`, `feature`, `branch` and `reason` from the status lines in `specs/`.
-If that doesn't match what you know, such as a reordered roadmap or a blocked feature, say why and recommend the right step instead.
+If `reason` lists features waiting for the owner, say so before suggesting something new: those checks may matter more. If the step doesn't match what you know, such as a reordered roadmap or a blocked feature, say why and recommend the right step instead.
 
 If this checkout has uncommitted changes the next step needs, settle those first. A new worktree contains only committed files.
 
@@ -25,7 +25,7 @@ The owner asking for "next" is their OK to open a thread. Tell them in one line 
 | `sdd-implement`, new branch | `{type: "worktree", branch: <branch>, baseRef: <local main branch>, startFromOrigin: false}` |
 | `sdd-implement` on an existing branch, `sdd-validate`, `sdd-replan` | `{type: "existing_worktree", worktreePath: <from git worktree list>}` |
 
-  - `modelSelection`: what `node scripts/model-for.mjs "<Work row for this step>"` prints now, as `{instanceId, model, options}`. Never a model from memory
+  - `modelSelection`: what `node scripts/model-for.mjs "<Work row for this step>"` prints now, as `{instanceId, model, options}`. Never a model from memory. If that model fails or is out of quota, add `--backup`
   - `title`: feature number, name and step, such as "003 Sharing: build"
   - `message`: `Use the <step> skill for feature <feature>.` Add anything the owner just said that isn't in a file yet
   - `clientRequestId`: one per launch, reused on a retry
@@ -34,9 +34,9 @@ Give the owner the thread's `link`, and say what will come back to them and when
 
 If `t3_thread_launch` is missing or refused, say so and tell them what to type in a fresh thread instead.
 
-## Unattended run
+## Unattended mode
 
-If the owner says they will be away or asleep and wants the work run without them, copy `docs/sdd/templates/unattended-run.md` to `specs/unattended-run.md`, fill it in (their exact words, the order, the limit), commit it, and become its coordinator. Ask before they go for anything the template says they approve first: the specs, and the limit. Then follow the file.
+If the owner says "unattended", or that they will be away or asleep and want the work run without them, copy `docs/sdd/templates/unattended-run.md` to `specs/unattended-run.md`, fill it in (their exact words, the order, the limit), commit it, and become its coordinator. Ask before they go for anything the template says they approve first: the specs, and the limit. Then follow the file.
 
 ## 3. New product (step is `new-product`)
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Spec gate: a feature branch may only carry code once its spec is approved.
 #   feat/NNN-slug      needs a frozen product spec, an approved feature spec and an agreed plan
-#   main, master, fix/ chore/ docs/ spec/   pass (Fast Lane, tooling and spec work)
+#   main, master, fix/ chore/ docs/ spec/ proto/   pass (Fast Lane, tooling, spec work, look checks)
 #   anything else      fails, because the gate cannot tell what the branch is for
-#   a feat/ branch that merged another feat/ branch fails
+#   a feat/ branch that merged another feat/ branch or a proto/ branch fails
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -16,20 +16,20 @@ fail() { echo "spec-gate: FAIL: $*" >&2; exit 1; }
 status_of() { sed -nE 's/^Status:[[:space:]]*([A-Za-z]+).*$/\1/p' "$1" | head -n 1; }
 
 case "$branch" in
-  main|master|fix/*|chore/*|docs/*|spec/*)
+  main|master|fix/*|chore/*|docs/*|spec/*|proto/*)
     echo "spec-gate: ok ($branch needs no feature spec)"; exit 0 ;;
   feat/*) ;;
   "") fail "detached HEAD, so the branch is unknown" ;;
-  *) fail "unrecognised branch '$branch'. Rename it: git branch -m feat/NNN-slug (or fix/, chore/, docs/, spec/)" ;;
+  *) fail "unrecognised branch '$branch'. Rename it: git branch -m feat/NNN-slug (or fix/, chore/, docs/, spec/, proto/)" ;;
 esac
 
 slug="${branch#feat/}"
 
 # A feature branch takes in only the main branch, never another feature's branch: that ties two
-# features together, so neither can be checked, merged or dropped alone.
+# features together, so neither can be checked, merged or dropped alone. Nor a look check's throwaway code.
 base=main; git rev-parse -q --verify main >/dev/null || base=master
-other="$(git log "$base..HEAD" --merges --format=%s 2>/dev/null | grep -E "^Merge branch 'feat/" | grep -vF "'$branch'" | head -n 1 || true)"
-[ -z "$other" ] || fail "this branch merged another feature's branch ($other). Merge only $base into it; wait for the other feature to reach $base"
+other="$(git log "$base..HEAD" --merges --format=%s 2>/dev/null | grep -E "^Merge branch '(feat|proto)/" | grep -vF "'$branch'" | head -n 1 || true)"
+[ -z "$other" ] || fail "this branch merged a branch it shouldn't ($other). Merge only $base into it: wait for another feature to reach $base, and rebuild a picked look instead of merging it"
 [[ "$slug" =~ ^[0-9]{3}-[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "branch must look like feat/007-short-slug, got '$branch'"
 
 product=specs/product/spec.md

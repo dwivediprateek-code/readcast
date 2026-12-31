@@ -41,11 +41,17 @@ features="$( { read_file "$main" specs/roadmap.md | grep -oE '\b[0-9]{3}-[a-z0-9
                if [ "$here" = "$main" ] && [ -d specs/features ]; then ls specs/features | sort; fi
              } | awk '/^[0-9][0-9][0-9]-/ && !seen[$0]++')"
 
+waiting=""
 for f in $features; do
   ref="$main"; ahead "feat/$f" && ref="feat/$f"
   requirements="$(read_file "$ref" "specs/features/$f/requirements.md")"
   [ -n "$requirements" ] || say spec-feature "$f" - "it is on the roadmap but has no spec"
   status="$(status_of <<<"$requirements")"
+  # Merged, with only the owner's devices or accounts left to prove it: nothing here for an agent to do.
+  # Work on its branch that main lacks still counts, so this looks only at main's version.
+  if [ "$ref" = "$main" ] && grep -qE '^Waiting for owner:[[:space:]]*[^[:space:]]' <<<"$requirements"; then
+    waiting="$waiting${waiting:+, }$f"; continue
+  fi
   plan="$(read_file "$ref" "specs/features/$f/plan.md" | status_of)"
   case "$status" in
     Done) [ "$ref" = "$main" ] && continue
@@ -62,4 +68,5 @@ for f in $features; do
     *) say spec-feature "$f" - "its spec is ${status:-missing a status} and needs approval" ;;
   esac
 done
+[ -z "$waiting" ] || say spec-feature - - "every feature on the roadmap is merged; waiting for the owner: $waiting"
 say spec-feature - - "every feature on the roadmap is done"

@@ -38,6 +38,13 @@ Nobody else can make four of those decisions: freezing the spec, approving a fea
 | `$sdd-polish` | Pre-launch whole-product visual and micro-interaction cohesion pass |
 | `$spec-review` | You want another model to look for gaps in a spec |
 | `$sdd-adr` | You want a decision recorded |
+| "What's on me?" | You want one list of what waits for you, in every project |
+| "Checked my iPhone on the site, all good" | You did the waiting device checks: one reply clears them all |
+| `$next unattended: build the next 3 features, stop by 7:00` | You will be away or asleep (below) |
+
+## Unattended mode
+
+Work goes on without you, one step at a time, up to the limit you set. Approve the feature specs before you leave, or say the run may approve them. Where it would have asked you, it takes the recommended option and logs it. It merges only into the main branch on this computer. It never pushes, goes live, creates accounts or spends money, and it stops when the same step keeps failing. You come back to a short report: what is done, decisions worth your look, what only you can do, and what went wrong.
 
 ## Phone and desktop
 
@@ -86,13 +93,13 @@ Edit skills in `.agents/skills/` and rules in `docs/sdd/` only. To sync kit upda
 - **Records agree with git.** On the main branch, a feature merged into main must say `Status: Done`, or carry a `Waiting for owner:` line naming what is left (such as a check on your own phone). Otherwise the check fails.
 - **Features stay apart.** A feature branch takes in only the main branch. Merging another feature's branch into it fails the spec gate, because then neither can be checked or dropped alone. Decisions made on a feature branch are numbered `D-014-1`, `D-014-2`, so two branches never clash.
 - **Your inbox.** Say "what's on me?" in any thread: the `inbox` skill lists what waits for you across every project and thread, most urgent first, and settles finished threads. Each project keeps `specs/owner-inbox.md`, where a thread adds a row when it stops for you and deletes it when you answer. A digest runs at 9:00 and 21:00.
-- **One full check at a time.** A full `check.sh` waits for any other full check on the same computer, because browser suites fill every core and two at once time out. `--fast` and `--feature` never wait. Every browser engine runs once per feature, in `sdd-validate`; builds use the usual two.
+- **One full check at a time.** A full `check.sh` waits for any other full check on the same computer and names it, because browser suites fill every core and two at once time out. `--fast` and `--feature` never wait. Every browser engine runs once per feature, in `sdd-validate`; builds use the usual two.
 - **Pick the look first.** A new screen starts as three clearly different throwaway versions on the real page. You pick one on your phone before the feature is approved, and the design review grades the build against your pick.
 - **Tests wait for states.** `docs/sdd/test-rules.md` says where tests go and what makes one worth keeping. `check.sh` fails on new fixed sleeps in tests; old ones sit in `scripts/baselines/test-waits.json` and may only go away. Bugs and flaky tests follow `docs/sdd/debugging.md`: a check that goes red on the bug comes before any theory.
 - **Tests follow the spec.** When a feature removes a criterion (`Removes AC-x.y`), its tests go too: the check fails once that feature lands if a test still names it.
 - **Light records.** The main decision log holds product-level decisions; each feature keeps its own in `decisions.md`. `validation.md` stays short. Pictures in a feature folder stay under 500 KB, and screenshots go in `test-results/`.
 - **Own test ports.** `check.sh` gives each checkout its own pair of test ports (`TEST_PORT`, `TEST_PORT_2`), so a build and planning can both run the full check at once.
 - **Kit releases.** The kit lives in `~/Code/sandbox` and its private GitHub copy. Each project records its kit version in `.sdd-kit.json`. Say "release the kit" in a Sandbox thread: one command checks the kit, updates every project on its own branch, runs each quick check, merges and pushes. The inbox tells you when a release is waiting. Changing the kit: `docs/KIT.md` in the kit.
-- **One model table.** The kit owns `docs/sdd/models.md` and copies it to every project. Agents look a model up with `node scripts/model-for.mjs "<Work>"` each time they start a thread. A project's exceptions go in `docs/sdd/models-local.md`.
+- **One model table.** The kit owns `docs/sdd/models.md` and copies it to every project. Agents look a model up with `node scripts/model-for.mjs "<Work>"` each time they start a thread. `--backup` gives the one to use when it fails. A project's exceptions go in `docs/sdd/models-local.md`.
 - **Baselines.** An existing product adopts the token and file size checks with a baseline in `scripts/baselines/`. Old problems pass, new ones fail, and the numbers only go down. Raising one needs your yes.
 - The gate reads status lines in files. It stops accidents, not an agent that edits the status, so glance at spec changes when you review.

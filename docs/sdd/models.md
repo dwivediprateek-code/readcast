@@ -14,7 +14,7 @@ The owner decided on 2026-12-22: until 2027-01-03, use the Claude account (`clau
 | Backup review | `claudeAgent_claude_personal` | `claude-opus-5-6` | `effort: high` (report says "not independent") |
 | Second reviewer for sensitive features (`commercial-mvp`) | `claudeAgent_claude_personal` | `claude-opus-5-6` | `effort: high` (report says "not independent") |
 
-Unchanged: Think and judge (Opus), Build, risky (Sonnet), and Check, Independent review and Stuck (Neon). Don't use DeepSeek, GLM or Hydrogen in this period. Opus and Sonnet moved from 5.5 to 5.6 on 2026-12-22 at the owner's request, untested here before the switch; if 5.6 misbehaves, fall back to the 5.5 model of the same name. The other Claude account (`claudeAgent`) is turned off in T3 Code, so backups that name it use `claudeAgent_claude_personal` instead.
+Unchanged: Think and judge (Opus), Build, risky (Sonnet), and Check, Independent review and Stuck (Neon). Don't use DeepSeek, GLM or Hydrogen in this period. Opus and Sonnet moved from 5.5 to 5.6 on 2026-12-22 at the owner's request, untested here before the switch.
 
 ## Default models
 
@@ -36,19 +36,24 @@ A feature is **risky** if its requirements or plan touch saving, retrying, synci
 
 ## Backups
 
-| Work | Backup |
-|---|---|
-| Think and judge | `claude-opus-5-6` on `claudeAgent` (the other Claude account) |
-| Build, simple | Build, risky |
-| Build, risky | `claude-sonnet-5-6` on `claudeAgent` (the other Claude account), `effort: high` |
-| Check | `claude-sonnet-5-6` on `claudeAgent_claude_personal`, `effort: medium` |
-| Stuck | `claude-opus-5-6` on `claudeAgent_claude_personal`, `effort: max` |
-| Chores | `claude-sonnet-5-6` on `claudeAgent_claude_personal`, `effort: low` |
-| Review | Backup review, then last-resort review (table above) |
+`node scripts/model-for.mjs "<Work>" --backup` reads this table.
+
+| Work | Provider instance | Model | Options |
+|---|---|---|---|
+| Think and judge | `claudeAgent_claude_personal` | `claude-opus-5-5` | `effort: high` |
+| Build, simple | the "Build, risky" row | | |
+| Build, risky | `claudeAgent_claude_personal` | `claude-sonnet-5-5` | `effort: high` |
+| Check | `claudeAgent_claude_personal` | `claude-sonnet-5-6` | `effort: medium` |
+| Stuck | `claudeAgent_claude_personal` | `claude-opus-5-6` | `effort: max` |
+| Chores | `claudeAgent_claude_personal` | `claude-sonnet-5-6` | `effort: low` |
+| Independent review | the "Backup review" row | | |
+| Backup review | the "Last-resort review" row | | |
+
+The 5.5 models cover a 5.6 model that misbehaves, not an empty quota: they share its account. If that Claude account runs out, stop specs, plans and risky builds and tell the owner when it resets. Never hand them to a weaker model.
 
 ## Rules
 
-- **Look the model up when you start a thread.** Before every `t3_thread_launch` and `delegate_task`, run `node scripts/model-for.mjs "<Work>"` (such as `"Build, simple"`) and pass what it prints as `{instanceId, model, options}`. It applies an "Until" section that hasn't ended and `models-local.md`. Never take a model from memory, from an older brief or from the thread you are in, and name the Work row in the brief. A backup comes from the Backups table below.
+- **Look the model up when you start a thread.** Before every `t3_thread_launch` and `delegate_task`, run `node scripts/model-for.mjs "<Work>"` (such as `"Build, simple"`) and pass what it prints as `{instanceId, model, options}`. It applies an "Until" section that hasn't ended and `models-local.md`. Never take a model from memory, from an older brief or from the thread you are in, and name the Work row in the brief. For a backup, add `--backup`.
 - **Antigravity runs Google models only:** Neon and Hydrogen. Never run Claude, GPT or any other company's model through it. The owner decided this on 2026-12-17.
 - **Never use** Grok (anywhere, including inside OpenCode), Claude Fable, Kimi K3.1 Pro, Gemini 4 Carbon, the Orchestrator models (Neon, Carbon or Argon), Gemini 4 Argon through OpenCode, or OpenCode's free and experimental models. Why:
   - The owner ruled out Grok, Fable and Kimi.
