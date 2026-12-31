@@ -1,0 +1,18 @@
+{
+  "e2e/api-answers.spec.mjs": 2,
+  "e2e/fixtures.mjs": 1,
+  "e2e/safe-saves.spec.mjs": 11,
+  "e2e/share-dialog.spec.mjs": 3,
+  "e2e/share-page.spec.mjs": 5,
+  "e2e/signin.spec.mjs": 1,
+  "e2e/topics.spec.mjs": 2,
+  "tests/test_auth_routes.py": 1,
+  "tests/test_auth.py": 2,
+  "tests/test_isolation_routes.py": 2,
+  "tests/test_limits.py": 2,
+  "tests/test_member_errors.py": 1,
+  "tests/test_migrate.py": 1,
+  "tests/test_script_saves.py": 1,
+  "tests/test_takes.py": 1,
+  "tests/test_topics_routes.py": 2
+}

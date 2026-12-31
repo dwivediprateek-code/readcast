@@ -42,6 +42,8 @@ Stop the run, write the morning report and wait for the owner when:
 - a fix would need a check weakened, a spec changed in a way the owner hasn't seen, or a file this project doesn't own touched,
 - quota refuses on both the model and its backup.
 
+A feature whose look check (`spec-feature` step 8) has no pick yet doesn't stop the run: build the three versions, add an inbox row with the preview link, and go on to the next feature.
+
 ## What the owner has not approved
 
 Prepare these as far as possible, then list them in the morning report. Don't do them.
