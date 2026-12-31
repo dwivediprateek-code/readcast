@@ -2,7 +2,8 @@
 // Fixed-wait check: counts sleeps in test files (waitForTimeout, time.sleep, a promise around
 // setTimeout, sleep(500)). They make tests slow when the machine is idle and flaky when it is busy;
 // wait for a state instead (docs/sdd/test-rules.md). Existing waits sit in a baseline: they may go
-// away but no file may gain one.
+// away but no file may gain one. A line marked `wait-ok: <reason>` is allowed: a fake's delay that
+// imitates a slow network, or a short window proving something does not happen.
 // Usage: node scripts/check-test-waits.mjs [--baseline scripts/baselines/test-waits.json]
 //          [--write-baseline] [--allow-increase]
 import { execFileSync } from "node:child_process";
@@ -38,7 +39,7 @@ for (const file of files) {
   const lines = [];
   text.split("\n").forEach((line, i) => {
     WAIT.lastIndex = 0;
-    if (WAIT.test(line)) lines.push(`line ${i + 1}: ${line.trim().slice(0, 100)}`);
+    if (WAIT.test(line) && !line.includes("wait-ok:")) lines.push(`line ${i + 1}: ${line.trim().slice(0, 100)}`);
   });
   if (lines.length) {
     scores.set(file, lines.length);
