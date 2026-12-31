@@ -7,7 +7,7 @@ description: List everything waiting for the owner across all projects and threa
 
 Change nothing, except settling threads as in step 3.
 
-1. **Files and git.** Run `node scripts/owner-inbox.mjs --json`. It reads every project in `~/.config/sdd-kit/projects.txt`: each `specs/owner-inbox.md`, open questions, `Waiting for owner:` lines, branches never merged, and uncommitted work on main.
+1. **Files and git.** Run `node ~/Code/sandbox/scripts/owner-inbox.mjs --json` (add `--health` on Sundays, or when asked for a health check: it also runs each dependency audit and finds old worktrees). It reads every project in `~/.config/sdd-kit/projects.txt`: each `specs/owner-inbox.md`, open questions, `Waiting for owner:` lines, branches never merged, uncommitted work on main, commits not pushed, and whether the project is behind the kit.
 2. **Threads.** Call `t3_thread_list` with `allProjects: true`, `settled: false` and `limit: 25` (larger pages are too big to read), and page with `cursor` until threads are older than 14 days. Skip subagents (`relationshipToParent` set); they belong to their parent. A thread needs the owner if any of these holds:
    - it has a pending request (`pendingRequestCount` > 0) or its status is `waiting`;
    - it is `completed` or `interrupted` and its last message (`t3_thread_read`, `limit: 1`) asks the owner something, or ends with "reply …";
@@ -16,9 +16,9 @@ Change nothing, except settling threads as in step 3.
 3. **Tidy as you go.** A `completed` thread whose last message asks for nothing, and whose work is merged or recorded, is finished: settle it with `t3_thread_organize` (`settle`). Never settle a running, waiting or failed thread, or one that asks the owner something. Count what you settled.
 4. **Join and rank.** Merge items about the same thing (an inbox row and the thread that wrote it are one item). Drop records that are plainly out of date, for example a question the decision log has answered, and say which records need fixing. Rank:
    1. something blocked until the owner answers (a thread waiting, a merge, a yes);
-   2. a live problem (a failed thread, a live site check);
+   2. a live problem (a failed thread, a live site check, a failing dependency audit);
    3. checks on the owner's devices or accounts, grouped into one sitting per project;
-   4. tidy-up: old branches, uncommitted work, old questions.
+   4. upkeep: a kit release waiting, commits not pushed, old branches and worktrees, uncommitted work, old questions.
 5. **Reply** with the list, at most 12 items, grouped by those four headings. One line each: project, what to do, about how long, and the thread's `link` (or the file's absolute path). Say what you settled, and which records are out of date. If nothing waits, say "Nothing is waiting for you."
 
 ## Keeping the inbox true (every thread, every project)

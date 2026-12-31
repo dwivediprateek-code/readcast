@@ -1,6 +1,6 @@
 ---
 name: next
-description: Work out the next step of the product workflow and start it in the right thread with the right model. Use when the owner says "next", "continue the project", "what now" or "start a new product", or gives a new product idea in the master kit.
+description: Work out the next step of the product workflow and start it in the right thread with the right model. Use when the owner says "next", "continue the project", "what now" or "start a new product", or gives a new product idea in the master kit. In the master kit also "release the kit".
 ---
 
 # Next
@@ -48,3 +48,7 @@ Only in the master kit. You need a one-line idea. If there isn't one, ask for it
 4. Launch a thread in that project with `t3_thread_launch`, using the "Think and judge" model. Message: `Use the spec-interview skill. The idea, in the owner's words: "..."`
 
 If T3 Code refuses step 3, that needs a Full access thread. Say so.
+
+## Release the kit (master kit only)
+
+When the owner says "release the kit": run `bash scripts/sdd-release.sh --dry-run`, then `bash scripts/sdd-release.sh --push`, and reply with its lines. A project that stops (a kit file edited in the project, or a failing check) keeps its branch: say what it needs. Changing the kit itself follows `docs/KIT.md`.
