@@ -2,11 +2,19 @@
 // Everything waiting for the owner, across every project in ~/.config/sdd-kit/projects.txt (one path
 // per line; sdd-init adds new ones). Reads files and git only, so it is quick and costs nothing.
 // The `inbox` skill adds the T3 threads that are waiting for an answer.
-// Usage: node scripts/owner-inbox.mjs [--json]
+// Each project also shows whether it is behind the kit and has commits not yet pushed. --health adds
+// the slower weekly checks: the dependency audit and worktrees left for more than 14 days.
+// Usage: node scripts/owner-inbox.mjs [--json] [--health]
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const health = process.argv.includes("--health");
+// Run from the kit (it has the release script), this also knows the newest kit release.
+const kitDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const isKit = existsSync(join(kitDir, "scripts/sdd-release.sh"));
 
 const list = join(homedir(), ".config/sdd-kit/projects.txt");
 const projects = existsSync(list)
@@ -32,6 +40,17 @@ const cells = (line) =>
 const isRule = (c) => c.every((x) => /^:?-+:?$/.test(x));
 
 const out = [];
+const kitTag = isKit ? git(kitDir, "describe", "--tags", "--abbrev=0", "--match", "kit-*") : "";
+const kitNow = isKit ? git(kitDir, "describe", "--tags", "--always") : "";
+if (isKit) {
+  const items = [];
+  const notes = (read(join(kitDir, "CHANGELOG.md")).split(/^## Unreleased$/m)[1] ?? "").split(/^## /m)[0];
+  if (/^\s*-\s+\S/m.test(notes))
+    items.push({ kind: "kit", text: 'kit changes wait for a release: say "release the kit"', where: "CHANGELOG.md" });
+  const ahead = git(kitDir, "rev-list", "--count", "@{u}..HEAD");
+  if (Number(ahead) > 0) items.push({ kind: "backup", text: `${ahead} kit commit(s) not pushed`, where: "git" });
+  if (items.length) out.push({ project: "SDD kit", dir: kitDir, items });
+}
 for (const dir of projects) {
   if (!existsSync(dir)) continue;
   const items = [];
@@ -119,6 +138,48 @@ for (const dir of projects) {
         `${dirty} uncommitted file(s) on ${base}: a thread may still be working, or forgot to commit`,
         "git status",
       );
+  }
+  // 5. Kit version and backup.
+  const synced = (read(join(dir, ".sdd-kit.json")).match(/"kit":\s*"([^"]+)"/) ?? [])[1];
+  if (kitTag && synced !== kitNow && !synced?.startsWith(kitTag))
+    add("kit", `on kit ${synced ?? "unknown"}, newest is ${kitTag}: say "release the kit"`, ".sdd-kit.json");
+  const ahead = git(dir, "rev-list", "--count", `origin/${base}..${base}`);
+  if (Number(ahead) > 0) add("backup", `${ahead} commit(s) on ${base} not pushed`, "git");
+
+  // 6. Weekly: dependency audit and old worktrees.
+  if (health) {
+    if (existsSync(join(dir, "package-lock.json"))) {
+      let report = "";
+      try {
+        report = execFileSync("npm", ["audit", "--json", "--audit-level=high"], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+      } catch (e) {
+        report = e.stdout ?? "";
+      }
+      try {
+        const v = JSON.parse(report).metadata?.vulnerabilities ?? {};
+        const bad = (v.high ?? 0) + (v.critical ?? 0);
+        if (bad)
+          add("audit", `${bad} high or critical dependency advisories: the next publish or CI run fails`, "npm audit");
+      } catch {
+        add("audit", "npm audit could not run", "npm audit");
+      }
+    }
+    const old = [];
+    for (const line of git(dir, "worktree", "list", "--porcelain").split("\n")) {
+      if (!line.startsWith("worktree ")) continue;
+      const w = line.slice(9);
+      if (w === dir) continue;
+      try {
+        if (Date.now() - statSync(join(w, ".git")).mtimeMs > 14 * 864e5) old.push(w);
+      } catch {
+        old.push(w);
+      }
+    }
+    if (old.length) add("tidy", `${old.length} worktree(s) older than 14 days: remove?`, "git worktree list");
   }
   out.push({ project: basename(dir), dir, items });
 }

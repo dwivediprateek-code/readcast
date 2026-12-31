@@ -6,7 +6,8 @@
 //        node scripts/model-for.mjs                     every row
 import { existsSync, readFileSync } from "node:fs";
 
-const today = new Date().toISOString().slice(0, 10);
+// SDD_TODAY=YYYY-MM-DD pretends another day, for the kit's tests.
+const today = process.env.SDD_TODAY ?? new Date().toISOString().slice(0, 10);
 const clean = (s) => s.replace(/`/g, "").trim();
 const parseOptions = (s) => {
   const out = {};
