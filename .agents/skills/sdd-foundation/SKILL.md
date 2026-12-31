@@ -18,7 +18,7 @@ Write these from the frozen spec. Leave out anything that doesn't apply.
 - `specs/conventions.md`: naming, folder layout, and error, logging and testing patterns, each with a good and a bad example
 - `specs/glossary.md`: one name per concept, used the same in specs, code, database, API and UI
 - `specs/risks.md`: risks and tech debt
-- `specs/roadmap.md`: phases, naming every feature by its `NNN-slug` folder in build order
+- `specs/roadmap.md`: phases, naming every feature by its `NNN-slug` folder in build order. The launch item includes the one real screen reader check, if the gear has it
 - `docs/adr/`: one ADR per one-way door in the decision log (`sdd-adr`)
 - `specs/features/NNN-slug/requirements.md` for each roadmap item, `Status: Draft`
 - `specs/traceability.md`: every R-NNN maps to a feature, or is marked Deferred

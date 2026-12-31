@@ -14,7 +14,7 @@ When running on the **Check** model (Neon), you are **strictly read-only on prod
    - phone size with touch only, upright and sideways
    - desktop size with keyboard and mouse
 
-   Start as a first-time user with no instructions: is it obvious what to do? Include empty and error states, in light and dark mode if supported. Save a screenshot of each, then put them into one sheet per device size with `node scripts/contact-sheet.mjs` and review the sheets once. If you have no browser tool, say so and leave those rows for the owner.
+   Start as a first-time user with no instructions: is it obvious what to do? Include empty and error states, in light and dark mode if supported. Save a screenshot of each, then put them into one sheet per device size with `node scripts/contact-sheet.mjs` and review the sheets once. If you have no browser tool, say so and leave those rows for the owner. Never leave a real screen reader check for the owner on a feature: it happens once per product (`docs/sdd/stages.md`).
 4. **Still works.** Run through the main journey and the features next to this one, to catch anything that went missing.
 5. **Independent review (two distinct lenses).**
    - **Who runs it:** If this thread is on Neon (and Neon edited zero product code), perform both lenses directly — do **not** delegate Neon to Neon. If this thread fell back to a Claude backup, delegate both lenses to Neon (`delegate_task`, `role: "review"`, no edits). If `docs/sdd/models.md` calls for a second reviewer (changed sign-in, payment, personal-data or deleting behaviour, at the `commercial-mvp` gear), run the second reviewer that `docs/sdd/models.md` names in parallel with the same packet and brief, without sharing findings.

@@ -17,8 +17,11 @@ Moving up a gear later means adding the missing checks to the whole product, not
 | Second reviewer for sensitive features (model in `models.md`) | Off | Off | On |
 | Opus final verdict | Off | Off | Risky features |
 | Accessibility check (axe) | Main screens | Every screen | Every screen, light and dark |
+| Real screen reader, by the owner | Off | Once, before launch | Once, before launch |
 | CI | None, local checks only | Fast checks and unit tests | Everything, browser tests in parallel shards |
 | Dependency audit | Off | On | On |
+
+**The screen reader check** is one item on the launch feature or launch list, covering the main journeys. No other feature waits for it or lists it: axe, keyboard use and the names of controls are checked on every feature.
 
 ## Never dropped, at any gear
 

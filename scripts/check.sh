@@ -24,11 +24,16 @@ case "${1:-}" in
   *)
     if command -v flock >/dev/null && [ -z "${CI:-}" ]; then
       lock="${XDG_RUNTIME_DIR:-/tmp}/sdd-full-check.lock"
-      exec 9>"$lock"
+      me="$(pwd -P) (process $$, since $(date +%H:%M))"
+      exec 9>>"$lock"   # append: opening it must not wipe the name of the check that holds it
       if ! flock -n 9; then
-        echo "check: another full check is running on this computer, waiting for it to finish"
+        # It writes its name just after taking the lock, so give it a moment.
+        for _ in 1 2 3 4 5 6 7 8 9 10; do holder="$(cat "$lock")"; [ -z "$holder" ] || break; sleep 0.05; done
+        echo "check: another full check is running, waiting for it to finish: ${holder:-just started}"
         flock 9
       fi
+      echo "$me" >"$lock"
+      trap ': >"$lock"' EXIT
     fi ;;
 esac
 
