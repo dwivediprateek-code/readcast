@@ -19,7 +19,7 @@ You can type `$next` at any point. It reads where the project is and opens the r
 | 1. Brief | One page about the product, with 3–5 questions | `go`, or what to change |
 | 2. Spec | What version 1 does, and the choices that are hard to undo | `freeze` |
 | 3. Foundation | The tech, the build order, then a private preview link | `go` |
-| 4. Feature | What a person will be able to do, then how it will be built | `go` |
+| 4. Feature | What a person will be able to do (for a new screen, three looks to try on your phone), then how it will be built | `go`, or the look you pick (`B`) |
 | 5. Build | Nothing to do. A cheaper model builds it | `next` |
 | 6. Try it | A link that works on your phone and desktop, and up to five things to try | `merge`, or what's wrong |
 | 7. Repeat | The recommended next feature | `next` |
@@ -33,7 +33,7 @@ Nobody else can make four of those decisions: freezing the spec, approving a fea
 | Type | When |
 |---|---|
 | `$spec-feature add reminders` | You want something new or different |
-| `$sdd-bugfix` | A real bug, regression or flaky test (middle lane: repro test first, risky review) |
+| `$sdd-bugfix` | A real bug, regression or flaky test (middle lane: a check that fails on the bug first, then the cause, then the fix) |
 | `$sdd-quickfix` | Typos, copy and tiny changes that don't alter behaviour |
 | `$sdd-polish` | Pre-launch whole-product visual and micro-interaction cohesion pass |
 | `$spec-review` | You want another model to look for gaps in a spec |
@@ -87,6 +87,8 @@ Edit skills in `.agents/skills/` and rules in `docs/sdd/` only. To sync kit upda
 - **Features stay apart.** A feature branch takes in only the main branch. Merging another feature's branch into it fails the spec gate, because then neither can be checked or dropped alone. Decisions made on a feature branch are numbered `D-014-1`, `D-014-2`, so two branches never clash.
 - **Your inbox.** Say "what's on me?" in any thread: the `inbox` skill lists what waits for you across every project and thread, most urgent first, and settles finished threads. Each project keeps `specs/owner-inbox.md`, where a thread adds a row when it stops for you and deletes it when you answer. A digest runs at 9:00 and 21:00.
 - **One full check at a time.** A full `check.sh` waits for any other full check on the same computer, because browser suites fill every core and two at once time out. `--fast` and `--feature` never wait. Every browser engine runs once per feature, in `sdd-validate`; builds use the usual two.
+- **Pick the look first.** A new screen starts as three clearly different throwaway versions on the real page. You pick one on your phone before the feature is approved, and the design review grades the build against your pick.
+- **Tests wait for states.** `docs/sdd/test-rules.md` says where tests go and what makes one worth keeping. `check.sh` fails on new fixed sleeps in tests; old ones sit in `scripts/baselines/test-waits.json` and may only go away. Bugs and flaky tests follow `docs/sdd/debugging.md`: a check that goes red on the bug comes before any theory.
 - **Tests follow the spec.** When a feature removes a criterion (`Removes AC-x.y`), its tests go too: the check fails once that feature lands if a test still names it.
 - **Light records.** The main decision log holds product-level decisions; each feature keeps its own in `decisions.md`. `validation.md` stays short. Pictures in a feature folder stay under 500 KB, and screenshots go in `test-results/`.
 - **Own test ports.** `check.sh` gives each checkout its own pair of test ports (`TEST_PORT`, `TEST_PORT_2`), so a build and planning can both run the full check at once.

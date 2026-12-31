@@ -12,9 +12,11 @@ The builder may be a smaller model that never saw this chat, so the plan must st
 3. Write `plan.md` from `docs/sdd/templates/plan.md`:
    - the approach, and the alternatives you rejected with reasons
    - data and API changes, with migration and rollback steps
-   - **Boy Scout rule:** if this feature touches any `src/` file already over 350 lines (or >10 React hooks), make Task 1 a pure, behaviour-preserving extraction commit before adding new behaviour. Files listed in `scripts/baselines/file-size.json` may shrink but never grow
+   - **Boy Scout rule:** if this feature touches any `src/` file already over 350 lines (or >10 React hooks), make Task 1 a pure, behaviour-preserving extraction commit before adding new behaviour. Files listed in `scripts/baselines/file-size.json` may shrink but never grow. Likewise, if the change would be easy with the code shaped differently, make that reshaping Task 1: make the change easy, then make the easy change
+   - **big renames** that touch many files: add the new form beside the old, move callers over in batches, then remove the old form, each its own task, so every task stays green
+   - **no layers for later:** add an interface between parts only when two real versions sit behind it (the real one and a test fake)
    - **tasks:** target **4–6 vertical tasks** (at most ~8), each a meaningful commit that leaves `--feature` checks green, naming its acceptance criteria, the files it touches and its targeted test file(s). Avoid over-slicing into 15–24 micro-tasks
-   - **testing pyramid:** put combinatorial logic, edge cases, permissions, retries and time-zone rules in fast unit/server tests; reserve browser tests for core user journeys, touch/keyboard ergonomics, visual snapshots and browser-only behaviour (~5–10 browser tests per feature)
+   - **testing pyramid:** put combinatorial logic, edge cases, permissions, retries and time-zone rules in fast unit/server tests; reserve browser tests for core user journeys, touch/keyboard ergonomics, visual snapshots and browser-only behaviour (~5–10 browser tests per feature). Name the seam each test file tests at, following `docs/sdd/test-rules.md`
    - the test for every acceptance criterion, on every device on the `Devices:` line
    - where the implementer must stop and ask
 4. Create `validation.md` from its template, with empty results for every criterion and device.

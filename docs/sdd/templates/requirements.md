@@ -4,8 +4,9 @@ Status: Draft
 Implements: R-NNN, R-NNN
 Devices: phone, desktop
 Capabilities: area, area
+Look: none
 
-`Status:` is Draft, Approved, Implementing, Validated or Done. `Devices:` is phone, desktop, both, or none for work nobody sees. scripts/spec-gate.sh reads both lines. `Capabilities:` names the files in `specs/capabilities/` this feature adds to or changes (without `.md`), or `none`; a new area is fine, `sdd-replan` creates its file.
+`Status:` is Draft, Approved, Implementing, Validated or Done. `Devices:` is phone, desktop, both, or none for work nobody sees. scripts/spec-gate.sh reads both lines. `Capabilities:` names the files in `specs/capabilities/` this feature adds to or changes (without `.md`), or `none`; a new area is fine, `sdd-replan` creates its file. `Look:` names the look the owner picked in `spec-feature`'s look check (its phone and desktop pictures in this folder), or `none`.
 
 ## Story
 

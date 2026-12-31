@@ -36,7 +36,7 @@ Use these explicit lenses when a working screen feels "90% there":
 
 ## 4. 10-point Visual Craft Scorecard (for `sdd-validate`)
 
-Grade real phone and desktop screenshots (light and dark) side-by-side against `specs/product/screens.md` and the approved design reference. Mark each row **Pass**, **Polish** (minor, doesn't block) or **Fail**. Only rows marked *(blocks)* can fail, because a screenshot or a check can show them. A *(taste)* row is at most **Polish**: list it for the owner and for `sdd-polish`, and it blocks only if the owner says so. This stops review loops over taste.
+Grade real phone and desktop screenshots (light and dark) side-by-side against `specs/product/screens.md`, the approved design reference and the feature's picked look (its `Look:` line). Mark each row **Pass**, **Polish** (minor, doesn't block) or **Fail**. Only rows marked *(blocks)* can fail, because a screenshot or a check can show them. A *(taste)* row is at most **Polish**: list it for the owner and for `sdd-polish`, and it blocks only if the owner says so. This stops review loops over taste.
 
 1. **First-impression calm & clarity** *(taste)* — primary action and hierarchy obvious in <2 seconds, zero clutter.
 2. **Token & colour discipline** *(blocks)* — zero raw colours, quiet chrome, colour signals meaning.

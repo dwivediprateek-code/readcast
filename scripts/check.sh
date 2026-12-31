@@ -2,7 +2,7 @@
 # The single check command. People, agents, hooks and CI all run this.
 # Usage:
 #   bash scripts/check.sh                       full check (validation, merge with conflicts, CI)
-#   bash scripts/check.sh --fast                static checks only: spec format, lint, types, boundaries, secrets (~10s)
+#   bash scripts/check.sh --fast                static checks only: spec format, fixed waits in tests, lint, types, boundaries, secrets (~10s)
 #   bash scripts/check.sh --feature <paths...>  --fast plus only the test files named (per-task during build)
 # Stack checks belong in scripts/project-checks.sh, which sdd-foundation writes for the chosen stack.
 set -euo pipefail
@@ -33,7 +33,10 @@ case "${1:-}" in
 esac
 
 bash scripts/spec-gate.sh
-if command -v node >/dev/null; then node scripts/check-specs.mjs 9>&-; fi
+if command -v node >/dev/null; then
+  node scripts/check-specs.mjs 9>&-
+  node scripts/check-test-waits.mjs 9>&-
+fi
 
 if [ -f scripts/project-checks.sh ]; then
   bash scripts/project-checks.sh "$@" 9>&-   # children never hold the queue
